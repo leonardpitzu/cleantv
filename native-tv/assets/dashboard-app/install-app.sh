@@ -1,11 +1,11 @@
 #!/bin/sh
-# Package a tvweb app as a webOS app and install it, so it appears on the home
+# Package a cleantv app as a webOS app and install it, so it appears on the home
 # screen (or, for the splash, is there to launch). Runs on the TV, from the
 # tools already there, and is safe to re-run: it reinstalls in place.
 #
-# The dashboard's tile is the native client (nativetv-tv with its libraries,
+# The dashboard's tile is the native client (cleantv-tv with its libraries,
 # fonts and icons, staged beside this script by runtime_payload.py), which
-# opens on the dashboard screen and takes its data from the tvweb server on this
+# opens on the dashboard screen and takes its data from the cleantv server on this
 # TV. The splash is the same client opened on the splash screen. Native Tv Home
 # is the same client again, which the server stages under LG's Home's id itself
 # (src/daemon/home_takeover_stager.cpp), not through this script.
@@ -15,12 +15,12 @@
 # does not complete - as on older webOS - this exits without failing.
 
 ACTION=${1:-install}
-SRC=${2:-/var/lib/tvweb/assets/dashboard-app}
+SRC=${2:-/var/lib/cleantv/assets/dashboard-app}
 # The same script installs the splash (assets/splash-app), named by the app's
 # own appinfo.json. Only the dashboard's app gives way to the Homebrew Channel's
 # tile, unless the owner adds it there: the splash has no other.
 ID=$(sed -n 's/^ *"id": *"\([^"]*\)".*/\1/p' "$SRC/appinfo.json" 2>/dev/null | head -n 1)
-[ -n "$ID" ] || ID=com.tvweb.dashboard
+[ -n "$ID" ] || ID=io.github.leonardpitzu.cleantv.dashboard
 TYPE=$(sed -n 's/^ *"type": *"\([^"]*\)".*/\1/p' "$SRC/appinfo.json" 2>/dev/null | head -n 1)
 # What a native app runs: the executable beside appinfo.json.
 MAIN=$(sed -n 's/^ *"main": *"\([^"]*\)".*/\1/p' "$SRC/appinfo.json" 2>/dev/null | head -n 1)
@@ -28,8 +28,8 @@ VER=1.0.0
 ARCH=all
 [ "$TYPE" = native ] && ARCH=arm
 WHAT="dashboard"
-[ "$ID" = com.tvweb.dashboard ] || WHAT="$ID"
-[ "$ID" = com.tvweb.splash ] && WHAT="native startup splash"
+[ "$ID" = io.github.leonardpitzu.cleantv.dashboard ] || WHAT="$ID"
+[ "$ID" = io.github.leonardpitzu.cleantv.splash ] && WHAT="native startup splash"
 # Where the developer install service puts an app, and so how to tell whether
 # this one is on the home screen without asking the bus. TVWEB_APPS_ROOT is for
 # the tests, which run this script against a stand-in tree.
@@ -56,17 +56,17 @@ installed_form() {
 # That app is then the tile, so this one is retired rather than offered - unless
 # the owner added it there (KEEP): the package's tile opens this app, so it
 # cannot do without it. A kept app is refreshed like any other.
-DATA=${TVWEB_DATA_ROOT:-/var/lib/tvweb}
+DATA=${TVWEB_DATA_ROOT:-/var/lib/cleantv}
 HBC_MARK=$DATA/.from-homebrew-channel
 KEEP=$DATA/.tv-app-kept
-kept() { [ "$ID" = com.tvweb.dashboard ] && [ -f "$KEEP" ]; }
-from_hbc() { [ "$ID" = com.tvweb.dashboard ] && [ -f "$HBC_MARK" ] && ! kept; }
+kept() { [ "$ID" = io.github.leonardpitzu.cleantv.dashboard ] && [ -f "$KEEP" ]; }
+from_hbc() { [ "$ID" = io.github.leonardpitzu.cleantv.dashboard ] && [ -f "$HBC_MARK" ] && ! kept; }
 kept && [ "$ACTION" = retire ] && ACTION=refresh
 # On a Homebrew Channel install the package's own tile opens this app, so it is
 # registered without a tile, as the splash is: the home screen shows one Native
 # Tv, and LG's edit mode cannot delete the app the tile opens while leaving the
 # package behind.
-tileless() { [ "$ID" = com.tvweb.dashboard ] && [ -f "$HBC_MARK" ]; }
+tileless() { [ "$ID" = io.github.leonardpitzu.cleantv.dashboard ] && [ -f "$HBC_MARK" ]; }
 
 # A Homebrew package opens this client. Keep a current registered copy and add
 # one if the TV has never had it or it has since been removed.
@@ -93,7 +93,7 @@ if [ "$ACTION" = retire ]; then
   if echo "$RUN" | grep -q "\"id\":\"$ID\""; then
     echo '{"ok":true,"retired":false,"reason":"running"}'; exit 0
   fi
-  RLOG=$(mktemp /tmp/tvweb-rt.XXXXXX) || exit 0
+  RLOG=$(mktemp /tmp/cleantv-rt.XXXXXX) || exit 0
   luna-send -i -w 60000 luna://com.webos.appInstallService/dev/remove \
     "{\"id\":\"$ID\",\"subscribe\":true}" > "$RLOG" 2>&1 &
   rpid=$!
@@ -126,7 +126,7 @@ fi
 if [ "$ACTION" = remove ]; then
   command -v luna-send >/dev/null 2>&1 || { echo '{"ok":false,"error":"not supported on this TV"}'; exit 0; }
   installed || { rm -f "$KEEP"; echo '{"ok":true,"installed":false}'; exit 0; }
-  RLOG=$(mktemp /tmp/tvweb-rm.XXXXXX) || exit 0
+  RLOG=$(mktemp /tmp/cleantv-rm.XXXXXX) || exit 0
   luna-send -i -w 60000 luna://com.webos.appInstallService/dev/remove \
     "{\"id\":\"$ID\",\"subscribe\":true}" > "$RLOG" 2>&1 &
   rpid=$!
@@ -171,8 +171,8 @@ fi
 
 # The dashboard app is a window onto the server, so with the dashboard
 # switched off it would open to nothing. The splash has no server dependency.
-CONF=/var/lib/tvweb/config.json
-if [ "$ID" != com.tvweb.splash ] && [ -f "$CONF" ] && tr -d ' \t\r\n' < "$CONF" | grep -q '"web":{[^}]*"enabled":false'; then
+CONF=/var/lib/cleantv/config.json
+if [ "$ID" != io.github.leonardpitzu.cleantv.splash ] && [ -f "$CONF" ] && tr -d ' \t\r\n' < "$CONF" | grep -q '"web":{[^}]*"enabled":false'; then
   echo "$WHAT app not added: the dashboard is switched off in config.json"
   exit 0
 fi
@@ -181,7 +181,7 @@ fi
 [ "$TYPE" != native ] || [ -f "$SRC/$MAIN" ] || { echo "$WHAT app files not found in $SRC"; exit 0; }
 command -v luna-send >/dev/null 2>&1 || { echo "no luna-send; skipping the home-screen app"; exit 0; }
 
-WORK=$(mktemp -d /tmp/tvweb-app.XXXXXX) || exit 0
+WORK=$(mktemp -d /tmp/cleantv-app.XXXXXX) || exit 0
 trap 'rm -rf "$WORK"' EXIT
 
 # The installer wants the app under usr/palm/applications and a matching package
@@ -204,8 +204,8 @@ cat > "$WORK/control" <<CTRL
 Package: $ID
 Version: $VER
 Architecture: $ARCH
-Maintainer: tvweb
-Description: tvweb $WHAT
+Maintainer: cleantv
+Description: cleantv $WHAT
 CTRL
 
 # tar then gzip separately: the BusyBox tar on webOS 9 is built without gzip, so
@@ -242,7 +242,7 @@ kill "$lpid" 2>/dev/null
 
 if grep -q '"state":"installed"' "$LOG" 2>/dev/null; then
   # Added on a Homebrew Channel install: the owner's choice, so the boot's retire leaves it.
-  [ "$ID" = com.tvweb.dashboard ] && [ -f "$HBC_MARK" ] && : > "$KEEP"
+  [ "$ID" = io.github.leonardpitzu.cleantv.dashboard ] && [ -f "$HBC_MARK" ] && : > "$KEEP"
   echo "$WHAT added to the home screen"
 else
   echo "$WHAT app not installed (the dashboard is still served to browsers)"

@@ -10,14 +10,14 @@ screens with OpenGL ES 2 and SDL2. Its domain/presentation modules use semantic
 operations through an asynchronous service interface; a transitional HTTP
 adapter maps those operations to this server's HTTP API. The
 [native architecture](https://github.com/ihtisham1211/native-tv/blob/main/native-tv/ARCHITECTURE.md) defines the module
-boundaries. The server itself is the C++ `nativetv-daemon`; no Node runs on the TV.
+boundaries. The server itself is the C++ `cleantv-daemon`; no Node runs on the TV.
 
 ## Architecture
 
 ```
                   ┌─────────────────────────────────────────┐
                   │          LG webOS TV (Rooted)           │
-                  │           (nativetv-daemon)           │
+                  │           (cleantv-daemon)           │
                   │  ┌───────────────────┐ ┌─────────────┐  │
                   │  │ HTTP Dashboard UI │ │  MiniMQTT   │  │
                   │  │ (Port 8080)       │ │  Client     │  │
@@ -67,7 +67,7 @@ Measured on 2026-10-29 on an OLED65B3PUA (webOS 10.3.2, firmware 33.31.75) with 
 
 - **32-bit ARM userspace**: the daemon is built with the webOSbrew SDK for ARM and runs on the kernel's 32-bit userspace even where the kernel is 64-bit. `runtime.json` records the glibc symbols (2.12 at most) and the libraries (libcurl, OpenSSL, libatomic) it ships beside it, and `tools/runtime_payload.py` refuses a build that needs more.
 - **Strict ES5 for the TV's own browser**: the pages the TV shows run in its Chromium (38 on webOS 4); only the phone dashboard may use modern JavaScript.
-- **BusyBox `run-parts` Hook Naming**: The webosbrew startup system invokes user hooks with `run-parts /var/lib/webosbrew/init.d`. BusyBox `run-parts` strictly ignores any filename containing a dot (`.`), so the boot hook must be named `50-tvweb` without `.sh`.
+- **BusyBox `run-parts` Hook Naming**: The webosbrew startup system invokes user hooks with `run-parts /var/lib/webosbrew/init.d`. BusyBox `run-parts` strictly ignores any filename containing a dot (`.`), so the boot hook must be named `50-cleantv` without `.sh`.
 - **Luna Bus Introspection**: Control commands interact with webOS via native `luna-send` calls (`com.webos.audio`, `com.webos.service.tvpower`, `com.webos.applicationManager`, `com.webos.notification`, `com.webos.service.settings`, `com.webos.service.eim`).
 
 ---
@@ -256,15 +256,15 @@ measurement.
 Two things bite when moving off telnet, both because an inline `ssh` command
 becomes the remote shell's own `argv`:
 
-- **`pkill -f nativetv-daemon` kills the shell running it.** Its command line contains
+- **`pkill -f cleantv-daemon` kills the shell running it.** Its command line contains
   that path, so it matches itself. The bracket trick does not save you either,
-  since the path appears again in the start command. Hence `tvwebctl`: inside a
+  since the path appears again in the start command. Hence `cleantvctl`: inside a
   script file the shell's argv is just the script.
 - **`setsid ... &` does not detach.** The child inherits the ssh session's stdin
   and dies when the connection closes — the server starts, publishes discovery,
   then vanishes. `start-stop-daemon -b -m` survives.
 
-Where the TV has `systemd-run`, `tvwebctl start` and `restart` run again under
+Where the TV has `systemd-run`, `cleantvctl start` and `restart` run again under
 `systemd-run --scope`, so the server and its watchdog are in a scope of their own.
 Otherwise they are in the cgroup of whatever started them, and an LG service's
 restart kills its whole cgroup: upstream Glasshouse found the Homebrew Channel's
@@ -272,8 +272,8 @@ start-up, and with it the server, its SSH and telnet, running in
 `webapp-mgr.service` on a 50NANO756PR (webOS 6), which some settings changes
 restarted, and in `ls-hubd.service` on a C2 (webOS 9.2.2). A scope is made first
 with `/bin/true`, so where none can be made the action runs where it is, once.
-It is skipped off a TV (no `/usr/palm/applications`), when already in a `tvweb`
-scope (the daemon restarting itself through `tvwebctl restart`), and for every
+It is skipped off a TV (no `/usr/palm/applications`), when already in a `cleantv`
+scope (the daemon restarting itself through `cleantvctl restart`), and for every
 other action. The Homebrew Channel's own SSH and telnet stay where they are.
 
 `rsync` ships with the Homebrew Channel but is broken on-device: it cannot load
@@ -418,7 +418,7 @@ and are joined with explicit statement boundaries.
 
 `/assets/setup.html` redirects to the setup page. The flat setup and phone setup
 addresses under `/assets/google-tv/pages/` resolve directly to the assembled pages.
-The Homebrew launcher opens `com.tvweb.dashboard` through the webOS app manager.
+The Homebrew launcher opens `io.github.leonardpitzu.cleantv.dashboard` through the webOS app manager.
 
 Keep static CSS and JS out of these HTML files. Page-specific styles belong
 beside the markup; reusable rules belong in `shared/common.css`. Runtime values
@@ -702,7 +702,7 @@ The daemon's remote keys module (`remote_keys_reconciler`) uses that, but writes
 a reload is not free: it runs every LG filter's `init()` again, and with the
 TV in Game mode that opens the Game Dashboard (`com.webos.app.quicksettings`,
 logged as `NL_GAMEDASHBOARD_ENTERED` with `"entered_by":"HotKey"`) on every
-write. So the filter, `remotekeys-filter.js` in `/var/lib/tvweb/`, is the same
+write. So the filter, `remotekeys-filter.js` in `/var/lib/cleantv/`, is the same
 file whatever is mapped, and it is put first in the chain once, when the first
 key is set. The mappings go in a configd value of Native Tv's own,
 `nativetv.remoteKeys` (`{ "keys": { "blue": "com.webos.app.hdmi2" } }`, an
@@ -710,7 +710,7 @@ empty string for nothing), which the filter subscribes to in `init()` with
 `lunaCall.subscribe`, as LG's filters do; a change reaches it within a second,
 with no reload. configd keeps the value across reboots, so the mappings work
 before the server has started. The Apps tab's copy is kept in
-`/var/lib/tvweb/remotekeys.json`.
+`/var/lib/cleantv/remotekeys.json`.
 
 A key it names is consumed on press and release, the press opening what was
 chosen with `applicationManager.launch(id, "{}")` or nothing; every other key
@@ -746,7 +746,7 @@ the compositor allows. Only the JavaScript filter has actions: webOS 11's native
 launches apps, as it has no media controls either.
 LG's files are never written. configd has no way to
 delete a value, so **As LG has it** on every key leaves the filter in the
-chain, passing every key on, and `tvwebctl restore-keys` takes it out, deletes
+chain, passing every key on, and `cleantvctl restore-keys` takes it out, deletes
 the file and leaves `nativetv.remoteKeys` as an empty map.
 
 Only keys this TV's own filter files name are offered, found by searching them
@@ -803,7 +803,7 @@ change applies at once with nothing reloaded:
   LG does not know opens Accessibility, so it has no **Nothing**.
 
 These are LG's values, not Native Tv's, so what each held before the first
-change is kept in `/var/lib/tvweb/remotekeys-lg.json`, with what Native Tv last
+change is kept in `/var/lib/cleantv/remotekeys-lg.json`, with what Native Tv last
 wrote over it, and **As LG has it** writes it back. A value found different from
 both is one LG has sent since, and becomes the value to put back.
 
@@ -819,7 +819,7 @@ each change of power state is also followed by checks 3 s, 15 s, 1, 3 and 10
 minutes after it, and the server checks at its start and every 30 minutes,
 writing nothing while all is in place. The microcontroller's copy is not changed, so a streaming
 button pressed to switch the TV on opens LG's app.
-`tvwebctl restore-keys` writes LG's values back and deletes both files. The
+`cleantvctl restore-keys` writes LG's values back and deletes both files. The
 other keys Native Tv offers elsewhere (Input, the color keys, Search, Info) are
 not offered: their handling on webOS 11 ignores these values, as does that of
 Home and **123**. Home Hub, the AI button and the ? button are offered only
@@ -842,7 +842,7 @@ leave running. Each press opens what was chosen, once within half a second;
 terms while they are not accepted, opened over the app; with it off, the app
 opened within a second of the press and nothing of LG's did.
 `remotekeys-lg.json` records that Native Tv switched the service off, so
-**As LG has it** and `tvwebctl restore-keys` switch it back on.
+**As LG has it** and `cleantvctl restore-keys` switch it back on.
 
 The Alexa button goes from LG's filters to Amazon's adapter,
 `amazon.alexa.adapter.plugin`, whether or not `voiceconductor` runs. The hub
@@ -861,7 +861,7 @@ button is not offered. The adapter's toast is not shortened by `closeToast`, so 
 4 s from the press toasts are switched off with `notification/disable`, which
 makes the service refuse new ones rather than queue them, and back on with
 `enable`; any other toast in that time is refused too. `remotekeys-toasts-off`
-in `/var/lib/tvweb` marks toasts off, and the server's start switches them back
+in `/var/lib/cleantv` marks toasts off, and the server's start switches them back
 on from it.
 
 ## Older hardware capabilities (webOS 3.x and LCD models)
@@ -899,7 +899,7 @@ Blocker's are (they write nothing else), and is kept even where a tier blocks
 the same name, so it outlives the tier being switched off. Before this, every
 sinkhole was dropped, and the Homebrew Channel's update block being on, which
 keeps the table mounted whatever the tiers say, stopped those tools blocking. At boot,
-`50-tvweb` takes them from that boot's `/etc/hosts` before mounting and drops
+`50-cleantv` takes them from that boot's `/etc/hosts` before mounting and drops
 the previous boot's, so a tool that is no longer started leaves nothing behind.
 
 Block TV software updates sinkholes `snu`, `nsu`, `snu-dev`, `su`, `su-dev` and
@@ -916,7 +916,7 @@ device scans on the TV**, which put the table up on its own and added a line
 naming each host address of the TV's private IPv4 networks as itself
 (`192.168.2.7<TAB>192.168.2.7`), but the scans never read the table
 ([LG's device scans](tv-research.md#lgs-device-scans-webos-922-c2)). The
-daemon deletes its file, `/var/lib/tvweb/local_lookups`, at start. If the
+daemon deletes its file, `/var/lib/cleantv/local_lookups`, at start. If the
 table is still mounted from before an update, it is rebuilt without those
 lines, or taken down when the ad blocker and update blocking are off. A line
 naming an address as itself is still not carried over as another tool's.
@@ -1091,7 +1091,7 @@ a plain list's names, lower-cased and once each, and counts redirects and
 anything that is not a host name as skipped. More than 10,000 names is refused:
 a hosts file is read line by line on every lookup.
 
-Only the names are saved, in `/var/lib/tvweb/adblock_custom.json`, never the
+Only the names are saved, in `/var/lib/cleantv/adblock_custom.json`, never the
 table built from them. `adBlockList` puts them together with the tier's names
 from the running version each time the table is written: `add` takes the
 tier's names and then the owner's not already among them, `replace` the
@@ -1125,11 +1125,11 @@ no error anywhere.
 
 ## Rotating a log the server is holding open
 
-`/var/lib` is flash and nothing trimmed `tvweb.log`, so a broker the TV could
+`/var/lib` is flash and nothing trimmed `cleantv.log`, so a broker the TV could
 not reach appended a line every five seconds - the retry interval - for as long
 as the outage lasted. Two changes: repeated MQTT connection errors are counted
 and reported once rather than logged individually, and the watchdog in
-`tvwebctl` trims the file at 256k.
+`cleantvctl` trims the file at 256k.
 
 The trim keeps one previous generation and truncates in place rather than
 renaming. Renaming does not work here: the server writes to a descriptor it
@@ -1162,7 +1162,7 @@ Native Tv's next start:
 ```
 
 `hostname` is the name the TV sends as; left empty, it is the device name.
-`sources` takes `system` (`/var/log/messages`), `nativetv` (`tvweb.log`) and
+`sources` takes `system` (`/var/log/messages`), `nativetv` (`cleantv.log`) and
 `kernel`. The kernel's is not on by default, since following it means running
 `dmesg` every 30 seconds.
 
@@ -1185,7 +1185,7 @@ Where a start begins:
 * Until the boot's system and kernel logs have been sent, a start sends them
   from their beginning. `/var/log/messages` is on tmpfs and starts over at
   each boot. Once the system log has been read to its end and the kernel's
-  read, the start leaves `/var/run/tvweb.syslog-boot-sent`, on tmpfs too, so
+  read, the start leaves `/var/run/cleantv.syslog-boot-sent`, on tmpfs too, so
   a start that dies first leaves none and the next sends them.
 * At any start after that, a watchdog restart included, each is sent from its
   end at the time, so a restart does not send the last 512 KB again.
@@ -1288,7 +1288,7 @@ or NTP sets it, so a segment that closes before the clock passes 2026 waits in
 memory and is placed back from the monotonic time once it does.
 
 Segments are kept as seconds per UTC hour, a file per UTC month in
-`/var/lib/tvweb/history`, so storing them needs no time zone. Files are written
+`/var/lib/cleantv/history`, so storing them needs no time zone. Files are written
 every 10 minutes while counting, at once when the screen or the TV goes off, and
 on SIGTERM. Those more than 13 months old are deleted.
 
@@ -1315,7 +1315,7 @@ reports itself on before its screen does, so a TV switched back on after the
 daily limit or bedtime switched it off gets its toast once the screen is on,
 the screen off 10 seconds later, and the TV off after 5 minutes, unless the
 limit has been changed by then. That the limit switched it off is kept in
-`/var/lib/tvweb/screentime.json`, with the local day of the daily limit or the
+`/var/lib/cleantv/screentime.json`, with the local day of the daily limit or the
 day its bedtime began (`{"switchedOff":{"bedtime":"2026-11-19"}}`), until the
 limit no longer applies, another day's limit or bedtime does, or the settings
 are changed, as a C5 (webOS 10.3.1) shuts down fully and starts the server
@@ -1452,9 +1452,9 @@ owner about; it is installed only while it is still what the last check found.
    refused: `dev/install` strips the root a package's services were given, and
    this package has none). The staged file is deleted afterwards, as the installer
    needs the room.
-5. **Apply.** After the app's `payload/tvweb/VERSION` is the new version (waited for
+5. **Apply.** After the app's `payload/cleantv/VERSION` is the new version (waited for
    up to 30 s, as `dev/install` can finish after luna-send gives up), the app's
-   `payload/install.sh`, found by `/var/lib/tvweb/.from-homebrew-channel`, is started with the argument `update`, in its own
+   `payload/install.sh`, found by `/var/lib/cleantv/.from-homebrew-channel`, is started with the argument `update`, in its own
    process group with its output in `update.log`. It restarts this server,
    so the step only returns when it did not: the installer's last line says why, and
    a server it left running reports that it did not restart. A shutdown stops the wait
@@ -1462,7 +1462,7 @@ owner about; it is installed only while it is still what the last check found.
 
 `install.sh` is where the swap is made safe.
 
-- **One run at a time.** It takes `/var/lib/tvweb/.install.lock` first, a symlink made
+- **One run at a time.** It takes `/var/lib/cleantv/.install.lock` first, a symlink made
   with `ln -s`, which is atomic and whose target, `pid:boot_id`, says who holds it. A
   lock whose pid is gone, or is from another boot (a power cut, or a pid since given to
   something else), is taken over, and only the stale one is removed. A run that finds a
@@ -1473,9 +1473,9 @@ owner about; it is installed only while it is still what the last check found.
   safe because the new ones go in by rename and leave the old inodes alone. It goes
   ahead only when all are kept.
 - **Up means kept running.** After the restart it waits for the heartbeat file
-  (`/var/run/tvweb.beat`, which `tvwebctl` removes when it stops a server and the server
+  (`/var/run/cleantv.beat`, which `cleantvctl` removes when it stops a server and the server
   writes when it has finished starting) for up to a minute. Then, for
-  `TVWEB_UPDATE_SETTLE_SECONDS` (12), it needs the pid in `/var/run/tvweb.pid` to stay
+  `TVWEB_UPDATE_SETTLE_SECONDS` (12), it needs the pid in `/var/run/cleantv.pid` to stay
   the same and alive and the heartbeat to stay there: a daemon that reaches its event loop
   and dies, or is started again by the watchdog under another pid, is not up.
 - **Putting back.** Without that, or if the files did not take, it puts the kept files
@@ -1524,7 +1524,7 @@ dashboard does. `POST /api/backup` is held to the same checks as
 A backup lists the developer apps, those whose `folderPath` in `listApps` is
 under `/media/developer/apps/`, less the Homebrew Channel and Native Tv's own.
 A restore installs none: those the TV lacks and the catalog has go to
-`/var/lib/tvweb/restore-apps.json`, which survives the restart a restore may
+`/var/lib/cleantv/restore-apps.json`, which survives the restart a restore may
 make, and the Apps tab installs them one at a time as catalog installs with
 `auto`, so a preview with a choice in it waits for the person. A file anyone
 could edit decides nothing installed or given root on its own.
@@ -1570,7 +1570,7 @@ The call is `luna://com.webos.appInstallService/dev/install` with `{id, ipkUrl: 
 
 Elevation runs `/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service <service>` once per service in the package. The argument is a service name, not an app id, and each name must pass the same id rules as the install. The script is absent without the Homebrew Channel, which is how the installer knows to refuse the option.
 
-A reinstall rewrites the `luna-service2-dev` files that elevation changed, so root is gone after every update. `/var/lib/tvweb/elevated.json` records the services that were elevated, and a catalog update of the package is elevated again for those services whether or not the box was ticked. A `url` or `file` package is never elevated again from it.
+A reinstall rewrites the `luna-service2-dev` files that elevation changed, so root is gone after every update. `/var/lib/cleantv/elevated.json` records the services that were elevated, and a catalog update of the package is elevated again for those services whether or not the box was ticked. A `url` or `file` package is never elevated again from it.
 
 ### Staging and space
 
@@ -1589,7 +1589,7 @@ The package is hashed as a stream and read as a stream; it is never held in memo
 
 ### Job file and recovery
 
-The job state (`downloading`, `verifying`, `awaiting-confirm`, `installing`, `elevating`, `installed`, `error`) is written to `/var/lib/tvweb/install-job.json` at every step. At boot the staging directory is always cleared, and a job file in one of the unfinished states is reported as `interrupted`, which tells the owner to check the app list. The job is not resumed, since whether `dev/install` completed is unknown. An unconfirmed preview expires after ten minutes and its staged file is deleted. `isBusy()` (any unfinished state, including `awaiting-confirm`) stops another install from starting; `isWorking()` (`downloading`, `verifying`, `installing`, `elevating`) is what settings saves, network switches, restarts and `install-app.sh` wait on, so an open preview holds none of them. An app that came from the LG store (under `/media/cryptofs/apps`) is replaced only with a separate confirmation, since store updates stop afterwards.
+The job state (`downloading`, `verifying`, `awaiting-confirm`, `installing`, `elevating`, `installed`, `error`) is written to `/var/lib/cleantv/install-job.json` at every step. At boot the staging directory is always cleared, and a job file in one of the unfinished states is reported as `interrupted`, which tells the owner to check the app list. The job is not resumed, since whether `dev/install` completed is unknown. An unconfirmed preview expires after ten minutes and its staged file is deleted. `isBusy()` (any unfinished state, including `awaiting-confirm`) stops another install from starting; `isWorking()` (`downloading`, `verifying`, `installing`, `elevating`) is what settings saves, network switches, restarts and `install-app.sh` wait on, so an open preview holds none of them. An app that came from the LG store (under `/media/cryptofs/apps`) is replaced only with a separate confirmation, since store updates stop afterwards.
 
 ### Installing from a URL or a file
 
@@ -1618,14 +1618,14 @@ While a job is in a running state, `HttpFrontDoor::restartServer` waits, which c
 Home screen bloatware tile hiding allows built-in or preloaded system apps (which lack uninstallation mechanisms on the Luna bus) to be removed from the launcher view without modifying the read-only rootfs (`/`).
 
 ### Non-Destructive Manifest Bind-Mounts
-1. **Manifest Overrides**: For each hidden app ID, `app_tile_manager` stages a modified `appinfo.json` in `/var/lib/tvweb/appinfo-overrides/<id>.json` with `"visible": false`.
+1. **Manifest Overrides**: For each hidden app ID, `app_tile_manager` stages a modified `appinfo.json` in `/var/lib/cleantv/appinfo-overrides/<id>.json` with `"visible": false`.
 2. **Multi-Base Probing**: Overrides are bind-mounted over every discovered location for the target app manifest (prioritizing `/media/system/apps/usr/palm/applications` for OTA-updated system apps, followed by `/usr/palm/applications` and flash mounts `/mnt/otncabi` / `/mnt/otycabi`).
 3. **SAM Refresh**: SAM (Surface Application Manager) reads `appinfo.json` only when it scans. It also scans when configd's `profile.blockedAppList` changes, which LG uses to block apps by region, so `sam_rescan_manager` adds an id no app has and then puts the list back exactly as it was: nothing is blocked, and SAM rereads every `appinfo.json`, overlays included, in about 2 s without restarting (on a C2 running webOS 9.2, its pid was unchanged). configd saves the list back as a user-defined value, kept across reboots and with no call to remove it, so it stays at LG's value as of the nudge even if LG's own list later changes with a firmware update or a new country. Each caller then checks SAM reports the change (`getAppInfo` visibility, or the screen saver's type). Where the TV has no such list (webOS 4) or SAM does not catch up, `app_tile_manager` restarts SAM as before (`killall -9 LunaExecutable` and `systemctl kill -s 9 sam.service` on systemd / `initctl restart sam` on Upstart). The boot hook does the same in shell. The restart was the one thing every black-picture report in #366 had in common. sam ignores that list on webOS 10 (a C2 on 10.3.1), where `samrescan.rereadApp` asks it for one app instead with `blockSystemApp` followed by `releaseBlockSystemApp`; the screen saver switch uses that first, tile hiding does not yet. An app is never blocked where sam has no `releaseBlockSystemApp`: a release of the app is asked first, which changes nothing where it is not blocked, and an "Unknown method" answer, or none, blocks nothing and leaves the caller to fall back. The answer is kept for the next app.
 
 ### Cold Boot vs. Quick Start+ (Standby)
 - **Normal Usage (Quick Start+)**: LG webOS defaults to Quick Start+ (Active Standby / Suspend-to-RAM). When the TV is powered off and on with the remote, the Linux kernel, active bind-mounts, and SAM remain running in memory. The overrides remain intact, and hidden tiles never appear.
-- **Cold Boot (Full Reboot / Power Loss)**: On a true cold boot, webOS boots from an early checkpoint/snapshot (CRIU), displaying the Home screen (`com.webos.app.home`) before late userland root hooks run. The Home screen briefly shows the stock tiles for a few seconds until the Homebrew Channel's autostart runs `/var/lib/webosbrew/startup.sh` &rarr; `run-parts /var/lib/webosbrew/init.d/50-tvweb` (about 46 s in on a B3, webOS 10.3.2; [what starts it](tv-research.md#what-starts-the-boot-hook-and-when-b3-webos-1032)).
-- `50-tvweb` reapplies the bind-mounts from `/var/lib/tvweb/hidden_apps` in ~50ms and respawns SAM, at which point the Home screen drops the tiles from view. This brief appearance on cold boot is architectural to webOS's read-only root partition: root hooks run safely in user space without modifying rootfs systemd units.
+- **Cold Boot (Full Reboot / Power Loss)**: On a true cold boot, webOS boots from an early checkpoint/snapshot (CRIU), displaying the Home screen (`com.webos.app.home`) before late userland root hooks run. The Home screen briefly shows the stock tiles for a few seconds until the Homebrew Channel's autostart runs `/var/lib/webosbrew/startup.sh` &rarr; `run-parts /var/lib/webosbrew/init.d/50-cleantv` (about 46 s in on a B3, webOS 10.3.2; [what starts it](tv-research.md#what-starts-the-boot-hook-and-when-b3-webos-1032)).
+- `50-cleantv` reapplies the bind-mounts from `/var/lib/cleantv/hidden_apps` in ~50ms and respawns SAM, at which point the Home screen drops the tiles from view. This brief appearance on cold boot is architectural to webOS's read-only root partition: root hooks run safely in user space without modifying rootfs systemd units.
 
 ---
 
@@ -1658,12 +1658,12 @@ Flutter apps are left alone; a failed restart is reported to the dashboard. The
 mount goes with a restart of the TV, so `reapply()` mounts it again when the
 server starts, and does nothing while it is still mounted. The choices and a
 copy of LG's `home.xml`, which cannot be read while the overlay covers it, are
-kept in `/var/lib/tvweb`. Offered only on 10.x, where `/proc/filesystems` lists
+kept in `/var/lib/cleantv`. Offered only on 10.x, where `/proc/filesystems` lists
 overlay and the layout is one recognised from #612's dumps, and only once
 `allowHomeLayout` is set.
 
 **Putting it back.** **Put back LG's Home screen**, switching the experimental
-feature off, or `tvwebctl restore-home` before uninstalling, deletes the webOS
+feature off, or `cleantvctl restore-home` before uninstalling, deletes the webOS
 9 file or takes the webOS 10 overlay away, and restarts the home app.
 
 ## TV themes
@@ -1678,7 +1678,7 @@ The client applies the theme in `Application::followTheme`, from caps and from e
 
 `home_orchestrator` and the `home_*_manager` modules run a home screen of Native Tv's own in place of LG's, opt-in
 from the dashboard's Home tab (webOS 9 and 10; webOS 11 unless `allowExperimentalHome` is false). Native Tv Home is the native
-client itself (`nativetv-tv`), which sam starts under LG's Home's own id, so the Home key opens it as it opens LG's Home: pressed on
+client itself (`cleantv-tv`), which sam starts under LG's Home's own id, so the Home key opens it as it opens LG's Home: pressed on
 Native Tv Home it changes no window, and from an input Home is on screen 390 ms after the press with nothing in between (an
 OLED83C6HUP, webOS 11.2.0; [research](tv-research.md#native-tv-home-as-lgs-home-c6-webos-1120)). Earlier releases held the place
 with a black web page that opened the client as the Native Tv tile's app, and the TV showed that page for 105-115 ms at every
@@ -1687,13 +1687,13 @@ press, a black blink. There is no web page for Home; the client's Home screen is
 Where Native Tv Home cannot start, the server starts without it and
 logs why, rather than not starting at all (on a G5 a missing Home module had
 kept the dashboard and MQTT down, #865). The daemon then runs
-`nativetv-daemon --release-home`, as the boot hook does when sam refuses the
+`cleantv-daemon --release-home`, as the boot hook does when sam refuses the
 takeover, since the boot hook may already have put Native Tv Home in LG's
 Home's place with no server to serve it. The Home routes are not served, and uninstalling from the Homebrew Channel
 keeps the server, since it cannot tell whether Native Tv Home holds LG's
 Home's place.
 
-Switched on, `home_takeover_stager` stages it in `/var/lib/tvweb/home-takeover`:
+Switched on, `home_takeover_stager` stages it in `/var/lib/cleantv/home-takeover`:
 the client's files from the dashboard app's payload (`assets/dashboard-app`,
 the executable with its libraries, assets and licences, without that app's
 manifest and installer), a start script, `nativetv-home`, and an
@@ -1746,7 +1746,7 @@ giving the place back ends Native Tv Home's process
 instance was in front, sam's `last_input_handler` opens Home again about a
 second later, as the new app.
 
-The boot hook (`50-tvweb.sh`) mounts it again about 25 s into a cold start
+The boot hook (`50-cleantv.sh`) mounts it again about 25 s into a cold start
 (31 to 36 s on a G5), before its other mounts, and stops LG's Home where it has
 started by then; the server does the same at its start, for a hook that did
 not run. Until then anything that opens Home opens LG's. With LG's
@@ -1775,7 +1775,7 @@ layout while Native Tv Home has the place, which LG's Home reads when it
 starts 5 s into boot and draws as a black screen. A home.json without the key
 takes it as chosen where an earlier build left that layout. The files
 there before, LG's or the LG launcher layout feature's, are kept in
-`/var/lib/tvweb/home-takeover-lg-layout` and put back, with LG's Home's
+`/var/lib/cleantv/home-takeover-lg-layout` and put back, with LG's Home's
 checkpoints deleted so it starts fresh on them, before LG's Home gets its
 place back by any route or the option is switched off; the webOS 9 home screen module
 refuses to change the layout while the empty one is in place. With the option
@@ -1803,8 +1803,8 @@ short press of Home on LG's Home, mounts it again. The app in front comes from
 the live state's `application` group, which Native Tv Home starts itself
 while it is on, as the MQTT bridge starts the groups only with a broker. Native Tv Home, being
 LG's Home's app, cannot open LG's Home itself, so the server does, when it has failed.
-`tvwebctl stop`, and the watchdog after a third restart in ten minutes, run
-`nativetv-daemon --release-home`, which unmounts without switching Native Tv
+`cleantvctl stop`, and the watchdog after a third restart in ten minutes, run
+`cleantv-daemon --release-home`, which unmounts without switching Native Tv
 Home off, so the server takes the place again when it runs.
 A failed layout restore retains its backup and reports failure for a later retry.
 
@@ -1812,27 +1812,27 @@ A failed layout restore retains its backup and reports failure for a later retry
 comes back for one that cannot stay up.
 
 - *One client.* The Native Tv tile (LG's launcher, the Homebrew Channel's tile) opens the same client as an app of
-  its own, `com.tvweb.dashboard`. Native Tv Home does not need that app: it is staged from the payload, whether the
+  its own, `io.github.leonardpitzu.cleantv.dashboard`. Native Tv Home does not need that app: it is staged from the payload, whether the
   tile is on the home screen or not. While Native Tv Home holds the place, the orchestrator closes the tile's client
   (`closeByAppId`) whenever Native Tv Home comes to the front, so the TV keeps one client running, Home's (sam refuses
   the close of an app that is not running, "no valid life handler"); Home's own Native Tv card opens
   Settings in Home's client (`catalogueRow`, below). `com.tvweb.native`, the developer client earlier builds staged, is
   deleted at start.
-- *The probe.* `nativetv-tv --probe` (platform/probe.hpp) opens the client's window and context, draws one frame and reads a
-  pixel back. `home_probe_gate` runs `assets/dashboard-app/nativetv-tv`, the copy Home is staged from, as sam runs Home: as
+- *The probe.* `cleantv-tv --probe` (platform/probe.hpp) opens the client's window and context, draws one frame and reads a
+  pixel back. `home_probe_gate` runs `assets/dashboard-app/cleantv-tv`, the copy Home is staged from, as sam runs Home: as
   root, without the jailer, with `XDG_RUNTIME_DIR=/tmp/xdg` and no `APPID`, so its window is never shown (exit 0 on the C6,
   webOS 11.2.0). It has a 15 s limit, and exit 10 and 11 are tried again (the display may still be coming up). The
   orchestrator's `supported` is the webOS version and the probe; the switch-on route probes afresh, the server's start and the boot hook's `--takeover-home` use a
   kept verdict. A refusal at the switch-on is an error with the reason; at start it gives LG's Home the place
   and leaves Home switched on (`nativeHome.cause` is `client`), where a webOS version that is not offered still switches
-  Home off. `/var/lib/tvweb/native-probe.json` keeps ok, 12 and 13 for the client file's size and time and the firmware.
+  Home off. `/var/lib/cleantv/native-probe.json` keeps ok, 12 and 13 for the client file's size and time and the firmware.
 - *The watch.* The daemon cannot see the process, so the foreground app tells it. Native Tv Home leaves the front for an input,
   which sam puts in front when the app in front is gone, and sam's running list read at once no longer has it: an exit. An input
   chosen from Home leaves Home listed. An app opened from Home also takes it out of the front, and sam may close Home behind it
   (seen once, as YouTube started); that is not counted. The live state drops an empty foreground app, so a front with nothing in
   it is never seen, and a client that dies before its window is shown, or that sam starts again in its own place, changes no
   foreground app and is not counted: the probe is what keeps a client that cannot draw out. Standby, a screen that is off, LG's
-  Home opened on purpose and a takeover that is not in place are not watched. `home_crash_breaker` gives LG's Home back at the third exit within two minutes, as `tvwebctl stop` does
+  Home opened on purpose and a takeover that is not in place are not watched. `home_crash_breaker` gives LG's Home back at the third exit within two minutes, as `cleantvctl stop` does
   (`--release-home`: home.json is left as it is), clears the Home key's starting notice and puts LG's auto launch back. The
   escape's return and the wake open find it halted; the server's restart, or switching Home on or off, starts it over.
 - *The registration.* sam can only send a running native app its `relaunch` over the connection the app opens with
@@ -1872,7 +1872,7 @@ The snapshot and old app are kept until settings and key restoration succeed;
 snapshot values for an earlier Home or idle app are restored too. Switching
 off repeats this cleanup, including from the SSH recovery command.
 
-The layout lives in `home.json`, set by the dashboards' Home sections, and is re-read when the file changes, so `tvwebctl
+The layout lives in `home.json`, set by the dashboards' Home sections, and is re-read when the file changes, so `cleantvctl
 restore-nativetv-home` over SSH is seen by a running server.
 
 Profiles keep one layout each. The layout at the top of `home.json` is the one of the profile in use (`profile`), so
@@ -1949,7 +1949,7 @@ when it restarts. The preload manager is not restarted, and nothing is closed:
 an app already loaded stays until it is next closed or the TV restarts (B8).
 configd keeps a written list as a user-defined value with no call to remove it,
 so the list is written only once something is switched off. Each app's own
-setting from before the first change is kept in `/var/lib/tvweb/preload.json`
+setting from before the first change is kept in `/var/lib/cleantv/preload.json`
 for switching it back, and at start the apps switched off are put back off if
 the list has lost them, as after a firmware update.
 
@@ -2004,11 +2004,11 @@ The debloating engine (`background_services`, kept by `services_keeper`) switche
 
 The one- and two-minute idle timers run on the daemon's event loop. Remote key presses, app changes and audio changes restart the countdown. At expiry the timer checks that the live power, app and playback state still allow the TV's `turnOnScreenSaver` request. This leaves LG's `option.screenSaverTimer` at a firmware-supported value.
 
-Custom QML screensavers are staged in `/var/lib/tvweb/screensaver` and bind-mounted over `/usr/palm/applications/com.webos.app.screensaver`.
+Custom QML screensavers are staged in `/var/lib/cleantv/screensaver` and bind-mounted over `/usr/palm/applications/com.webos.app.screensaver`.
 
-* **Cold Boot vs Quick Start+**: On Quick Start+ suspend-to-RAM, active bind-mounts persist in memory. On a cold boot (such as after the 4-hour OLED Pixel Cleaning cycle or extended standby on webOS 9 and 10), `/var/lib/webosbrew/init.d/50-tvweb` re-applies the bind-mount if `/var/lib/tvweb/screensaver/.tvweb-screensaver` is present.
+* **Cold Boot vs Quick Start+**: On Quick Start+ suspend-to-RAM, active bind-mounts persist in memory. On a cold boot (such as after the 4-hour OLED Pixel Cleaning cycle or extended standby on webOS 9 and 10), `/var/lib/webosbrew/init.d/50-cleantv` re-applies the bind-mount if `/var/lib/cleantv/screensaver/.cleantv-screensaver` is present.
 * **Making sam read the new manifest**: sam reads an `appinfo.json` only when it scans, and where LG's screen saver is Flutter (webOS 10 and later) ours changes the app's `type`, so sam has to read it again or the launch goes to the wrong runner. `ScreensaverControl` (`screensaver_control`) and the boot hook try two things in turn: `applicationManager/blockSystemApp` followed by `releaseBlockSystemApp` for the one app (`SamRescanManager::rereadApp`; the block adds `"forceBlockSystemApp": false` where the TV's `applicationManager.blockSystemApp.schema` names it, as webOS 11.2 requires; on a C5 on webOS 10.3.1 sam reported the new type within the second and kept its pid), then the configd nudge below (webOS 9); nothing is blocked where sam has no release, so a TV with only the block goes to the nudge. They never restart sam, the restart behind the black-picture reports in #366, which they used to fall back to. A switch to one of ours that sam has not taken is undone (unmounted, staged files cleared) and answered with an error, and a switch back to LG's is answered as taking effect from the next restart; the boot hook unmounts ours likewise. A running screen saver is relaunched after either, since neither stops it. The release goes out even when the block got no answer, which may still have been a block sam made, and on a TV whose stock screen saver is not QML the boot hook releases it once at every boot, so a run cut short between the two calls cannot leave it blocked. Custom screen savers are on by default on webOS 10 and 11 (#768) and stay held back on webOS 12 and later unless `allowExperimentalScreensavers` is set; the version is read from `/etc/issue`.
-* **Reverting to Stock**: When the user selects "LG default" (`stock`), `ScreensaverManager::restoreStock()` unmounts the live overlay and deletes `.tvweb-screensaver` along with all staged files. Without this cleanup, the boot hook would see the stale marker file on cold boot and re-mount the previously staged screensaver. `ScreensaverManager::reconcileStartup()` also clears any orphaned staged files at start if the live screensaver is stock.
+* **Reverting to Stock**: When the user selects "LG default" (`stock`), `ScreensaverManager::restoreStock()` unmounts the live overlay and deletes `.cleantv-screensaver` along with all staged files. Without this cleanup, the boot hook would see the stale marker file on cold boot and re-mount the previously staged screensaver. `ScreensaverManager::reconcileStartup()` also clears any orphaned staged files at start if the live screensaver is stock.
 
 ---
 

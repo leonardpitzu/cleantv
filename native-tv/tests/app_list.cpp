@@ -65,8 +65,8 @@ int main() {
         "{\"id\":\"com.webos.app.gallery\",\"title\":\"Gallery\",\"systemApp\":true,"
         "\"removable\":false,\"folderPath\":\"/usr/palm/applications/com.webos.app.gallery\"},"
         "{\"id\":\"org.example.store\",\"title\":\"Store Copy\",\"folderPath\":\"/media/cryptofs/apps/org.example.store\",\"removable\":false},"
-        "{\"id\":\"com.tvweb.dashboard\",\"title\":\"Native Tv\",\"removable\":true,"
-        "\"folderPath\":\"/media/developer/apps/com.tvweb.dashboard\"},"
+        "{\"id\":\"io.github.leonardpitzu.cleantv.dashboard\",\"title\":\"Native Tv\",\"removable\":true,"
+        "\"folderPath\":\"/media/developer/apps/io.github.leonardpitzu.cleantv.dashboard\"},"
         "{\"id\":\"org.example:encoded\",\"title\":\"Encoded\",\"removable\":true,"
         "\"folderPath\":\"/media/developer/apps/org.example:encoded\"}]}");
     const Json launchPointsReply = Json::parse(
@@ -96,7 +96,7 @@ int main() {
     assert(youtube.valid());
     assert(youtube["size"].number() == 7);
     assert(youtube["removable"].boolean());
-    assert(findById(result["installed"], "com.tvweb.dashboard").valid() == false);
+    assert(findById(result["installed"], "io.github.leonardpitzu.cleantv.dashboard").valid() == false);
     Json store = findById(result["installed"], "org.example.store");
     assert(store.valid() && store["removable"].boolean());
     Json encoded = findById(result["installed"], "org.example:encoded");
@@ -119,12 +119,12 @@ int main() {
     assert(!secondPage["renamed"].boolean());
 
     assert(service::appIdIsProtected("com.webos.app.input.hdmi2"));
-    assert(service::appIdIsProtected("com.tvweb.splash"));
+    assert(service::appIdIsProtected("io.github.leonardpitzu.cleantv.splash"));
     assert(service::appIdIsProtected("hdmi2"));
     assert(!service::appIdIsValid("../escape"));
 
     // test/test-apps.js isProtected: the core TV services, and nothing else.
-    for (const char *id : {"com.tvweb.dashboard", "com.webos.app.browser", "org.webosbrew.hbchannel",
+    for (const char *id : {"io.github.leonardpitzu.cleantv.dashboard", "com.webos.app.browser", "org.webosbrew.hbchannel",
                            "com.webos.app.livetv", "com.palm.app.settings", "com.webos.app.settings",
                            "com.webos.app.container", "container", "com.webos.app.inputcommon",
                            "inputcommon", "com.webos.app.home", "com.webos.app.firstuse", "firstuse",

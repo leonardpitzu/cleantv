@@ -17,13 +17,13 @@ flowchart TD
     Controllers --> Scene[Retained scene description]
     Scene --> Renderer[GLES renderer and bounded texture cache]
     Services --> Adapter[HTTP adapter]
-    Adapter --> Httpd[nativetv-daemon: CivetWeb HTTP listener]
+    Adapter --> Httpd[cleantv-daemon: CivetWeb HTTP listener]
     Phone[Phone and browser dashboard] --> Httpd
     Httpd --> Modules[Daemon modules and service libraries]
     Modules --> Luna[luna-send children and subscriptions]
-    Modules --> Data[JSON files under /var/lib/tvweb]
+    Modules --> Data[JSON files under /var/lib/cleantv]
     Modules --> Mqtt[MQTT client and Home Assistant discovery]
-    Modules --> Worker[nativetv-service: process and system metrics]
+    Modules --> Worker[cleantv-service: process and system metrics]
     Worker --> Proc[Read-only procfs/sysfs and filesystem counters]
 ```
 
@@ -104,7 +104,7 @@ flowchart TD
     `remote_buttons`) follow LG's own writes to the key filters and the log.
   - `RetiredFiles` deletes at start the files earlier releases installed,
     including the Node release's `tvweb.js` and `lib/`.
-  - `nativetv-daemon` composes these as a resident process with signal-driven
+  - `cleantv-daemon` composes these as a resident process with signal-driven
     shutdown; shutdown cancels Luna children before the event loop drains its
     workers. The pinned CivetWeb listener has bounded workers, header and body
     limits, dual-stack binding and IPv4 fallback; an explicit `0.0.0.0` host stays
@@ -126,7 +126,7 @@ flowchart TD
   write. A page never calls `Services::write` itself: `tests/optimistic_guard.py` fails the
   build when one does.
 
-`TVWEB_DATA_DIR` relocates the data root; `nativetv-service` takes procfs and
+`TVWEB_DATA_DIR` relocates the data root; `cleantv-service` takes procfs and
 system-root arguments, and the event loop accepts an injected clock, so tests
 run the real modules against a fixture root.
 
@@ -138,7 +138,7 @@ package installation or Luna calls. The service interface is asynchronous
 across the HTTP boundary and the daemon's in-process modules. Domain code does
 not depend on a second transport.
 
-`nativetv-service` is the disposable metrics worker. Its operations return
+`cleantv-service` is the disposable metrics worker. Its operations return
 process reads and system snapshots through a versioned stdout envelope; its
 watchdog operation also reaps a persistent direct child that is stuck before
 exec, which the shell watchdog prefers. Snapshots include memory/swap, thermal
@@ -150,7 +150,7 @@ twelve-second limit. A missing or incompatible worker returns an API error. The
 daemon keeps its own CPU window and network-rate baselines for API readers and
 for Home Assistant's publish reads.
 
-The runtime lives under `/var/lib/tvweb/native` and is independent of the client
+The runtime lives under `/var/lib/cleantv/native` and is independent of the client
 IPK. Development and Homebrew installs replace binary inodes, so active reads
 can finish during an update. The daemon calls Luna through bounded `luna-send`
 subprocesses; direct LS2 remains optional follow-up work. A separate native IPC
@@ -174,11 +174,11 @@ reject missing or non-ARM builds before deployment.
 | --- | --- |
 | TV UI and its tests | Domain, presentation and rendering targets; the TV pages under `assets/google-tv/`. |
 | Device inventory and controls | `service/` and `daemon/` over Luna, with capability checks, confirmations, timeouts and failure reporting. |
-| Profiles, layout and image caches | JSON files under `/var/lib/tvweb`, written atomically. |
+| Profiles, layout and image caches | JSON files under `/var/lib/cleantv`, written atomically. |
 | TMDB, YouTube and Wikidata | `service/home_*`, with the opt-in flags, bounded queues, disk caches, stale fallback and no-key behavior. |
 | Installation, privacy and OLED | `daemon/install_jobs`, `service/privacy_*`, `service/oled_care`. |
 | MQTT, Home Assistant and HTTP | `daemon/mqtt_*`, `daemon/ha_*`, `daemon/http_frontdoor`; entity IDs, authentication, CSRF defenses, phone setup and API compatibility are held by the contract checks and goldens. |
-| Boot, watchdog and Home replacement | `lifecycle/tvwebctl`, `lifecycle/50-tvweb.sh` and the daemon's one-shot flags. |
+| Boot, watchdog and Home replacement | `lifecycle/cleantvctl`, `lifecycle/50-cleantv.sh` and the daemon's one-shot flags. |
 | Tests | `tests/`: unit, `daemon_runtime.py`, `contract/`, `ui/`, `fixtures/`. |
 
 Format changes to on-disk data need explicit versioning, atomic writes and
@@ -201,7 +201,7 @@ Frame submission timing is distinct from GPU execution and display latency.
 
 - webOS 4 is the oldest firmware the native server supports.
 - CivetWeb serves HTTP, and libcurl with the SDK's OpenSSL does MQTT TLS.
-- The shell watchdog (`tvwebctl`) stays; the daemon writes the heartbeat it
+- The shell watchdog (`cleantvctl`) stays; the daemon writes the heartbeat it
   watches.
 - There is no native IPC adapter; the daemon's HTTP API serves its consumers.
 - The phone dashboard's source stays in `native-tv/web/`.

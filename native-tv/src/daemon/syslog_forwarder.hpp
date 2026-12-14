@@ -19,7 +19,7 @@ class Logger;
 struct SyslogForwarderOptions {
     std::string systemLogPath = "/var/log/messages";
     std::string nativeTvLogPath;
-    std::string bootMarkerPath = "/var/run/tvweb.syslog-boot-sent";
+    std::string bootMarkerPath = "/var/run/cleantv.syslog-boot-sent";
     std::string procRoot = "/proc";
     unsigned pollIntervalMs = 5000;
     unsigned kernelPollIntervalMs = 30000;

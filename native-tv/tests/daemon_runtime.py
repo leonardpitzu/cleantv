@@ -108,11 +108,11 @@ def app_install_ipk(app_id="com.example.app", version="1.2.3", with_service=True
 
 
 def probe_stand_in(folder, exit_code=0):
-    """A stand-in for `nativetv-tv`: --probe prints the probe's JSON line and exits as `probe-exit` says."""
+    """A stand-in for `cleantv-tv`: --probe prints the probe's JSON line and exits as `probe-exit` says."""
     folder = Path(folder)
     exit_file = folder / "probe-exit"
     exit_file.write_text("%d\n" % exit_code)
-    client = folder / "nativetv-tv"
+    client = folder / "cleantv-tv"
     client.write_text(
         "#!/bin/sh\n"
         "echo \"$@\" >> \"%s\"\n"
@@ -127,12 +127,12 @@ def stage_client_stand_in(folder):
     stand-ins for the client and a library, font and licence, as runtime_payload.py adds them."""
     folder = Path(folder)
     shutil.copytree(Path(__file__).resolve().parent.parent / "assets/dashboard-app", folder)
-    for name, text in (("nativetv-tv", "#!/bin/sh\nexit 0\n"), ("libcurl.so.4", "curl"),
+    for name, text in (("cleantv-tv", "#!/bin/sh\nexit 0\n"), ("libcurl.so.4", "curl"),
                        ("LICENSE-json-c.txt", "json-c"), ("runtime.json", "{}"),
                        ("assets/fonts/GoogleSansFlex-Regular.ttf", "font")):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    (folder / "nativetv-tv").chmod(0o644)  # a Homebrew package's copies come out without the bit
+    (folder / "cleantv-tv").chmod(0o644)  # a Homebrew package's copies come out without the bit
     return folder
 
 
@@ -144,10 +144,10 @@ class DaemonRuntimeTests(unittest.TestCase):
         self.assertIn("--heartbeat PATH", help_result.stdout)
         self.assertIn("--restore-adblock", help_result.stdout)
 
-        with tempfile.TemporaryDirectory(prefix="nativetv-daemon-") as folder:
+        with tempfile.TemporaryDirectory(prefix="cleantv-daemon-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             config.write_text(json.dumps({"port": 8177, "logging": {"level": "debug"}}))
             config.chmod(0o644)
             process = subprocess.Popen(
@@ -203,7 +203,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_DATA_DIR"] = str(root)
             environment["TVWEB_PROXY_SECRET"] = "piccap-migration-secret-0123456789abcdef"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -270,7 +270,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 etc.mkdir()
                 (etc / "issue").write_text("webOS TV " + scenario["version"] + "\n")
                 config = root / "config.json"
-                heartbeat = root / "tvweb.beat"
+                heartbeat = root / "cleantv.beat"
                 assets = root / "assets"
                 assets.mkdir()
                 details = root / "luna-details.jsonl"
@@ -378,7 +378,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 environment["NATIVETV_FAKE_LUNA_DETAILS"] = str(details)
                 process = subprocess.Popen(
                     [str(binary), "--config", str(root / "config.json"),
-                     "--heartbeat", str(root / "tvweb.beat"), "--workers", "4", "--listen",
+                     "--heartbeat", str(root / "cleantv.beat"), "--workers", "4", "--listen",
                      "--node-port", str(nodePort), "--assets-root", str(root / "assets"),
                      "--proc-root", str(root / "proc"), "--system-root", str(root / "system")],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
@@ -444,7 +444,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_PROXY_SECRET"] = "oled-pc-proxy-secret-0123456789abcdef"
             environment["NATIVETV_FAKE_LUNA_MODE"] = "oled-panelcontroller"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--system-root", str(systemRoot)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -500,7 +500,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["NATIVETV_FAKE_LUNA_MODE"] = "oled-care"
             environment["NATIVETV_FAKE_LUNA_BLANK_PROTECTIONS"] = "1"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--assets-root", str(assets)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
 
@@ -555,7 +555,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_OLED_CACHE_SECONDS"] = "0"
             environment["TVWEB_OLED_CONFIRM_MS"] = "50"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--assets-root", str(assets)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
 
@@ -617,7 +617,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-oled-care-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -748,7 +748,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-services-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -887,7 +887,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(json.loads((dataRoot / "disabled_services.json").read_text()),
                                  ["camera"])
                 self.assertEqual((dataRoot / "service-off").stat().st_mode & 0o777, 0o755)
-                bootHook = systemRoot / "var/lib/webosbrew/init.d/20-tvweb-services"
+                bootHook = systemRoot / "var/lib/webosbrew/init.d/20-cleantv-services"
                 self.assertTrue(bootHook.exists())
                 self.assertIn("off \"/usr/sbin/camera\"", bootHook.read_text())
                 self.assertIn("stop com.webos.service.camera.service", systemctlLog.read_text())
@@ -895,7 +895,7 @@ class DaemonRuntimeTests(unittest.TestCase):
 
                 mountTarget = str(cameraProgram)
                 (procRoot / "mounts").write_text(
-                    "/var/lib/tvweb/service-off " + mountTarget + " none rw 0 0\n")
+                    "/var/lib/cleantv/service-off " + mountTarget + " none rw 0 0\n")
                 status, body = toggle("camera", False)
                 self.assertEqual(status, 200, body.decode("utf-8", "replace"))
                 self.assertEqual(json.loads((dataRoot / "disabled_services.json").read_text()), [])
@@ -942,7 +942,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-privacy-read-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -1134,7 +1134,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-consent-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             licenseDirectory = systemRoot / "var/palm/license"
@@ -1279,7 +1279,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-acr-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             licenseDirectory = systemRoot / "var/palm/license"
@@ -1435,7 +1435,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-lmt-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -1600,7 +1600,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-reset-adid-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -1733,7 +1733,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-oled-sysprop-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             details = root / "luna-details.jsonl"
@@ -1859,7 +1859,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             with tempfile.TemporaryDirectory(prefix="nativetv-native-media-control-") as folder:
                 root = Path(folder)
                 config = root / "config.json"
-                heartbeat = root / "tvweb.beat"
+                heartbeat = root / "cleantv.beat"
                 assets = root / "assets"
                 procRoot = root / "proc"
                 systemRoot = root / "system"
@@ -2045,7 +2045,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             with tempfile.TemporaryDirectory(prefix="nativetv-native-remote-battery-") as folder:
                 root = Path(folder)
                 config = root / "config.json"
-                heartbeat = root / "tvweb.beat"
+                heartbeat = root / "cleantv.beat"
                 assets = root / "assets"
                 systemRoot = root / "system"
                 details = root / "luna-details.jsonl"
@@ -2178,7 +2178,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             root = Path(folder)
             config = root / "config.json"
             details = root / "luna-details.jsonl"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             config.write_text(json.dumps({
@@ -2250,7 +2250,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-supervised-daemon-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             pidfile = root / "daemon.pid"
             config.write_text(json.dumps({"port": 8177}))
             launch = (
@@ -2284,7 +2284,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     return False
                 fields = state.split(None, 1)
                 return (len(fields) == 2 and not fields[0].startswith("Z") and
-                        "nativetv-daemon" in fields[1])
+                        "cleantv-daemon" in fields[1])
 
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline and daemonIsRunning():
@@ -2335,7 +2335,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-dashboard-settings-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             original = {
@@ -2504,7 +2504,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-dashboard-settings-read-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             config.write_text(json.dumps({
@@ -2638,7 +2638,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_NODE_FREE"] = "1"
             environment["TVWEB_LUNA_SEND"] = str(fakeLuna)
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets)], stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True, env=environment)
@@ -2818,7 +2818,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             systemLogs.mkdir(parents=True)
             (systemLogs / "messages").write_text(
                 "2026-10-07T12:00:00.000Z [4.0] user.info system [] system ready\n")
-            nativeTvLog = root / "var" / "lib" / "tvweb" / "tvweb.log"
+            nativeTvLog = root / "var" / "lib" / "cleantv" / "cleantv.log"
             nativeTvLog.parent.mkdir(parents=True)
             nativeTvLog.write_text(
                 "2026-10-07T12:00:01.000Z [5.0] [INFO] app: serialNumber: \"000EXMP0S001\" at 192.168.1.12\n")
@@ -2868,7 +2868,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 "print(json.dumps(reply))\n")
             fakeLuna.chmod(0o700)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             (root / ".setup-pending").touch()
             (root / ".from-homebrew-channel").write_text("/test/homebrew-channel")
             config.write_text(json.dumps({"host": "127.0.0.1", "port": port,
@@ -3312,7 +3312,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             root = Path(folder)
             dataRoot = root / "data"
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             staging = root / "install-stage"
@@ -3592,7 +3592,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-devtools-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             procRoot = root / "proc"
@@ -3758,7 +3758,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         systemBin = world.system / "bin"
         systemBin.mkdir(parents=True)
         (systemBin / "sh").symlink_to("/bin/sh")
-        world.earlyFlag = world.system / "var/lib/tvweb/early-home"
+        world.earlyFlag = world.system / "var/lib/cleantv/early-home"
         world.earlyFlag.parent.mkdir(parents=True)
         earlyManifest = world.system / "var/luna-service2-dev/manifests.d/com.webos.nativetv.boot.json"
         earlyServiceDir = world.assets / "early-service"
@@ -3885,7 +3885,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_NATIVE_STATE"] = "1"
             environment["TVWEB_NATIVE_HOME_ORCH"] = "1"
         process = subprocess.Popen(
-            [str(world.binary), "--config", str(world.config), "--heartbeat", str(world.root / "tvweb.beat"),
+            [str(world.binary), "--config", str(world.config), "--heartbeat", str(world.root / "cleantv.beat"),
              "--workers", "12", "--listen", "--node-port", str(nodePort), "--assets-root", str(world.assets),
              "--proc-root", str(world.proc), "--system-root", str(world.system)],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
@@ -3903,7 +3903,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             self.fail("daemon exited early:\n" + process.stdout.read())
         return process
     def test_native_node_free_start_serves_without_node(self):
-        # TVWEB_NODE_FREE=1 (tvwebctl, from native.env): the daemon is the whole server.
+        # TVWEB_NODE_FREE=1 (cleantvctl, from native.env): the daemon is the whole server.
         # Nothing listens on the Node port, no proxy secret is given, and a control,
         # stats, settings, a restart and the shutdown all work.
         binary = Path(sys.argv[1]).resolve()
@@ -3923,7 +3923,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             data.mkdir()
             (data / ".setup-pending").touch()
             restarts = root / "restarts"
-            (data / "tvwebctl").write_text('#!/bin/sh\necho "$@" >> "%s"\n' % restarts)
+            (data / "cleantvctl").write_text('#!/bin/sh\necho "$@" >> "%s"\n' % restarts)
             (root / "native-system.json").write_text(json.dumps(fixture["expected"]))
             config.write_text(json.dumps({
                 "host": "127.0.0.1", "port": publicPort, "token": token,
@@ -3935,7 +3935,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_DATA_DIR"] = str(data)
             environment["TVWEB_STATS_SYSTEM_JSON"] = str(root / "native-system.json")
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -3978,7 +3978,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(status, 404, "a path nothing serves is not found, not forwarded")
 
                 # A setting that restarts the server: the readiness check and the restart
-                # are the daemon's own, and reach tvwebctl.
+                # are the daemon's own, and reach cleantvctl.
                 status, body = request("/api/control", "POST",
                                        {"action": "setDashboardPort",
                                         "value": unused_port_pair((publicPort, publicPort + 1,
@@ -4028,7 +4028,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_STATS_SYSTEM_JSON"] = str(root / "native-system.json")
             environment["NATIVETV_FAKE_LUNA_DETAILS"] = str(details)
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -4110,7 +4110,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         environment.update(extra or {})
         process = subprocess.Popen(
             [str(binary), "--config", str(root / "config.json"),
-             "--heartbeat", str(root / "tvweb.beat"), "--workers", "4", "--listen",
+             "--heartbeat", str(root / "cleantv.beat"), "--workers", "4", "--listen",
              "--node-port", str(nodePort), "--assets-root", str(root / "assets"),
              "--proc-root", str(root / "proc"), "--system-root", str(root / "system")],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
@@ -4243,7 +4243,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 environment["NATIVETV_FAKE_LUNA_MODE"] = mode
                 process = subprocess.Popen(
                     [str(binary), "--config", str(root / "config.json"),
-                     "--heartbeat", str(root / "tvweb.beat"), "--workers", "4", "--listen",
+                     "--heartbeat", str(root / "cleantv.beat"), "--workers", "4", "--listen",
                      "--node-port", str(nodePort), "--assets-root", str(root / "assets"),
                      "--proc-root", str(root / "proc"), "--system-root", str(root / "system")],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
@@ -4325,7 +4325,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["NATIVETV_FAKE_TIME_SETTINGS_FILE"] = str(stored)
             environment["NATIVETV_FAKE_NO_HOME_APP"] = str(noHome)
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -4435,7 +4435,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_PROXY_SECRET"] = "body-guard-secret-0123456789abcdef-0123"
             environment["NATIVETV_FAKE_LUNA_DETAILS"] = str(details)
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -4526,7 +4526,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     environment["TVWEB_NATIVE_SERVICES"] = "1"
                 process = subprocess.Popen(
                     [str(binary), "--config", str(root / "config.json"),
-                     "--heartbeat", str(root / "tvweb.beat"), "--workers", "4", "--listen",
+                     "--heartbeat", str(root / "cleantv.beat"), "--workers", "4", "--listen",
                      "--node-port", str(nodePort), "--assets-root", str(root / "assets"),
                      "--proc-root", str(root / "proc"), "--system-root", str(systemRoot)],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
@@ -4542,7 +4542,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                         self.assertEqual(json.loads(disabledList.read_text()), ["mycar"],
                                          "the retired entry goes from the list")
                         self.assertFalse(oldScript.exists(), "the old init script goes")
-                        self.assertTrue((hookDirectory / "20-tvweb-services").is_file(),
+                        self.assertTrue((hookDirectory / "20-cleantv-services").is_file(),
                                         "the boot hook is written")
                     else:
                         self.assertEqual(json.loads(disabledList.read_text()),
@@ -4579,7 +4579,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_PROXY_SECRET"] = "unknown-path-secret-0123456789abcdef"
             environment["TVWEB_NODE_FREE"] = "1"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -4653,7 +4653,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_DATA_DIR"] = str(root / "data")
             environment["TVWEB_PROXY_SECRET"] = "server-status-secret-0123456789abcdef"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(assets), "--proc-root", str(procRoot),
                  "--system-root", str(systemRoot)],
@@ -4745,7 +4745,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             environment["TVWEB_DATA_DIR"] = str(root / "data")
             environment["TVWEB_PROXY_SECRET"] = "server-tab-secret-0123456789abcdef0"
             process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
                  "--workers", "4", "--listen", "--node-port", str(nodePort),
                  "--assets-root", str(root / "assets"), "--proc-root", str(root / "proc"),
                  "--system-root", str(root / "system")],
@@ -5012,7 +5012,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 packet = readPacket(connection)
                 if not packet or packet[0] >> 4 != 1:
                     raise RuntimeError("native client did not send MQTT CONNECT")
-                if b"migration_fixture_tvweb_native" not in packet[1]:
+                if b"migration_fixture_cleantv_native" not in packet[1]:
                     raise RuntimeError("native MQTT shadow client id was not isolated")
                 connection.sendall(b"\x20\x02\x00\x00")
                 while not brokerStop.is_set():
@@ -5087,7 +5087,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-mqtt-shadow-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             assets.mkdir()
@@ -5432,7 +5432,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     raise RuntimeError("truncated MQTT CONNECT body")
                 clientIdLength = (body[10] << 8) | body[11]
                 clientId = body[12:12 + clientIdLength].decode("utf-8")
-                if clientId != "migration_fixture_tvweb":
+                if clientId != "migration_fixture_cleantv":
                     raise RuntimeError("production client ID was not preserved: %r" % clientId)
                 connection.sendall(b"\x20\x02\x00\x00")
                 while not brokerStop.is_set():
@@ -5523,7 +5523,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nativetv-native-mqtt-production-") as folder:
             root = Path(folder)
             config = root / "config.json"
-            heartbeat = root / "tvweb.beat"
+            heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             systemRoot = root / "system"
             assets.mkdir()
@@ -5759,7 +5759,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         environment["NATIVETV_FAKE_LUNA_MODE"] = mode
         environment["NATIVETV_FAKE_LUNA_DETAILS"] = str(details)
         process = subprocess.Popen(
-            [str(binary), "--config", str(config), "--heartbeat", str(root / "tvweb.beat"),
+            [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
              "--workers", "4", "--listen", "--assets-root", str(assets),
              "--proc-root", str(root / "proc"), "--system-root", str(root / "system")],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)

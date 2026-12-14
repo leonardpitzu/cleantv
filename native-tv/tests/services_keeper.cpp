@@ -112,7 +112,7 @@ int main() {
         check(slurp(root + "/data/disabled_services.json").find("alwaysready") == std::string::npos,
               "the list file is written without it");
         check(!exists(root + "/var/lib/webosbrew/init.d/20-services.sh"), "the old init script is removed");
-        check(exists(root + "/var/lib/webosbrew/init.d/20-tvweb-services"), "the boot hook is written");
+        check(exists(root + "/var/lib/webosbrew/init.d/20-cleantv-services"), "the boot hook is written");
         check(!exists(root + "/run/systemd/transient/alwaysready.service") &&
                   !exists(root + "/run/systemd/transient/tvdataexchanger.service"),
               "the masks on the retired units are lifted");
@@ -127,12 +127,12 @@ int main() {
         const std::string root = newRoot();
         touch(root + "/bin/systemctl");
         touch(root + "/data/disabled_services.json", "[]");
-        touch(root + "/var/lib/webosbrew/init.d/20-tvweb-services");
+        touch(root + "/var/lib/webosbrew/init.d/20-cleantv-services");
         Recorder seen;
         ServicesKeeper keeper(depsFor(root, seen));
         check(keeper.start().empty(), "an empty list stays empty");
         check(seen.runs.empty() && seen.bound.empty(), "nothing is run or bound");
-        check(!exists(root + "/var/lib/webosbrew/init.d/20-tvweb-services"), "the boot hook of a past list goes");
+        check(!exists(root + "/var/lib/webosbrew/init.d/20-cleantv-services"), "the boot hook of a past list goes");
         removeTree(root);
     }
     // Without systemctl the list and hook are still kept, and no stub is bound.
@@ -143,7 +143,7 @@ int main() {
         ServicesKeeper keeper(depsFor(root, seen));
         check(keeper.start().size() == 1, "the list is returned");
         check(seen.bound.empty() && seen.runs.empty(), "no stub without systemctl, as in services.js");
-        check(exists(root + "/var/lib/webosbrew/init.d/20-tvweb-services"), "the hook is written");
+        check(exists(root + "/var/lib/webosbrew/init.d/20-cleantv-services"), "the hook is written");
         removeTree(root);
     }
     // A list that cannot be read is not guessed at.
@@ -219,9 +219,9 @@ int main() {
             Recorder seen;
             ServicesKeeper keeper(depsFor(root, seen));
             (void)keeper.start();
-            std::string hook = slurp(root + "/var/lib/webosbrew/init.d/20-tvweb-services");
+            std::string hook = slurp(root + "/var/lib/webosbrew/init.d/20-cleantv-services");
             for (size_t at; (at = hook.find(root + "/data")) != std::string::npos;)
-                hook.replace(at, root.size() + 5, "/var/lib/tvweb");
+                hook.replace(at, root.size() + 5, "/var/lib/cleantv");
             check(hook == item["script"].string(), ("the hook for " + list + "] is services.js's text").c_str());
             removeTree(root);
         }

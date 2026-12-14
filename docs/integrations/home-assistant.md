@@ -64,7 +64,7 @@ cp config.example.json native-tv/lifecycle/config.json
 
 Set the broker details under `mqtt` and set `enabled` to `true`, then run `native-tv/lifecycle/deploy.sh <tv-ip>`. Leaving `device.name` and `device.model` empty lets the TV report its own model and firmware at runtime.
 
-`deploy.sh` only installs this file if the TV does not already have one, preventing settings saved from the dashboard from being overwritten. To replace an existing configuration, edit it through the dashboard or remove `/var/lib/tvweb/config.json` first.
+`deploy.sh` only installs this file if the TV does not already have one, preventing settings saved from the dashboard from being overwritten. To replace an existing configuration, edit it through the dashboard or remove `/var/lib/cleantv/config.json` first.
 
 ### Multiple TVs on the same broker
 
@@ -78,7 +78,7 @@ The dashboard can change the broker, credentials, topic prefix and device identi
 
 `host`, `allowControl`, `allowPower` and `token` are file-only, apart from `host` also being set by the network choice in the TV's first-run setup. They decide *who can reach the server at all*, and a web UI able to widen its own exposure would defeat the point of setting them. `port` can also be changed under **Server and backup** → **Advanced** → **Dashboard port**. `syslog` is file-only too. `allowTileHiding`, `allowExperimentalScreensavers`, `allowNetworkDebugger`, `prometheus.enabled` and `ntp` can be set in `config.json` or from the Server tab, and `iconServer` from the Home Assistant tab ([App icons](#app-icons-for-launchers)).
 
-Edit those in `config.json` and redeploy, or edit `/var/lib/tvweb/config.json` on the TV and restart.
+Edit those in `config.json` and redeploy, or edit `/var/lib/cleantv/config.json` on the TV and restart.
 
 `apps.hosts` is file-only as well. `apps.hosts` lists the hostnames, beyond IP addresses and `localhost`, that may be used to reach the dashboard when installing apps (e.g. `"apps": { "hosts": ["lgtv.local"] }`). `apps.repos` lists further catalogs served over HTTPS in Homebrew Channel format, which the Apps tab's **Other app catalogs** also adds to and removes from. `apps.sideload: true` allows installing from a URL or an uploaded file without a token; with a token set or from the TV itself, it is allowed already.
 
@@ -117,7 +117,7 @@ Once connected to the MQTT broker, Home Assistant discovers the TV as a single d
 
 ### Entity Selection
 
-You can choose which entity categories are published from the **Home Assistant** tab in the dashboard (`/?tab=mqtt`), or fine-tune individual entities. When a category or entity is disabled, `tvweb` publishes an empty discovery payload so Home Assistant unregisters the entity immediately, without leaving orphaned unavailable entities.
+You can choose which entity categories are published from the **Home Assistant** tab in the dashboard (`/?tab=mqtt`), or fine-tune individual entities. When a category or entity is disabled, `cleantv` publishes an empty discovery payload so Home Assistant unregisters the entity immediately, without leaving orphaned unavailable entities.
 
 Categories:
 * **Controls & Media** (`controls`): Power, volume, mute, playback buttons, apps, and input sources.

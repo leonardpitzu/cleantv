@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
         }
     } else if ((uri == "com.webos.applicationManager/getAppInfo" ||
                 uri == "com.webos.applicationManager/launch") &&
-               callPayload["id"].string() == "com.tvweb.dashboard" &&
+               callPayload["id"].string() == "io.github.leonardpitzu.cleantv.dashboard" &&
                !environment("NATIVETV_FAKE_LUNA_UNREGISTERED").empty() &&
                ::access(environment("NATIVETV_FAKE_LUNA_UNREGISTERED").c_str(), F_OK) == 0) {
         // The Native Tv tile taken off the home screen: sam does not know the app, nor open it.
@@ -304,7 +304,7 @@ int main(int argc, char **argv) {
             environment("NATIVETV_FAKE_HOME_BOOT_FOREGROUND");
         reply.set("returnValue", Json::flag(true));
         reply.set("appId", Json::text(foreground.empty()
-            ? "com.tvweb.splash" : foreground));
+            ? "io.github.leonardpitzu.cleantv.splash" : foreground));
     } else if (mode == "home-boot" &&
                uri == "com.webos.applicationManager/launch") {
         reply.set("returnValue", Json::flag(true));
@@ -1438,11 +1438,11 @@ int main(int argc, char **argv) {
             "/usr/palm/applications/com.webos.app.gallery"));
         apps.add(gallery);
         Json protectedApp = Json::object();
-        protectedApp.set("id", Json::text("com.tvweb.dashboard"));
+        protectedApp.set("id", Json::text("io.github.leonardpitzu.cleantv.dashboard"));
         protectedApp.set("title", Json::text("Native Tv"));
         protectedApp.set("removable", Json::flag(true));
         protectedApp.set("folderPath", Json::text(
-            "/media/developer/apps/com.tvweb.dashboard"));
+            "/media/developer/apps/io.github.leonardpitzu.cleantv.dashboard"));
         apps.add(protectedApp);
         Json store = Json::object();
         store.set("id", Json::text("org.example.store"));

@@ -951,7 +951,7 @@ void discoveryInputsFollowTheStatsRead() {
     tv.collect();
     Json inputs = tv.collector->discoveryInputs();
     check(inputs.isObject(), "offered once a collection has run");
-    // The placeholders ("webOS TV", "webOS (tvweb)") a discovery built from config.json
+    // The placeholders ("webOS TV", "webOS (cleantv)") a discovery built from config.json
     // alone published on a B3.
     check(inputs["device"]["model"].string() == "OLED65B3PUA", "the model the TV reports");
     check(inputs["device"]["sw_version"].string() == "33.31.75", "the firmware the TV reports");

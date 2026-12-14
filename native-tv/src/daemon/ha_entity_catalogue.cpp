@@ -540,7 +540,7 @@ const Json &catalogueData() {
   {
     "id": "tvweb_version",
     "type": "sensor",
-    "name": "tvweb Version",
+    "name": "cleanTV Version",
     "cat": "diagnostics"
   },
   {

@@ -5,8 +5,8 @@ How to repeat the measurements in [the baseline](performance-baseline.md), what 
 ## On the host
 
 ```
-python3 native-tv/build.py --out build-host --target nativetv-tv
-python3 native-tv/tests/perf_bench.py build-host/nativetv-tv --runs 3 --json bench.json
+python3 native-tv/build.py --out build-host --target cleantv-tv
+python3 native-tv/tests/perf_bench.py build-host/cleantv-tv --runs 3 --json bench.json
 ```
 
 `perf_bench.py` serves `tests/home_fixture.py`, runs the client in real time (not the fixed `--time` clock) for each scenario `--runs` times, and prints the median of each column as a Markdown table; `--scenario NAME` repeats a single scenario and `--json` keeps every run. Frame statistics come from `--perf`; CPU, peak memory and context switches come from the kernel's accounting of the client process alone (`wait4`). Compare two builds by running the script on each binary in turn on the same machine. Debug builds are not representative.
@@ -15,7 +15,7 @@ The CPU column of a 10 s run includes about 0.3 to 0.4 s of start-up. For a stea
 
 ## On the TV
 
-- **A client build that is not installed.** `NATIVETV_SSH_KEY=… NATIVETV_KNOWN_HOSTS=… scripts/tv-client-run.sh <tv-ip> build-arm/nativetv-tv --ms 5000` copies the binary to `/tmp/nr` beside symlinks to the installed app's libraries and assets, runs it under the same `jailer` command as the E2E cases, prints the `perf:` line and the `--report` JSON (including `startup`), and deletes everything. Nothing installed is replaced and no setting changes, but the client is on screen for the run and a running Home client must be stopped first. `--env NATIVETV_DEBUG_SKIP=gradients` passes an environment variable. To compare two builds, alternate them at least eight times each: the TV's load moves the figures more than most changes do.
+- **A client build that is not installed.** `NATIVETV_SSH_KEY=… NATIVETV_KNOWN_HOSTS=… scripts/tv-client-run.sh <tv-ip> build-arm/cleantv-tv --ms 5000` copies the binary to `/tmp/nr` beside symlinks to the installed app's libraries and assets, runs it under the same `jailer` command as the E2E cases, prints the `perf:` line and the `--report` JSON (including `startup`), and deletes everything. Nothing installed is replaced and no setting changes, but the client is on screen for the run and a running Home client must be stopped first. `--env NATIVETV_DEBUG_SKIP=gradients` passes an environment variable. To compare two builds, alternate them at least eight times each: the TV's load moves the figures more than most changes do.
 - **Client frames and input from the E2E cases.** The commands in `tests/e2e/cases.json` run the installed client under `jailer` with `--screen`, `--script`, `--duration-ms` and `--perf`; the log and its summary record come back as on the host. The Home takeover must be off for the run, because a running Home client blocks it.
 - **Server wakeups.** `NATIVETV_SSH_KEY=… NATIVETV_KNOWN_HOSTS=… scripts/tv-wakeups.sh <tv-ip> --seconds 20` prints context switches a second for each thread of the daemon and the total. Run it with every dashboard closed; an open dashboard shows up as busy HTTP workers.
 - **Server CPU, memory and child processes.** `scripts/footprint.sh <tv-ip> --seconds 60`.
@@ -45,7 +45,7 @@ The CPU column of a 10 s run includes about 0.3 to 0.4 s of start-up. For a stea
 - Input→swap ends when the swap call returns, before scan-out. Button-to-photon latency needs an external camera or photodiode and was not measured.
 - GPU time is not in the log by default. `NATIVETV_DEBUG_SKIP=finish` adds a `glFinish` after the draws so that `submitMs` becomes GPU time, which slows the frame; the baseline's GPU figure is from a pair of runs with and without it.
 - `perf_bench.py` has no pass or fail limit. The E2E cases on a TV check frame intervals against limits.
-- Thread names in the daemon are all `nativetv-daemon`, so `tv-wakeups.sh` identifies a thread by its id and rate only.
+- Thread names in the daemon are all `cleantv-daemon`, so `tv-wakeups.sh` identifies a thread by its id and rate only.
 
 ## Remaining performance issues
 

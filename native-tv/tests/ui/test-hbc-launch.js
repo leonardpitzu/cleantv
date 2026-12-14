@@ -41,7 +41,7 @@ function launch(answers, execReply, nativeReplies, done) {
         var bridge = this;
         var reply;
         if (uri === 'luna://com.webos.applicationManager/launch') {
-          assert.deepStrictEqual(JSON.parse(params), { id: 'com.tvweb.dashboard' });
+          assert.deepStrictEqual(JSON.parse(params), { id: 'io.github.leonardpitzu.cleantv.dashboard' });
           reply = { returnValue: nativeReplies[attempts++] };
         } else {
           assert.strictEqual(uri, 'luna://org.webosbrew.hbchannel.service/exec');

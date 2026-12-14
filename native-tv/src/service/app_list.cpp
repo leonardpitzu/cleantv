@@ -51,7 +51,7 @@ std::string rootedPath(const std::string &root, const std::string &absolute) {
 }
 
 std::string dataFile(const std::string &root, const std::string &name) {
-    if (root.empty()) return "/var/lib/tvweb/" + name;
+    if (root.empty()) return "/var/lib/cleantv/" + name;
     return root[root.size() - 1] == '/' ? root + name : root + "/" + name;
 }
 

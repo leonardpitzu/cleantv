@@ -17,7 +17,7 @@ something is wrong, and Home Assistant and the TV's own browser fail quietly.
 | `check-screensavers.py` | Screen saver QML that the TV's QtQuick version cannot load. |
 | `check-drift.py` | The [entity reference](../integrations/home-assistant-entities.md) out of step with the entities the daemon publishes, a file missing from `native-tv/lifecycle/deploy.sh`'s list, which would never be installed, and an asset the TV client names (`local:...`, the Google Sans Flex and Roboto fonts) that `tools/runtime_payload.py` does not stage for it. |
 | `check-entity-stability.py` | A Home Assistant entity from the last release that has gone, been renamed or changed domain, which leaves it unavailable and stops every automation that used it. A deliberate removal is listed in `scripts/retired-entities.txt` with its reason. |
-| `shellcheck` | Mistakes in `deploy.sh`, `tvwebctl` and the boot script in `native-tv/lifecycle/`. |
+| `shellcheck` | Mistakes in `deploy.sh`, `cleantvctl` and the boot script in `native-tv/lifecycle/`. |
 | `check-entities.py` | A Home Assistant entity reading a field the TV's telemetry does not have, checked against a B8's real telemetry. |
 | `check-retired-files.py` | A file the last Node release installed that `deploy.sh` no longer ships and `retired_files.cpp` does not delete at start, which an upgrade would leave on the TV for good. The release's file list is `scripts/last-node-release-files.txt`. |
 | `check-route-manifest.js`, `check-test-matrix.js` | A route in `native-tv/contract/routes.json` the daemon does not answer or answers without its guards, and a legacy suite that `native-tv/contract/test-migration.json` does not account for. Run by `native-tv.yml`. |
@@ -71,7 +71,7 @@ The legacy `test/` suites that tested the Node release are gone.
 test that took it over or the reason it was retired, and `check-test-matrix.js`
 keeps that record whole.
 
-`native-tv/tests/contract/node-free-probe.py BUILD/nativetv-daemon` starts the daemon with no upstream
+`native-tv/tests/contract/node-free-probe.py BUILD/cleantv-daemon` starts the daemon with no upstream
 and requests every route in `native-tv/contract/routes.json`. It lists the method/path pairs that still
 answer 502, which must stay empty. Routes that outlast the probe's timeout on the fixture bus are listed
 separately. `--flags=STATS,INSTALL,...` adds `TVWEB_NATIVE_*` switches; `--fail-on-node` makes a non-empty
@@ -80,7 +80,7 @@ on) is asked on its own port.
 
 ### The TV client
 
-`nativetv-tv` has three options for tests and for the TV.
+`cleantv-tv` has three options for tests and for the TV.
 
 - `--probe` opens the same window and GLES 2 context as the client, draws one
   frame, reads a pixel back and prints one JSON line. The exit code says why it
@@ -263,7 +263,7 @@ session the PIN step answers, as the daemon does, so the broker reaching it show
 Settings do on that wiped root (they must open the welcome page, and Settings' own `setup:handoff`
 entry must stay put) and again once setup is done (they must open what they were asked for).
 `native-setup-daemon` (`tests/setup_daemon.py`) runs the same first run against the real
-`nativetv-daemon` without Node, over a wiped data root and with its stand-in luna-send, as far as
+`cleantv-daemon` without Node, over a wiped data root and with its stand-in luna-send, as far as
 the broker typed on the TV (written under the session of the default PIN the run chose), and reads back
 what the daemon wrote (`config.json`, the main profile in `home.json`, `admin-pin.json`, the restarts it
 asked for), then marks setup done and launches again. `native-qr-capture` (`tests/qr_capture.py`)
@@ -307,7 +307,7 @@ checked with:
 ```sh
 python3 native-tv/build.py --service-only \
   --out native-tv/build-host-ninja \
-  --target nativetv-daemon \
+  --target cleantv-daemon \
   --target native-app-catalog-frontdoor-tests \
   --test-filter '^(native-app-catalog-frontdoor|native-daemon-runtime-test_native_apps_uninstall_sideload_and_repo_routes)$' \
   --build-jobs 8 --test-jobs 2
@@ -392,7 +392,7 @@ a Homebrew Channel install) or sam was restarted since start, and never where ti
 front door runs it after both.
 
 `native-launcher-sync` (`tests/launcher_sync.cpp`) covers the port and the appinfo of the installed launcher pages:
-the `var PORT = n; // tvweb:port` line of each installed launcher page follows the dashboard port, idempotently,
+the `var PORT = n; // cleantv:port` line of each installed launcher page follows the dashboard port, idempotently,
 skipping absent or unmarked pages and ports outside 1-65535, `appinfo.json` gets `resolution` 1920x1080, and the
 page that ships (the Homebrew Channel app's; the dashboard tile and Native Tv Home are the native client, with no page)
 carries the marker at port 8080; the daemon runs it at every start. `native-tv-app-manager`
@@ -455,7 +455,7 @@ holds the tile-hiding carry-over (the daemon saves `allowTileHiding` at start
 where an install has it running, except on webOS 10 and later without the experimental switch). The runtime
 suite adds the version shown with matching build metadata only and a restart that waits for
 an install started after the settings save. The suites `test-dashboard-nav.js`, `test-dashboard-search.js`, `test-mqtt-save-ui.js`, `test-i18n.js`, `test-token-url.js`, `test-admin-session.js`, `test-release-card.js`, `test-home-boot.js` and `test-hbc-launch.js` load the shipped sources (`native-tv/web/ui/`,
-`native-tv/assets/google-tv/`, `native-tv/lifecycle/50-tvweb.sh` and `hbc/app/index.html`) and run on the host with
+`native-tv/assets/google-tv/`, `native-tv/lifecycle/50-cleantv.sh` and `hbc/app/index.html`) and run on the host with
 `node native-tv/tests/ui/run.js`. `test-hbc-launch.js` runs the Homebrew launcher with a stand-in server and webOS service bridge. It covers first run, an existing server, one repair after a launch refusal, and an error if setup or launch still fails. `test-i18n.js` runs the string loader (`ui/i18n.js`) against a stand-in page, address bar, storage and network: the language is picked from `?lang=`, then the stored choice, then the browser's (`pt-BR` is `pt-br`'s file, any other `pt-` region is `pt`'s, `fr`, `ru` and the other six pick their own, and Arabic puts `dir="rtl"` on the page); the dictionary is read once, synchronously; English that no longer matches an entry's `from` is shown as it is; `data-t` text and attributes are translated in place; the `X-Native-Tv-Lang` header goes on requests to the TV and not to other sites; and the Server tab's list offers the nine languages, stores a choice and drops `?lang=` before reloading. `test-admin-session.js` runs the fetch wrapper of `ui/core.js` against a stand-in network: the admin session goes out with API requests only, a 403 that says `pin:true` raises the unlock prompt and retries once, a cancelled prompt leaves the refusal, and a 401 raises the passcode screen. `test-ntp-row.js` runs the Server tab's network time status line against the shapes the server sends, among them a clock that stayed out after a set. `test-remote-key-note.js` runs the Apps tab's remote-key change against a plain success, a failure and a success with a note, which the server sends where the TV will not stop Alexa from launching. `test-sam-reread-app.js` runs the boot hook's `sam_reread_app` with only `luna-send` replaced: a release is asked first, and nothing is blocked where sam has none. `test-dashboard-nav.js` holds the phone dashboard's sections and tabs
 against `ui.html` (the 13 panels, five sections, the tab buttons the scripts reveal), the Android wrapper's
 `navState` call, and the `?theme=` and `data-theme` behaviour. `test-hdmi-grid.js` runs `hdmiTable()` from `ui/lgsettings.js` and holds that no column of the HDMI inputs
@@ -518,7 +518,7 @@ tried again (a display that comes up on the third try passes, one that never doe
 not, a verdict that cannot change (ok, 12, 13) is kept in memory and on disk for the same file and firmware and asked
 again for another file, firmware or `force`, one that may be timing (10, 11, a timeout) is never kept, what the status
 route reports follows the file (a replaced client is not reported as refused), and a refusal gives `supported` the
-reason with the exit in it. By default the client is the dashboard app's payload (`assets/dashboard-app/nativetv-tv`), run
+reason with the exit in it. By default the client is the dashboard app's payload (`assets/dashboard-app/cleantv-tv`), run
 directly, with `XDG_RUNTIME_DIR` where the TV has `/tmp/xdg`. The runtime suite adds `test_native_home_probe_gate` (the dashboard's
 switch-on refused with the exit, the status route's `supported` and `nativeClient` (a refusal that may be timing leaves the switch
 offered), the switch-on probing again, the boot
@@ -527,7 +527,7 @@ hook's `--takeover-home` exiting 4 on a refusal and on no client file, and the k
 scripted from files; apps and inputs opened from Home, and Home closed behind an app, counting nothing; the tile's client
 closed with `closeByAppId` as Home comes back, and not while it is in front; three crashes giving LG's Home back with Home still on and the notice
 cleared, nothing taking the place again, switching Home on again doing so, a restart doing so, and a probe that now
-refuses giving it back at start) and `test_native_home_needs_no_tile` (with sam not knowing `com.tvweb.dashboard`, the
+refuses giving it back at start) and `test_native_home_needs_no_tile` (with sam not knowing `io.github.leonardpitzu.cleantv.dashboard`, the
 switch-on and `--takeover-home` still take the place, sam reading Native Tv Home's manifest and LG's again after; a
 payload without the client refused with nothing mounted; the developer client `com.tvweb.native` deleted at start with
 its package folder, the tile's app kept). `test_native_home_takeover_lifecycle` checks what is staged: the client's files
@@ -579,7 +579,7 @@ with the fonts, icons and licences it opens (`CLIENT_ASSETS` in
 fixtures exercise fresh install, upgrade with config/layout preserved,
 same-version component repair, newer-runtime preservation and rejection of an
 incomplete or absent payload before installed files change. They also run the
-update's safety net against a stand-in `tvwebctl` whose restart writes the
+update's safety net against a stand-in `cleantvctl` whose restart writes the
 heartbeat unless the daemon is the broken one the test builds: an upgrade is
 reported once the new server has written it and keeps no copy afterwards; one
 whose server does not come up gets every replaced file back, the old server
@@ -599,15 +599,15 @@ stand-in `nc` and without one: it believes `nc`'s yes, and tries bash's own
 root, so an account with a group ID too large for ustar (upstream Glasshouse #924)
 still deploys: a stand-in `tar` takes `--owner`, only `--uid`, or neither, and the
 computer's own `tar` makes a bundle whose entries are all root's.
-`tvwebctl_test.sh` (`native-tvwebctl`, Linux only) runs the watchdog against a stand-in daemon.
-`tvwebctl_scope_test.sh` (`native-tvwebctl-scope`, any computer) runs `start` and `restart`
+`cleantvctl_test.sh` (`native-cleantvctl`, Linux only) runs the watchdog against a stand-in daemon.
+`cleantvctl_scope_test.sh` (`native-cleantvctl-scope`, any computer) runs `start` and `restart`
 against stand-in `systemd-run` and `start-stop-daemon`: on a TV they run once, under
 `systemd-run --scope` after a probe, and they run where they are off a TV, where
 `systemd-run` is missing or refuses, inside a scope already, and for `stop` and `status`.
 `scripts/build-ipk.py
 --native-build native-tv/build-webos` includes the shared runtime payload;
 the packager defaults to `native-tv/build-webos` and fails when it is missing. The TV check
-observes the canonical `/var/lib/tvweb/native/nativetv-service` process.
+observes the canonical `/var/lib/cleantv/native/cleantv-service` process.
 
 `--sanitize --out native-tv/build-sanitize --test` enables the same sanitizer
 checks locally. `tests/smoke/content.json` and `dashboard.json` are bounded,
@@ -649,7 +649,7 @@ Without `NATIVETV_TV_HOST` the run options exit 77, so the CTest entry `native-e
 as skipped and nothing runs in CI; `native-e2e-runner` checks the runner and the registry without
 a TV (`run.py --check` does the same by hand). The client on the TV is the one already staged;
 `--stage --allow stage` runs `deploy.py` first, which also stages the managed runtime under
-`/var/lib/tvweb/native`.
+`/var/lib/cleantv/native`.
 
 A case runs one client through the app's jailer for at most 60 s (5 minutes for a settings sweep), as `deploy.py --run` does, one
 at a time under a lock folder in `/tmp`. The runner reads the server's port from the TV and never
@@ -687,7 +687,7 @@ The sweep cases (`E2E-130` to `E2E-149`, and `E2E-146`, `E2E-148`, `E2E-160` to 
 
 `native-tv/tests/e2e/scripts/dashboard-controls.js` is the same round trip through the browser dashboard, for the controls a person clicks (it is not run by `run.py`, which has no browser): open the TV's dashboard, paste the file into the console, and read `window.__rt` once `__rt.done` is true. It changes each switch, drop-down, slider and colour chip of the Apps, Home screen, Native Tv Home, OLED Care, Screen savers, Game, Privacy, Advanced and Service menu tabs, shows another tab and comes back so the state is read again from the TV, checks the change held, puts the original back the same way and checks that. A run on the B3 changed 90 controls and restored them all with no error message from the page; a switch that hides a tile moves it in the list, so a control is found again by its label, and a group of chips is restored by selecting the original chip. Its recipes cover the Server tab's switches (watch time, daily backup, Prometheus), the MQTT tab's (the icons, a category and an entity, each saved with Save & restart, which waits for the server to restart) and the Tools tab's log viewer switches, whose state belongs to the view and is checked without leaving it; the time server is entered, saved and switched off, and its saved server cleared through the page's own command, because the form cannot save an empty server (Save on an empty field only focuses it), so a server that was switched off stays saved; the experimental tile hiding and Home layout switches are answered yes and switched back, and with the Home layout on, LG's Home screen tiles (HDMI 1 to 4, side icons, quick cards, recommended) are switched one by one. It skips what powers, installs, deletes or restores, the timers, and the experimental Home layout and screen saver switches, and it answers yes only to the OLED protection question; `window.__tabs` and `window.__only` narrow a run.
 
-A client case needs the TV to itself: while someone has the Native Tv app open (launched from LG's Home) every client case ends with "a nativetv-tv is already running on the TV", and a case that ends that way still runs its `cleanup`. A full run on the B3 takes about an hour, three quarters of it the Settings sweeps (each press waits for a real write to the TV, and LG's promotions service alone takes 12 s). `run.py --all --quick` leaves out the sweeps and the client runs over 45 s (76 of the 103 cases, about 15 minutes), which is what a change needs between releases; the full run is for a release.
+A client case needs the TV to itself: while someone has the Native Tv app open (launched from LG's Home) every client case ends with "a cleantv-tv is already running on the TV", and a case that ends that way still runs its `cleanup`. A full run on the B3 takes about an hour, three quarters of it the Settings sweeps (each press waits for a real write to the TV, and LG's promotions service alone takes 12 s). `run.py --all --quick` leaves out the sweeps and the client runs over 45 s (76 of the 103 cases, about 15 minutes), which is what a change needs between releases; the full run is for a release.
 
 A result is **pass** when every criterion holds, **floor** when only the interval limits are missed
 and the case's `floor` limits (what the platform has been seen to keep) hold, **fail** otherwise,
@@ -707,7 +707,7 @@ the texture memory, the checkpoints the script took and the size of the capture.
 | E2E-060 | Catalog navigation, no OK | `catalog` |
 | E2E-070 to 074 | Setup welcome, Home Assistant, summary, standby and network pages, Up and Down only (the phone hand-off page is left out: opening it asks the server for a one-time link) | `setup:` |
 | E2E-076 | Setup name page on the test B3: the keyboard starts with `B3` and the arrows move over the keys, nothing typed | `setup:name` |
-| E2E-077, 078 | First launch from the dashboard tile and from Home opens the setup welcome page (needs a TV whose first-run marker, the empty file `/var/lib/tvweb/.setup-pending`, is present: `--allow fresh`; on a TV that has done setup, create the file, run the two cases with Native Tv Home off, and delete it again) | `dashboard`, `home` |
+| E2E-077, 078 | First launch from the dashboard tile and from Home opens the setup welcome page (needs a TV whose first-run marker, the empty file `/var/lib/cleantv/.setup-pending`, is present: `--allow fresh`; on a TV that has done setup, create the file, run the two cases with Native Tv Home off, and delete it again) | `dashboard`, `home` |
 | E2E-079 | Launch after setup opens the dashboard's own screen | `dashboard` |
 | E2E-090 | Quick drawer navigation, no OK | `quick` |
 | E2E-091, 092 | Hold Left then Right on the Quick drawer's volume or light: it loads, never moves against the key, ends settled (`control`) | `quick` |
@@ -746,10 +746,10 @@ On the B3 the splash itself has a p95 near 17 ms, so the floor is 20 ms with a f
 
 `native-tv/lifecycle/deploy.sh <tv-ip>` installs the ARM build over ssh (the key and
 known-hosts options are set at the top of the script) and restarts the server.
-`tvwebctl` loads `/var/lib/tvweb/native.env` before it starts the daemon, one
+`cleantvctl` loads `/var/lib/cleantv/native.env` before it starts the daemon, one
 `NAME=value` per line, so a variable set for a trial survives a restart and a reboot;
 without the file nothing changes. `TVWEB_LUNA_SEND` can name a wrapper script that logs
-each `luna-send` call and its reply, to see which calls a TV refuses. `tvwebctl stop`
+each `luna-send` call and its reply, to see which calls a TV refuses. `cleantvctl stop`
 also stops the resident daemon and waits for it, since a new one cannot bind the ports
 while the old one holds them.
 
@@ -768,7 +768,7 @@ The B3 run covered, with the daemon as the only server: every read route, a rebo
 restore of the TV's own backup (nothing changed, no restart) and of one that changed
 a setting (the daemon restarted and came back), an MQTT command, an uploaded dummy
 package through preview, confirm, install and uninstall, and Home Assistant discovery
-against a test broker. The rollback copied the earlier install's `/var/lib/tvweb` and
+against a test broker. The rollback copied the earlier install's `/var/lib/cleantv` and
 boot hook back from a tarball taken beforehand and started it; the upgrade ran
 `deploy.sh` over that. `scripts/check-drift.py` also checks that `deploy.sh` ships every
 file.
@@ -853,7 +853,7 @@ node native-tv/tests/contract/check-test-matrix.js
 node native-tv/tests/ui/run.js
 for s in check-es5 check-ui-ids check-strings check-screensavers check-drift check-entity-stability check-retired-files; do ./scripts/$s.py || break; done
 ./scripts/check-entities.py --stats native-tv/tests/fixtures/tv/stats-b8-webos4.json
-shellcheck native-tv/lifecycle/deploy.sh native-tv/lifecycle/tvwebctl native-tv/lifecycle/50-tvweb.sh hbc/install.sh scripts/tvstats.sh
+shellcheck native-tv/lifecycle/deploy.sh native-tv/lifecycle/cleantvctl native-tv/lifecycle/50-cleantv.sh hbc/install.sh scripts/tvstats.sh
 ```
 
 The builds need what [Contributing](contributing.md#building-and-testing) lists. The `.py` checks use
@@ -861,7 +861,7 @@ only Python 3's standard library, the `node` lines need Node, and the last line 
 (`brew install shellcheck` or `sudo apt install shellcheck`).
 
 The ARM daemon, which `deploy.sh` and the Homebrew package need, is built with
-`python3 native-tv/build.py --sdk /path/to/arm-webos-linux-gnueabi_sdk-buildroot --service-only --target nativetv-daemon`.
+`python3 native-tv/build.py --sdk /path/to/arm-webos-linux-gnueabi_sdk-buildroot --service-only --target cleantv-daemon`.
 
 The dashboard check opens every tab in a headless browser against the daemon, so it needs the host build (`python3 native-tv/build.py --service-only`; `NATIVETV_DAEMON` names another) and Playwright and its browser:
 
@@ -906,7 +906,7 @@ node scripts/emulate-tv.js [--port 8080] [--model c2|b8|c3] [--open] [--simulato
 The TV app itself, the native client, runs on the computer against the emulator, which is the closest check to a TV without one. Build it without `--service-only` (`python3 native-tv/build.py --out native-tv/build-host-full`, which needs SDL2), then, with the emulator on a port:
 
 ```bash
-native-tv/build-host-full/nativetv-tv --server http://127.0.0.1:8080 --screen home --windowed
+native-tv/build-host-full/cleantv-tv --server http://127.0.0.1:8080 --screen home --windowed
 ```
 
 The arrow keys, Enter, Esc (Back), F1 (red) and Page Up and Down stand in for the remote. `--screen` takes `home`, `dashboard`, `setup:welcome`, `splash` and `kit:keyboard`; `--script steps.json` plays timed keys; `--capture frame.ppm --duration-ms 9000` saves a frame (`write_png` in `tests/golden/golden.py` turns the last width x height x 3 bytes of the PPM, the raw RGB, into a PNG). It draws through the computer's own GPU, so frame rate, smoothness and colour say nothing about a TV.
@@ -931,13 +931,13 @@ The scripts that drive it are not in the repository; they live in `~/webos-ose` 
 CPU=Haswell SMP=6 ./run.sh &   # boots the VM; HEADLESS=1 opens no QEMU window
 ./up.sh                        # waits for ssh, stops the webOS compositor, starts the daemon
 REPO=<tree> ./build.sh         # x86-64 daemon and service; the host tests run in the container
-./deploy-vm.sh                 # lays /var/lib/tvweb out as deploy.sh does and restarts the daemon
+./deploy-vm.sh                 # lays /var/lib/cleantv out as deploy.sh does and restarts the daemon
 python3 smoke.py               # GETs every parameterless route in contract/routes.json
 ./tv.sh                        # the TV client in a window on the Mac, the VM as its backend
 MAC=1 python3 remote.py        # the on-screen remote at http://127.0.0.1:9000
 ```
 
-The dashboard is at `http://127.0.0.1:18080` with the token in `~/webos-ose/token` as a Bearer header. `tv.sh` runs `~/webos-ose/client-mac/nativetv-tv`: build the client as under Local TV emulation and copy it there with `native-tv/assets` beside it. The client reaches the daemon through an ssh tunnel on port 18081, so its requests arrive from the guest's own loopback, as on a TV (a plain port forward gets 401).
+The dashboard is at `http://127.0.0.1:18080` with the token in `~/webos-ose/token` as a Bearer header. `tv.sh` runs `~/webos-ose/client-mac/cleantv-tv`: build the client as under Local TV emulation and copy it there with `native-tv/assets` beside it. The client reaches the daemon through an ssh tunnel on port 18081, so its requests arrive from the guest's own loopback, as on a TV (a plain port forward gets 401).
 
 In the client window the arrow keys, Enter, Esc (Back), F1 (red) and Page Up and Down are the remote. The remote page sends the same keys: with `MAC=1` to the client window, which needs the terminal allowed under System Settings > Privacy & Security > Accessibility (without it System Events refuses with error 1002 and the buttons do nothing); without `MAC=1` to the VM's own screen through the QEMU monitor, for the client running inside the VM.
 

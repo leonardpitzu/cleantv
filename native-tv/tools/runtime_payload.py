@@ -372,10 +372,10 @@ def stage(build, destination, sysroot=None):
              "remotekeys-filter.js": ((ROOT / "assets/remotekeys-filter.js").read_bytes(),
                                       0o644)}
     pendingLibraries = []
-    for name in ("nativetv-daemon", "nativetv-service"):
+    for name in ("cleantv-daemon", "cleantv-service"):
         binary = build / name
         if not binary.is_file():
-            raise ValueError("Build nativetv-service and nativetv-daemon first with "
+            raise ValueError("Build cleantv-service and cleantv-daemon first with "
                              "native-tv/build.py --sdk SDK (without --service-only, "
                              "which leaves out the TV app that an install also needs)")
         if binary.stat().st_size > 32 * 1024 * 1024:
@@ -398,24 +398,24 @@ def stage_client(build, destination, sysroot=None):
     """Stage the native app, its assets and non-system SDK libraries for an app folder."""
     build = Path(build)
     sysroot = Path(sysroot) if sysroot else _configured_sysroot(build)
-    binary = build / "nativetv-tv"
+    binary = build / "cleantv-tv"
     if not binary.is_file():
         raise ValueError("Build the native webOS client first with native-tv/build.py --sdk SDK "
                          "(without --service-only)")
     if binary.stat().st_size > 32 * 1024 * 1024:
-        raise ValueError("The nativetv-tv binary exceeds the runtime size limit")
+        raise ValueError("The cleantv-tv binary exceeds the runtime size limit")
     data = binary.read_bytes()
     info = inspect_binary(data, allow_external=True)
     external = set(info["needed"]) - SYSTEM_LIBRARIES
     if external and "$ORIGIN" not in info["runpath"].split(":"):
-        raise ValueError("nativetv-tv must have $ORIGIN in its runtime library path")
-    files = {"nativetv-tv": (data, 0o755), "LICENSE-json-c.txt": (json_notice(), 0o644)}
+        raise ValueError("cleantv-tv must have $ORIGIN in its runtime library path")
+    files = {"cleantv-tv": (data, 0o755), "LICENSE-json-c.txt": (json_notice(), 0o644)}
     for relative in client_assets():
         files["assets/" + relative] = ((ROOT / "assets" / relative).read_bytes(), 0o644)
     bundled, library_files = _collect_sdk_libraries(
         sysroot, sorted(external), build / ".runtime-license-cache")
     files.update(library_files)
-    return _write_payload(destination, files, {"nativetv-tv": info}, bundled)
+    return _write_payload(destination, files, {"cleantv-tv": info}, bundled)
 
 
 def archive_runtime(directory, output):
@@ -431,7 +431,7 @@ def archive_runtime(directory, output):
                     info = tarfile.TarInfo("native/" + name)
                     info.size = len(content)
                     info.mode = 0o755 if name in (
-                        "nativetv-daemon", "nativetv-service", "nativetv-tv") else 0o644
+                        "cleantv-daemon", "cleantv-service", "cleantv-tv") else 0o644
                     archive.addfile(info, io.BytesIO(content))
 
 
@@ -443,7 +443,7 @@ def main():
     parser.add_argument("--sysroot", type=Path,
                         help="webOS SDK sysroot (inferred from CMakeCache when omitted)")
     parser.add_argument("--client", action="store_true",
-                        help="stage nativetv-tv and its non-system SDK libraries")
+                        help="stage cleantv-tv and its non-system SDK libraries")
     args = parser.parse_args()
     try:
         manifest = (stage_client if args.client else stage)(
@@ -452,7 +452,7 @@ def main():
             archive_runtime(args.out, args.archive)
     except (ValueError, OSError) as error:
         parser.error(str(error))
-    binary_name = "nativetv-tv" if args.client else "nativetv-daemon"
+    binary_name = "cleantv-tv" if args.client else "cleantv-daemon"
     label = "native client" if args.client else "daemon runtime"
     print("ARM " + label + ": " + str(args.out) + " (" + ", ".join(
         manifest["abi"]["binaries"][binary_name]["needed"]) + ")")

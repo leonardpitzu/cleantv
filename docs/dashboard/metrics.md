@@ -36,7 +36,7 @@ days, and the time for each of them. It updates every 30 seconds while the tab
 is open.
 
 The days are the viewing browser's own. The history stays on the TV, in
-`/var/lib/tvweb/history`, for 13 months. Switching watch time off keeps what is
+`/var/lib/cleantv/history`, for 13 months. Switching watch time off keeps what is
 there and counts no more. With it on, Home Assistant gets [three watch-time sensors](../integrations/home-assistant-entities.md#hardware-remote-system-diagnostics)
 and Prometheus `nativetv_watch_seconds_total`.
 

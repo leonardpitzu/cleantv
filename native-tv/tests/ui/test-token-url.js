@@ -27,7 +27,7 @@ var code = src.slice(start, end + '\n})();'.length) + '\ntoken';
 
 // Opens the page at `search` and returns what it ended up with.
 function open(search, stored, storageBlocked) {
-  var store = stored === undefined ? {} : { tvweb_k: stored };
+  var store = stored === undefined ? {} : { cleantv_k: stored };
   var page = { url: null };
   var localStorage = {
     getItem: function (k) {
@@ -46,7 +46,7 @@ function open(search, stored, storageBlocked) {
     localStorage: localStorage
   };
   var K = vm.runInNewContext(code, ctx);
-  return { K: K, stored: store.tvweb_k, url: page.url };
+  return { K: K, stored: store.cleantv_k, url: page.url };
 }
 
 try {

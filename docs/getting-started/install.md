@@ -10,7 +10,7 @@ description: "Install Native Tv on a rooted LG webOS TV: install the release pac
 Each [release](https://github.com/ihtisham1211/native-tv/releases) carries the Homebrew Channel package, an `.ipk` of about 12 MB. Installing it needs no SDK, compiler or Git.
 
 1. Root the TV and install the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel).
-2. Download `io.github.ihtisham1211.nativetv_<version>_all.ipk` from the [latest release](https://github.com/ihtisham1211/native-tv/releases/latest).
+2. Download `io.github.leonardpitzu.cleantv_<version>_all.ipk` from the [latest release](https://github.com/ihtisham1211/native-tv/releases/latest).
 3. Install it on the TV with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`.
 4. Open Native Tv on the TV. The launcher installs and starts the server, registers the native TV app and opens it. On a first run the native app opens the [setup wizard](#option-1-on-screen-setup-in-the-tv-app). On webOS 11 with Homebrew Channel 0.7.3 the launcher cannot run setup itself the first time; it shows the SSH command to run once instead ([Troubleshooting](#troubleshooting)).
 
@@ -90,7 +90,7 @@ leaves out the TV app, which `deploy.sh` packages too, so the deploy would stop.
 The default output is `native-tv/build-webos`. A different build directory can
 be selected with `--native-build=DIR` during deployment. Missing or invalid ARM
 builds fail locally before connecting to the TV. The server is the native
-`nativetv-daemon`; no Node runs on the TV. webOS 4 is the oldest supported
+`cleantv-daemon`; no Node runs on the TV. webOS 4 is the oldest supported
 version (webOS 2.2 and 3.x are not supported). Hardware acceptance currently
 covers a B3 on webOS 10.3.2.
 
@@ -147,7 +147,7 @@ Any choice made during setup can be changed at any time from the TV app's **Sett
 
 ### Option 2: Configuration file and flags
 
-For headless installs, multi-TV households, or users who prefer configuring files directly, Native Tv reads its settings from `/var/lib/tvweb/config.json` on the TV.
+For headless installs, multi-TV households, or users who prefer configuring files directly, Native Tv reads its settings from `/var/lib/cleantv/config.json` on the TV.
 
 To pre-configure a TV before installation, create a `native-tv/lifecycle/config.json` file (or `native-tv/lifecycle/config.<tv-ip>.json` if deploying to multiple TVs) in your cloned repository before running `deploy.sh`. The installer automatically seeds the TV with that configuration on first deploy, and a first deploy also shows the setup screens on the TV the first time its app is opened.
 
@@ -212,16 +212,16 @@ Advanced settings can be adjusted in `config.json` or through the dashboard's Se
 * `--no-persist`: Run the server only until the next TV reboot (skips the boot persistence hook).
 * `--native-build=DIR`: Select the required ARM service build; defaults to `native-tv/build-webos` relative to the repository root.
 
-**Daemon flags (`nativetv-daemon [flags]`)**:
+**Daemon flags (`cleantv-daemon [flags]`)**:
 
-Used when running the server directly in testing or custom scripts; on the TV `tvwebctl` starts it:
+Used when running the server directly in testing or custom scripts; on the TV `cleantvctl` starts it:
 
-* `--config <path>`: Loads a specific configuration file instead of `/var/lib/tvweb/config.json`.
+* `--config <path>`: Loads a specific configuration file instead of `/var/lib/cleantv/config.json`.
 * `--heartbeat <path>`: The file the daemon touches so the watchdog can see it is alive.
 * `--workers <count>`: Blocking workers, 1 to 64. Each live Luna subscription holds one, so a state-enabled daemon raises it to 12 if lower.
 * `--listen`: Serves the dashboard on the configured host and port.
 * `--assets-root <path>`, `--proc-root <path>`, `--system-root <path>`: Where the pages, procfs and the root filesystem are read from, for tests.
-* `--help`: Lists the one-shot maintenance flags (`--release-home`, `--restore-remote-keys` and the like) that `tvwebctl` and the boot hook run.
+* `--help`: Lists the one-shot maintenance flags (`--release-home`, `--restore-remote-keys` and the like) that `cleantvctl` and the boot hook run.
 
 Logging verbosity is the `logging.level` setting (`quiet`, `info` or `debug`); the MQTT bridge and remote control are the `mqtt.enabled` and `allowControl` settings.
 
@@ -232,9 +232,9 @@ Logging verbosity is the `logging.level` setting (`quiet`, `info` or `debug`); t
 
     ```bash
     ssh root@<tv-ip>
-    sh /media/developer/apps/usr/palm/applications/io.github.ihtisham1211.nativetv/payload/install.sh
+    sh /media/developer/apps/usr/palm/applications/io.github.leonardpitzu.cleantv/payload/install.sh
     ```
 
     It installs and starts the server, and grants the Native Tv app Homebrew Channel's service, so from then on the launcher sets up and starts the server itself, after a package update too. Reinstalling the package keeps the grant.
-* **Nothing on port 8080.** On the TV, `/var/lib/tvweb/tvwebctl status` says whether the server is running and `/var/lib/tvweb/tvweb.log` says why it is not.
-* **Panel hours and OLED Care missing on an OLED TV**, or showing on an LCD one. Panel detection went the wrong way: set `"panel": "oled"` or `"panel": "lcd"` in `native-tv/lifecycle/config.json` before a first deploy, or in `/var/lib/tvweb/config.json` on a TV that already has one.
+* **Nothing on port 8080.** On the TV, `/var/lib/cleantv/cleantvctl status` says whether the server is running and `/var/lib/cleantv/cleantv.log` says why it is not.
+* **Panel hours and OLED Care missing on an OLED TV**, or showing on an LCD one. Panel detection went the wrong way: set `"panel": "oled"` or `"panel": "lcd"` in `native-tv/lifecycle/config.json` before a first deploy, or in `/var/lib/cleantv/config.json` on a TV that already has one.

@@ -105,20 +105,20 @@ target_link_libraries(nativetv_tv_services PUBLIC nativetv_core nativetv_names
 target_compile_options(nativetv_tv_services PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(nativetv_daemon PUBLIC nativetv_metrics nativetv_tv_services)
 target_link_libraries(nativetv_http_server PUBLIC nativetv_metrics nativetv_tv_services)
-add_executable(nativetv-service src/service/main.cpp)
-target_link_libraries(nativetv-service PRIVATE nativetv_metrics)
-target_compile_options(nativetv-service PRIVATE -Wall -Wextra -Werror)
-add_executable(nativetv-daemon src/daemon/main.cpp)
-target_link_libraries(nativetv-daemon PRIVATE nativetv_http_server)
-target_compile_definitions(nativetv-daemon PRIVATE
+add_executable(cleantv-service src/service/main.cpp)
+target_link_libraries(cleantv-service PRIVATE nativetv_metrics)
+target_compile_options(cleantv-service PRIVATE -Wall -Wextra -Werror)
+add_executable(cleantv-daemon src/daemon/main.cpp)
+target_link_libraries(cleantv-daemon PRIVATE nativetv_http_server)
+target_compile_definitions(cleantv-daemon PRIVATE
   NATIVETV_SERVER_VERSION="${NATIVETV_SERVER_VERSION}")
-target_compile_options(nativetv-daemon PRIVATE -Wall -Wextra -Werror)
+target_compile_options(cleantv-daemon PRIVATE -Wall -Wextra -Werror)
 if(NOT APPLE)
-  target_link_options(nativetv-service PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
-  target_link_options(nativetv-daemon PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+  target_link_options(cleantv-service PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+  target_link_options(cleantv-daemon PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
 endif()
 if(CMAKE_CROSSCOMPILING)
-  set_target_properties(nativetv-service nativetv-daemon PROPERTIES
+  set_target_properties(cleantv-service cleantv-daemon PROPERTIES
     BUILD_RPATH "$ORIGIN"
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN")
@@ -179,12 +179,12 @@ if(BUILD_TESTING)
       add_test(NAME "native-daemon-runtime-${DAEMON_RUNTIME_CASE}"
         COMMAND "${Python3_EXECUTABLE}"
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/daemon_runtime.py"
-          "$<TARGET_FILE:nativetv-daemon>"
+          "$<TARGET_FILE:cleantv-daemon>"
           "DaemonRuntimeTests.${DAEMON_RUNTIME_CASE}")
     endif()
   endforeach()
   add_test(NAME native-adblock-frontdoor COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/adblock_frontdoor.py" "$<TARGET_FILE:nativetv-daemon>")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/adblock_frontdoor.py" "$<TARGET_FILE:cleantv-daemon>")
   add_test(NAME native-csrf-policy COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/check-csrf-policy.py")
   add_test(NAME native-caps-route-contract COMMAND "${Python3_EXECUTABLE}"
@@ -294,7 +294,7 @@ if(BUILD_TESTING)
   target_compile_options(native-remote-input-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-remote-input COMMAND native-remote-input-tests)
   add_test(NAME native-system COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/system_metrics.py"
-    "$<TARGET_FILE:nativetv-service>")
+    "$<TARGET_FILE:cleantv-service>")
   add_executable(native-metrics-tests tests/process_metrics.cpp)
   target_link_libraries(native-metrics-tests PRIVATE nativetv_metrics)
   target_compile_options(native-metrics-tests PRIVATE -Wall -Wextra -Werror)
@@ -376,7 +376,7 @@ if(BUILD_TESTING)
   # Every manifest route answers with no Node behind the daemon and every switch on.
   add_test(NAME native-probe-node-free
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/node-free-probe.py"
-            $<TARGET_FILE:nativetv-daemon> --flags=all --timeout=3 --fail-on-node)
+            $<TARGET_FILE:cleantv-daemon> --flags=all --timeout=3 --fail-on-node)
   set_tests_properties(native-probe-node-free PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
   add_executable(native-adblock-manager-tests tests/adblock_manager.cpp)
   target_link_libraries(native-adblock-manager-tests PRIVATE nativetv_daemon)
@@ -398,14 +398,14 @@ if(BUILD_TESTING)
   target_link_libraries(native-static-assets-tests PRIVATE nativetv_http_server)
   target_compile_options(native-static-assets-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME native-static-assets COMMAND native-static-assets-tests)
-  # tvwebctl against a stand-in daemon; needs Linux's /proc and start-stop-daemon (skips, 77, elsewhere).
-  add_test(NAME native-tvwebctl COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/tvwebctl_test.sh
-           ${CMAKE_CURRENT_SOURCE_DIR}/lifecycle/tvwebctl)
-  set_tests_properties(native-tvwebctl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240 RUN_SERIAL TRUE)
-  # tvwebctl's systemd scope, against stand-in systemd-run and start-stop-daemon; runs anywhere.
-  add_test(NAME native-tvwebctl-scope COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/tvwebctl_scope_test.sh
-           ${CMAKE_CURRENT_SOURCE_DIR}/lifecycle/tvwebctl)
-  set_tests_properties(native-tvwebctl-scope PROPERTIES TIMEOUT 60)
+  # cleantvctl against a stand-in daemon; needs Linux's /proc and start-stop-daemon (skips, 77, elsewhere).
+  add_test(NAME native-cleantvctl COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/cleantvctl_test.sh
+           ${CMAKE_CURRENT_SOURCE_DIR}/lifecycle/cleantvctl)
+  set_tests_properties(native-cleantvctl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 240 RUN_SERIAL TRUE)
+  # cleantvctl's systemd scope, against stand-in systemd-run and start-stop-daemon; runs anywhere.
+  add_test(NAME native-cleantvctl-scope COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/cleantvctl_scope_test.sh
+           ${CMAKE_CURRENT_SOURCE_DIR}/lifecycle/cleantvctl)
+  set_tests_properties(native-cleantvctl-scope PROPERTIES TIMEOUT 60)
   add_executable(native-services-keeper-tests tests/services_keeper.cpp)
   target_link_libraries(native-services-keeper-tests PRIVATE nativetv_daemon)
   target_compile_options(native-services-keeper-tests PRIVATE -Wall -Wextra -Werror)
@@ -459,17 +459,17 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/mqtt_tls_fixture.py"
     "$<TARGET_FILE:native-mqtt-tls-probe>" "${OPENSSL_EXECUTABLE}")
   add_test(NAME native-process-contract COMMAND ${NODE_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/process-contract.js" "$<TARGET_FILE:nativetv-service>")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/process-contract.js" "$<TARGET_FILE:cleantv-service>")
   # The dashboard's scripts and the boot hook, run on the host.
   add_test(NAME native-ui-suites COMMAND ${NODE_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/run.js")
   add_test(NAME native-service-port COMMAND ${NODE_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/service-port.js" "$<TARGET_FILE:nativetv-service>")
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/service-port.js" "$<TARGET_FILE:cleantv-service>")
   set_tests_properties(native-mqtt-tls native-process-contract native-ui-suites native-service-port
     PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME native-service-stuck-child-reaper COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/stuck_child_reaper_runtime.py"
-    "$<TARGET_FILE:nativetv-service>")
+    "$<TARGET_FILE:cleantv-service>")
   add_executable(native-names-tests tests/names.cpp)
   target_link_libraries(native-names-tests PRIVATE nativetv_names)
   target_compile_options(native-names-tests PRIVATE -Wall -Wextra -Werror)
@@ -497,4 +497,4 @@ if(BUILD_TESTING)
     endif()
   endforeach()
 endif()
-install(TARGETS nativetv-service nativetv-daemon RUNTIME DESTINATION .)
+install(TARGETS cleantv-service cleantv-daemon RUNTIME DESTINATION .)

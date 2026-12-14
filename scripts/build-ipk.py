@@ -40,14 +40,14 @@ WEB = os.path.join(NATIVE, 'web')
 HBC = os.path.join(ROOT, 'hbc')
 DIST = os.path.join(ROOT, 'dist')
 
-APP_ID = 'io.github.ihtisham1211.nativetv'
-TITLE = 'Native Tv'
-DESCRIPTION = 'Your TV, your rules. Dashboard, privacy controls and Home Assistant bridge for rooted LG TVs'
+APP_ID = 'io.github.leonardpitzu.cleantv'
+TITLE = 'cleanTV'
+DESCRIPTION = 'Firmware update blocking and privacy controls for rooted LG TVs'
 REPO = 'https://github.com/ihtisham1211/native-tv'
 ICON_URI = (REPO.replace('github.com', 'raw.githubusercontent.com') +
             '/main/native-tv/assets/dashboard-app/assets/icon130.png')
 
-EXECUTABLE = re.compile(r'(\.sh$|/tvwebctl$|^tvwebctl$)')
+EXECUTABLE = re.compile(r'(\.sh$|/cleantvctl$|^cleantvctl$)')
 
 
 def version():
@@ -101,16 +101,16 @@ def inline_ui_scripts(html):
 def stage(app, ver, native_build=None):
     """Lay out the app directory ares-package is given."""
     native_build = native_build or os.path.join(ROOT, 'native-tv/build-webos')
-    if not os.path.isfile(os.path.join(native_build, 'nativetv-tv')):
+    if not os.path.isfile(os.path.join(native_build, 'cleantv-tv')):
         raise ValueError('Build the native webOS client first with native-tv/build.py --sdk SDK '
                          '(without --service-only)')
     spec = importlib.util.spec_from_file_location('runtime_payload', os.path.join(ROOT, 'native-tv/tools/runtime_payload.py'))
     runtime = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runtime)
-    runtime.stage(native_build, os.path.join(app, 'payload/tvweb/native'))
+    runtime.stage(native_build, os.path.join(app, 'payload/cleantv/native'))
     # The whole client in each app that runs it, as deploy.sh stages them.
     for client_app in ('dashboard-app', 'splash-app'):
-        runtime.stage_client(native_build, os.path.join(app, 'payload/tvweb/assets', client_app))
+        runtime.stage_client(native_build, os.path.join(app, 'payload/cleantv/assets', client_app))
     icons = os.path.join(NATIVE, 'assets', 'dashboard-app', 'assets')
     appinfo = {
         'id': APP_ID, 'version': ver, 'vendor': 'Native Tv', 'type': 'web',
@@ -129,9 +129,9 @@ def stage(app, ver, native_build=None):
         put(os.path.join(app, icon), read(os.path.join(icons, icon)), 0o644)
     put(os.path.join(app, 'payload', 'install.sh'), read(os.path.join(HBC, 'install.sh')), 0o755)
 
-    payload = [rel for rel in deploy_files() + ['50-tvweb.sh'] if not UI_SCRIPT.match(rel)]
+    payload = [rel for rel in deploy_files() + ['50-cleantv.sh'] if not UI_SCRIPT.match(rel)]
     # The version the Homebrew installer compares with the installed one.
-    put(os.path.join(app, 'payload', 'tvweb', 'VERSION'), (ver + '\n').encode(), 0o644)
+    put(os.path.join(app, 'payload', 'cleantv', 'VERSION'), (ver + '\n').encode(), 0o644)
     for rel in payload:
         if rel == 'assets/ui.html':
             src = os.path.join(WEB, 'ui.html')
@@ -144,7 +144,7 @@ def stage(app, ver, native_build=None):
         if not os.path.isfile(src):
             sys.exit('deploy.sh lists %s, which does not exist' % rel)
         data = inline_ui_scripts(read(src)) if rel == 'assets/ui.html' else read(src)
-        put(os.path.join(app, 'payload', 'tvweb', rel), data,
+        put(os.path.join(app, 'payload', 'cleantv', rel), data,
             0o755 if EXECUTABLE.search(rel) else 0o644)
     return sum(len(names) for _, _, names in os.walk(app))
 

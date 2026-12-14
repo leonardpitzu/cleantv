@@ -60,7 +60,7 @@ SSH_OPTS=(-o ConnectTimeout=6 -o BatchMode=yes)
 # Runs on the TV: busybox ash.
 sample() {
   ssh "${SSH_OPTS[@]}" "root@$TV" 'sh -s' <<'EOF' 2>/dev/null
-pid=$(cat /var/run/tvweb.pid 2>/dev/null); [ -d /proc/$pid ] || pid=$(ps -eo pid,args | grep 'nativetv-daemon --config' | grep -v grep | awk '{print $1; exit}')
+pid=$(cat /var/run/cleantv.pid 2>/dev/null); [ -d /proc/$pid ] || pid=$(ps -eo pid,args | grep 'cleantv-daemon --config' | grep -v grep | awk '{print $1; exit}')
 [ -d /proc/$pid ] || { echo "no server"; exit 0; }
 kids=0; for st in /proc/[0-9]*/stat; do read -r c _ _ pp _ < $st 2>/dev/null || continue; [ "$pp" = "$pid" ] && kids=$((kids+1)); done
 echo "pid=$pid rss_kB=$(awk '/^VmRSS/{print $2}' /proc/$pid/status) hwm_kB=$(awk '/^VmHWM/{print $2}' /proc/$pid/status) threads=$(ls /proc/$pid/task | wc -l) fds=$(ls /proc/$pid/fd | wc -l) children=$kids load=$(cut -d' ' -f1 /proc/loadavg)"

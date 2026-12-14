@@ -10,13 +10,13 @@ if (typeof child.execFileSync !== 'function') {
   process.exit(0);
 }
 
-var source = fs.readFileSync(path.join(__dirname, '../../lifecycle/50-tvweb.sh'), 'utf8');
-var dir = path.join(os.tmpdir(), 'tvweb-home-boot-' + process.pid);
+var source = fs.readFileSync(path.join(__dirname, '../../lifecycle/50-cleantv.sh'), 'utf8');
+var dir = path.join(os.tmpdir(), 'cleantv-home-boot-' + process.pid);
 fs.mkdirSync(dir);
 var homeFile = path.join(dir, 'home.json');
 var bootFile = path.join(dir, 'bootd.log');
 var logFile = path.join(dir, 'boot.log');
-var nativeDaemon = path.join(dir, 'nativetv-daemon');
+var nativeDaemon = path.join(dir, 'cleantv-daemon');
 var homeStage = path.join(dir, 'home-takeover');
 fs.mkdirSync(homeStage);
 fs.writeFileSync(path.join(homeStage, 'appinfo.json'), '{}\n');
@@ -46,7 +46,7 @@ function check(config, reason, front, expected, label) {
   fs.writeFileSync(bootFile, "BootSequencer) 'com.webos.app.hdmi4' is foreground.\n");
   fs.writeFileSync(logFile, '');
   var decision = shellFunction('home_open_at_boot_compat')
-    .replace(/\/var\/lib\/tvweb\/home\.json/g, homeFile)
+    .replace(/\/var\/lib\/cleantv\/home\.json/g, homeFile)
     .replace(/\/var\/log\/bootd\.log/g, bootFile)
     .replace(/luna-send/g, 'fake_luna');
   var script = 'fake_luna() {\n' +
@@ -88,7 +88,7 @@ function checkFailedNativeDispatchDoesNotReplay() {
   fs.chmodSync(nativeDaemon, 493); // 0755
 
   var compatibility = shellFunction('home_open_at_boot_compat')
-    .replace(/\/var\/lib\/tvweb\/home\.json/g, homeFile)
+    .replace(/\/var\/lib\/cleantv\/home\.json/g, homeFile)
     .replace(/\/var\/log\/bootd\.log/g, bootFile)
     .replace(/luna-send/g, 'fake_luna');
   var nativeWrapper = shellFunction('home_open_at_boot')
@@ -133,7 +133,7 @@ function runNativeTakeover(exitCode) {
     .replace('"$DAEMON_BIN"', quote(nativeDaemon));
   var boot = shellFunction('home_takeover_boot')
     .replace('"$DAEMON_BIN"', quote(nativeDaemon))
-    .replace('/var/lib/tvweb/home.json', quote(homeFile));
+    .replace('/var/lib/cleantv/home.json', quote(homeFile));
   var takeover = shellFunction('native_home_takeover');
   var script =
     'bootlog() { printf "%s\\n" "$*" >> ' + quote(logFile) + '; }\n' +

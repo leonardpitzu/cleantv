@@ -11,7 +11,7 @@ Under its title, the tab says whether these logs are also sent to a log server o
 ### Log sources
 
 * **System (`/var/log/messages`)**: webOS system daemon logs written by PmLogDaemon, tracking system services (e.g. `sam`, `audiooutputd`, `pqcontroller`, `fancontroller`).
-* **Native Tv (`/var/lib/tvweb/tvweb.log`)**: Output from the Native Tv server, stamped with the TV's uptime so it interleaves with the other sources, and tagged `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]`. When the file has just been trimmed, the lines kept from before are shown with it. A crash is written as `fatal:` lines with the error, its stack and the memory in use.
+* **Native Tv (`/var/lib/cleantv/cleantv.log`)**: Output from the Native Tv server, stamped with the TV's uptime so it interleaves with the other sources, and tagged `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]`. When the file has just been trimmed, the lines kept from before are shown with it. A crash is written as `fatal:` lines with the error, its stack and the memory in use.
 * **Kernel (`dmesg`)**: Linux kernel ring buffer, covering device drivers, thermal alerts, USB events, and network interfaces.
 
 ### Inspection features
@@ -25,13 +25,13 @@ Under its title, the tab says whether these logs are also sent to a log server o
 
 ### Log levels
 
-How much the Native Tv server writes is set in `/var/lib/tvweb/config.json`:
+How much the Native Tv server writes is set in `/var/lib/cleantv/config.json`:
 
 ```json
 "logging": { "level": "info" }
 ```
 
-`info`, the default, writes the server's normal activity. `quiet` leaves that out and writes only warnings and errors. `debug` adds extra detail for troubleshooting: each call to the TV's services as it starts and ends, flushed to disk at once so the last lines survive a TV that restarts itself, and the timing of each remote key. The level is read when the server starts, so a change takes effect after `/var/lib/tvweb/tvwebctl restart` or a reboot of the TV.
+`info`, the default, writes the server's normal activity. `quiet` leaves that out and writes only warnings and errors. `debug` adds extra detail for troubleshooting: each call to the TV's services as it starts and ends, flushed to disk at once so the last lines survive a TV that restarts itself, and the timing of each remote key. The level is read when the server starts, so a change takes effect after `/var/lib/cleantv/cleantvctl restart` or a reboot of the TV.
 
 ![Tools and logs tab: System logs with the source, level and line filters, the search box, Live, Hide private details, Auto-scroll, Copy and Export](../screenshots/tools.png)
 

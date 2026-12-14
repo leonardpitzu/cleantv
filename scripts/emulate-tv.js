@@ -121,7 +121,7 @@ async function main() {
 
   const webosVer = profile.webosVersion || profile.sdkVersion;
 
-  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'nativetv-daemon');
+  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'cleantv-daemon');
   const fakeLuna = path.join(path.dirname(daemon), 'native-fake-luna-send');
   if (!fs.existsSync(daemon) || !fs.existsSync(fakeLuna)) {
     console.error('build the daemon first: python3 native-tv/build.py --service-only (or set NATIVETV_DAEMON)');
@@ -157,8 +157,8 @@ async function main() {
       { id: app.id, title: app.title, type: 'web', main: 'index.html', version: '1.0.0', vendor: 'LG Electronics' }));
   }
   fs.mkdirSync(path.join(root, 'proc', 'net'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'var', 'lib', 'tvweb'), { recursive: true });
-  const dataDir = path.join(root, 'var', 'lib', 'tvweb');
+  fs.mkdirSync(path.join(root, 'var', 'lib', 'cleantv'), { recursive: true });
+  const dataDir = path.join(root, 'var', 'lib', 'cleantv');
 
   // The same system snapshot every run, in place of a procfs read.
   const nativeSystem = JSON.parse(fs.readFileSync(path.join(ROOT, 'native-tv', 'tests', 'fixtures', 'system-metrics.json'), 'utf8')).expected;
@@ -221,7 +221,7 @@ async function main() {
   console.log(`======================================================\n`);
 
   const srv = child.spawn(daemon, [
-    '--config', cfg, '--heartbeat', path.join(root, 'tvweb.beat'), '--workers', '12', '--listen',
+    '--config', cfg, '--heartbeat', path.join(root, 'cleantv.beat'), '--workers', '12', '--listen',
     '--assets-root', assets, '--proc-root', path.join(root, 'proc'), '--system-root', system
   ], {
     env: Object.assign({}, process.env, {

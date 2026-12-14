@@ -215,7 +215,7 @@ double currentTimeMs() {
 
 std::string pathFromEnvironment(const std::string &root) {
     const char *configured = std::getenv("TVWEB_LOG");
-    return configured && *configured ? configured : rootPath(root, "/var/lib/tvweb/tvweb.log");
+    return configured && *configured ? configured : rootPath(root, "/var/lib/cleantv/cleantv.log");
 }
 
 Json sourceMetadata(bool available, const std::string &path) {
@@ -355,7 +355,7 @@ Json parseNativeTvLogs(const std::string &raw, double bootTimeMs, double uptimeS
             timestamp = isoTimestamp(bootTimeMs);
             message = line;
         }
-        std::string process = "tvweb";
+        std::string process = "cleantv";
         std::smatch tagMatch;
         if (std::regex_match(message, tagMatch, processTag)) {
             const std::string candidate = tagMatch[1].str();

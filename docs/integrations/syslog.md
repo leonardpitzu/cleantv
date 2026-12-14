@@ -14,7 +14,7 @@ The Tools tab says under its title whether the logs are also being sent, and if 
 
 ## Setting it up
 
-Log forwarding is set up in `/var/lib/tvweb/config.json` on the TV, followed by a restart of the server:
+Log forwarding is set up in `/var/lib/cleantv/config.json` on the TV, followed by a restart of the server:
 
 ```json
 "syslog": {

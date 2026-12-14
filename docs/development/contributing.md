@@ -41,7 +41,7 @@ The ARM build, which `deploy.sh` and the Homebrew package need, takes the webOSb
 ([getting it](../getting-started/install.md#get-the-sdk)) and, on the computer, only
 CMake, pkg-config and Ninja or make: `python3 native-tv/build.py --sdk /path/to/arm-webos-linux-gnueabi_sdk-buildroot`
 builds the daemon, its worker and the TV app. To check only that a daemon change
-cross-compiles, add `--service-only --target nativetv-daemon`. The Homebrew package
+cross-compiles, add `--service-only --target cleantv-daemon`. The Homebrew package
 (`scripts/build-ipk.py`) also needs LG's `ares-package`, which it runs with `npx` (so Node)
 unless it is on `PATH`.
 

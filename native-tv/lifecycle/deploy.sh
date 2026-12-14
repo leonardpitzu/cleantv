@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install tvweb on the TV, or update it, and start it.
+# Install cleantv on the TV, or update it, and start it.
 #
 # The files go over as one bundle and are unpacked on the TV by the same few
 # lines whichever way they get there:
@@ -74,9 +74,9 @@ DEPLOY_ENV="${NATIVETV_DEPLOY_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/nativetv/de
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-new)
 [ -n "${NATIVETV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$NATIVETV_SSH_KEY" -o IdentitiesOnly=yes)
 [ -n "${NATIVETV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$NATIVETV_KNOWN_HOSTS")
-STAGE=/var/lib/tvweb/.deploy     # on the TV; beside the install so moves are renames
+STAGE=/var/lib/cleantv/.deploy     # on the TV; beside the install so moves are renames
 
-FILES="tvwebctl assets/ui.html assets/favicon.svg \
+FILES="cleantvctl assets/ui.html assets/favicon.svg \
 assets/pwa/manifest.webmanifest assets/pwa/sw.js assets/pwa/icon-192.png assets/pwa/icon-512.png assets/pwa/icon-maskable-512.png \
 assets/ui/theme.css assets/ui/ui.css assets/ui/i18n.js assets/ui/core.js assets/ui/theme.js assets/ui/format.js assets/ui/readouts.js \
 assets/ui/server.js assets/ui/controls.js assets/ui/privacy.js assets/ui/lgsettings.js assets/ui/game.js \
@@ -132,7 +132,7 @@ for f in $FILES; do
   esac
   cp "$source" "$WORK/b/$f"
 done
-cp "$DIR/50-tvweb.sh" "$WORK/b/50-tvweb.sh"
+cp "$DIR/50-cleantv.sh" "$WORK/b/50-cleantv.sh"
 cp "$ROOT/VERSION" "$WORK/b/VERSION"   # what the Homebrew Channel installer compares with its own
 python3 "$ROOT/tools/runtime_payload.py" --build "$NATIVE_BUILD" --out "$WORK/b/native"
 # The native client, whole (executable, libraries, fonts, icons, licences and a
@@ -189,12 +189,12 @@ fi
 install_script() {
   cat <<EOF
 S=$STAGE
-D=/var/lib/tvweb
+D=/var/lib/cleantv
 fail() { echo "TVWEB_FAIL \$1"; cd /; rm -rf "\$S"; exit 1; }
 cd "\$S" || fail "the files did not arrive"
-# Before anything is unpacked, so it records whether tvweb was already here.
+# Before anything is unpacked, so it records whether cleantv was already here.
 FRESH=""
-[ -f "\$D/tvwebctl" ] || FRESH=1
+[ -f "\$D/cleantvctl" ] || FRESH=1
 if [ -n "$SUM" ] && [ "\$(md5sum < bundle.tar | cut -d' ' -f1)" != "$SUM" ]; then
   fail "the files arrived damaged"
 fi
@@ -204,9 +204,9 @@ cd x
 # earlier deploy left would name a commit this is not.
 [ -f build.json ] || rm -f "\$D/build.json"
 # Renamed into place, never written over: BusyBox's shell reads a script as it
-# runs it, so overwriting tvwebctl would corrupt the watchdog running out of it.
+# runs it, so overwriting cleantvctl would corrupt the watchdog running out of it.
 for f in \$(find . -type f); do
-  case "\$f" in ./config.seed.json|./50-tvweb.sh) continue ;; esac
+  case "\$f" in ./config.seed.json|./50-cleantv.sh) continue ;; esac
   mkdir -p "\$D/\$(dirname "\$f")"
   mv -f "\$f" "\$D/\$f"
 done
@@ -216,27 +216,27 @@ if [ ! -f "\$D/config.json" ] && [ -f config.seed.json ]; then
   : > "\$D/.setup-pending"
 fi
 chmod 600 "\$D/config.json" 2>/dev/null
-chmod +x "\$D/tvwebctl"
+chmod +x "\$D/cleantvctl"
 # The Node server of earlier releases: nothing runs it now (the daemon also retires
 # these at start, which covers a Homebrew Channel install).
 rm -rf "\$D/tvweb.js" "\$D/lib"
-if [ -f "\$D/native/nativetv-service" ] && [ -f "\$D/native/nativetv-daemon" ]; then
-  chmod 755 "\$D/native/nativetv-daemon" "\$D/native/nativetv-service" || fail "could not make native runtimes executable"
+if [ -f "\$D/native/cleantv-service" ] && [ -f "\$D/native/cleantv-daemon" ]; then
+  chmod 755 "\$D/native/cleantv-daemon" "\$D/native/cleantv-service" || fail "could not make native runtimes executable"
 fi
 if [ -n "$PERSIST" ]; then
   mkdir -p /var/lib/webosbrew/init.d
   # run-parts skips names with a dot in them, so the copy in progress never runs.
-  cp 50-tvweb.sh /var/lib/webosbrew/init.d/.50-tvweb.new &&
-    chmod +x /var/lib/webosbrew/init.d/.50-tvweb.new &&
-    mv -f /var/lib/webosbrew/init.d/.50-tvweb.new /var/lib/webosbrew/init.d/50-tvweb &&
+  cp 50-cleantv.sh /var/lib/webosbrew/init.d/.50-cleantv.new &&
+    chmod +x /var/lib/webosbrew/init.d/.50-cleantv.new &&
+    mv -f /var/lib/webosbrew/init.d/.50-cleantv.new /var/lib/webosbrew/init.d/50-cleantv &&
     echo "boot hook installed"
 fi
-echo "TVWEB_INSTALLED \$(wc -c < "\$D/tvwebctl")"
+echo "TVWEB_INSTALLED \$(wc -c < "\$D/cleantvctl")"
 cd / && rm -rf "\$S"
-"\$D/tvwebctl" restart
+"\$D/cleantvctl" restart
 sleep 4
-"\$D/tvwebctl" status
-tail -6 "\$D/tvweb.log"
+"\$D/cleantvctl" status
+tail -6 "\$D/cleantv.log"
 # How this TV's own config exposes the dashboard, so the check at the end asks
 # for it only where it can answer. The TV keeps its own config.json, which is
 # the one that counts, not the copy on this computer.
@@ -249,7 +249,7 @@ try {
 } catch (e) {}' "\$D/config.json" 2>/dev/null)
 [ -n "\$exposure" ] && echo "\$exposure"
 # The port the dashboard is on, which the Server tab can change.
-port=\$("\$D/native/nativetv-service" port --data-root "\$D" 2>/dev/null) || port=8080
+port=\$("\$D/native/cleantv-service" port --data-root "\$D" 2>/dev/null) || port=8080
 case "\$port" in ''|*[!0-9]*) port=8080 ;; esac
 echo "TVWEB_PORT \$port"
 # Added on a first install, left alone on an update, so removing it from the

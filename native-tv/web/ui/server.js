@@ -496,7 +496,7 @@ function watchReleaseUpdate(version) {
     } else if (r && r.update && r.update.state === 'failed') {
       return;
     } else if (Date.now() - started > 5 * 60 * 1000) {
-      q('release-status').textContent = t('server.release.update.lost', 'The server has not answered for five minutes. Check the TV; the server can be restarted with tvwebctl restart over SSH.');
+      q('release-status').textContent = t('server.release.update.lost', 'The server has not answered for five minutes. Check the TV; the server can be restarted with cleantvctl restart over SSH.');
     } else {
       setTimeout(poll, 1500);
     }
@@ -708,7 +708,7 @@ async function removeAdminPin() {
 // Where storage is blocked it stays in the address, as core.js does for a link.
 function adoptToken(newToken) {
   if (!newToken) { location.reload(); return; }
-  try { localStorage.setItem('tvweb_k', newToken); location.reload(); } catch (e) {
+  try { localStorage.setItem('cleantv_k', newToken); location.reload(); } catch (e) {
     location.search = '?k=' + encodeURIComponent(newToken);
   }
 }

@@ -24,7 +24,7 @@ A TV's time service can accept a time and leave the clock where it was. After ea
 
 Switching it off stops it and keeps the address, so switching it back on needs no retyping.
 
-The same setting can be made in `/var/lib/tvweb/config.json` on the TV, which the server picks up within a few seconds, with no restart. `enabled` is optional, and on unless it is `false`:
+The same setting can be made in `/var/lib/cleantv/config.json` on the TV, which the server picks up within a few seconds, with no restart. `enabled` is optional, and on unless it is `false`:
 
 ```json
 "ntp": { "server": "time.lan", "port": 123, "enabled": true }

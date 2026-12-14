@@ -36,11 +36,11 @@ tv_script() {
 SECS=$SECS
 EOF
   cat <<'EOF'
-pid=$(cat /var/run/tvweb.pid 2>/dev/null)
+pid=$(cat /var/run/cleantv.pid 2>/dev/null)
 [ -n "$pid" ] && [ -d "/proc/$pid" ] ||
-  pid=$(ps -eo pid,args 2>/dev/null | grep 'nativetv-daemon --config' | grep -v grep | awk '{print $1; exit}')
+  pid=$(ps -eo pid,args 2>/dev/null | grep 'cleantv-daemon --config' | grep -v grep | awk '{print $1; exit}')
 if [ -z "$pid" ]; then echo "FOOTPRINT_FAIL the server is not running"; exit 0; fi
-watch=$(cat /var/run/tvwebwatch.pid 2>/dev/null)
+watch=$(cat /var/run/cleantvwatch.pid 2>/dev/null)
 hz=100
 clk=$(getconf CLK_TCK 2>/dev/null) && [ "$clk" -gt 0 ] 2>/dev/null && hz=$clk
 pidmax=$(cat /proc/sys/kernel/pid_max 2>/dev/null || echo 32768)

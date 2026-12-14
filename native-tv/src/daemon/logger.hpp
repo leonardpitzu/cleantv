@@ -26,7 +26,7 @@ struct LogRecord {
 struct LoggerOptions {
     std::string environmentLevel;
     std::string configLevel = "info";
-    std::string process = "nativetv-daemon";
+    std::string process = "cleantv-daemon";
     size_t ringCapacity = 512;
     // The sink receives one unprefixed line and whether it should be flushed.
     // It can enqueue output when synchronous console I/O is unsuitable.

@@ -135,9 +135,9 @@ class HttpFrontDoor {
     // services, preloading, Quick Access and the Home screen's parts and tiles.
     // The release version with the matching git build commit deploy.sh wrote.
     std::string displayVersion() const;
-    // Restarts the server through tvwebctl after delayMs, as the port change
+    // Restarts the server through cleantvctl after delayMs, as the port change
     // and setup need; false (with the reason) while a package is installing or
-    // when tvwebctl is missing.
+    // when cleantvctl is missing.
     bool restartServer(unsigned delayMs, std::string &error) const;
     // The Server tab's switches, each answered with serverStatus(). Returns
     // false for an action that is not one of them.

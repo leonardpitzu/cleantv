@@ -124,7 +124,7 @@ SyslogForwarder::SyslogForwarder(Json config, ChildProcessRunner &children, Logg
         const char *configured = std::getenv("TVWEB_LOG");
         options_.nativeTvLogPath = configured && *configured
                                          ? configured
-                                         : "/var/lib/tvweb/tvweb.log";
+                                         : "/var/lib/cleantv/cleantv.log";
     }
     systemLogPath_ = options_.systemLogPath;
     nativeTvLogPath_ = options_.nativeTvLogPath;

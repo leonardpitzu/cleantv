@@ -71,7 +71,7 @@ function reply(status, body) {
   // 2. With a session, API requests carry it; other requests do not
   p = page([reply(200, {}), reply(200, {})]);
   p.ctx.setAdminSession('abc');
-  assert.strictEqual(p.store.tvweb_admin, 'abc');
+  assert.strictEqual(p.store.cleantv_admin, 'abc');
   await p.fetch('/api/ssh', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
   await p.fetch('/assets/ui/ui.css');
   assert.deepStrictEqual(p.calls[0].headers, { 'Content-Type': 'application/json', 'X-Admin-Session': 'abc' });

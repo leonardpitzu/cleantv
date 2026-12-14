@@ -1,22 +1,22 @@
 #!/bin/sh
-# lifecycle/tvwebctl's systemd scope: on a TV with systemd-run, start and restart
+# lifecycle/cleantvctl's systemd scope: on a TV with systemd-run, start and restart
 # run again under `systemd-run --scope`, once, so the daemon and its watchdog are
 # not in the cgroup of the LG service that started them; where there is no
 # systemd-run, where it refuses, off a TV, inside a scope already and for the other
 # actions, they run where they are. systemd-run and start-stop-daemon are stand-ins
 # that record their calls, so this runs on any computer.
 #
-# Usage: tvwebctl_scope_test.sh [path to tvwebctl]
+# Usage: cleantvctl_scope_test.sh [path to cleantvctl]
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-CTL=$(readlink -f "${1:-$HERE/../lifecycle/tvwebctl}")
+CTL=$(readlink -f "${1:-$HERE/../lifecycle/cleantvctl}")
 DIR=$(mktemp -d)
 trap 'rm -rf "$DIR"' EXIT
 
 fail() { echo "FAIL: $1"; echo "--- output ---"; cat "$DIR/out" 2>/dev/null; echo "--- systemd-run ---"; cat "$DIR/scope-calls" 2>/dev/null; echo "--- start-stop-daemon ---"; cat "$DIR/daemon-calls" 2>/dev/null; exit 1; }
 ok() { echo "  ok $1"; }
 
-# Only what tvwebctl calls, so that a systemd-run of this computer is not found.
+# Only what cleantvctl calls, so that a systemd-run of this computer is not found.
 mkdir "$DIR/bin"
 for tool in sh grep cat tr ps awk kill sleep date readlink dirname chmod rm wc tail cut head env sed true; do
   path=$(command -v "$tool")
@@ -41,20 +41,20 @@ cat > "$DIR/bin/start-stop-daemon" <<'EOF'
 echo "$*" >> "$DAEMON_CALLS"
 EOF
 chmod 755 "$DIR/bin/start-stop-daemon"
-printf '#!/bin/sh\nexit 0\n' > "$DIR/nativetv-daemon"
-chmod 755 "$DIR/nativetv-daemon"
+printf '#!/bin/sh\nexit 0\n' > "$DIR/cleantv-daemon"
+chmod 755 "$DIR/cleantv-daemon"
 mkdir "$DIR/palm"
 
 export PATH="$DIR/bin" SCOPE_CALLS="$DIR/scope-calls" DAEMON_CALLS="$DIR/daemon-calls"
-export TVWEB_DAEMON="$DIR/nativetv-daemon" TVWEB_SERVICE="$DIR/no-service" TVWEB_LOG="$DIR/tvweb.log"
-export TVWEB_PIDFILE="$DIR/tvweb.pid" TVWEB_WATCHPID="$DIR/tvwebwatch.pid" TVWEB_BEAT="$DIR/tvweb.beat"
-export TVWEB_RESTARTS="$DIR/tvweb.restarts" TVWEB_CONFIG="$DIR/config.json" TVWEB_NATIVE_ENV="$DIR/native.env"
+export TVWEB_DAEMON="$DIR/cleantv-daemon" TVWEB_SERVICE="$DIR/no-service" TVWEB_LOG="$DIR/cleantv.log"
+export TVWEB_PIDFILE="$DIR/cleantv.pid" TVWEB_WATCHPID="$DIR/cleantvwatch.pid" TVWEB_BEAT="$DIR/cleantv.beat"
+export TVWEB_RESTARTS="$DIR/cleantv.restarts" TVWEB_CONFIG="$DIR/config.json" TVWEB_NATIVE_ENV="$DIR/native.env"
 export TVWEB_PALM_APPS="$DIR/palm"
 
-# Runs tvwebctl with the scope calls and daemon starts it makes counted. RUN_ENV holds
+# Runs cleantvctl with the scope calls and daemon starts it makes counted. RUN_ENV holds
 # NAME=value words for this run alone.
 RUN_ENV=
-run() { # arguments of tvwebctl
+run() { # arguments of cleantvctl
   : > "$SCOPE_CALLS"; : > "$DAEMON_CALLS"
   # shellcheck disable=SC2086  # words, none with a space
   env $RUN_ENV sh "$CTL" "$@" >"$DIR/out" 2>&1
@@ -66,16 +66,16 @@ daemon_starts() { grep -c -e '--config' "$DAEMON_CALLS"; }
 cat "$DIR/systemd-run" > "$DIR/bin/systemd-run" && chmod 755 "$DIR/bin/systemd-run"
 run start
 [ "$(scope_calls)" -eq 2 ] || fail "start made $(scope_calls) systemd-run calls, not the probe and the action"
-sed -n 1p "$SCOPE_CALLS" | grep -q '^scoped= --scope --unit=tvweb-probe-[0-9]* /bin/true$' ||
+sed -n 1p "$SCOPE_CALLS" | grep -q '^scoped= --scope --unit=cleantv-probe-[0-9]* /bin/true$' ||
   fail "the first call was not the probe"
-sed -n 2p "$SCOPE_CALLS" | grep -q "^scoped=1 --scope --unit=tvweb-[0-9]* /bin/sh $CTL start\$" ||
+sed -n 2p "$SCOPE_CALLS" | grep -q "^scoped=1 --scope --unit=cleantv-[0-9]* /bin/sh $CTL start\$" ||
   fail "the second call was not start in a scope, marked as scoped"
 [ "$(daemon_starts)" -eq 1 ] || fail "the daemon was started $(daemon_starts) times, not once"
 grep -q -e 'watch' "$DAEMON_CALLS" || fail "the watchdog was not started"
 ok "start runs once, in a scope of its own, after a probe"
 
 run restart
-sed -n 2p "$SCOPE_CALLS" | grep -q "^scoped=1 --scope --unit=tvweb-[0-9]* /bin/sh $CTL restart\$" ||
+sed -n 2p "$SCOPE_CALLS" | grep -q "^scoped=1 --scope --unit=cleantv-[0-9]* /bin/sh $CTL restart\$" ||
   fail "restart was not run in a scope"
 [ "$(daemon_starts)" -eq 1 ] || fail "restart started the daemon $(daemon_starts) times, not once"
 ok "restart runs once, in a scope of its own"
@@ -107,4 +107,4 @@ run start
 grep -q 'scope' "$DIR/out" && fail "a TV without systemd-run said something about a scope"
 ok "where there is no systemd-run, the daemon starts where it is"
 
-echo "ALL tvwebctl_scope_test.sh assertions passed"
+echo "ALL cleantvctl_scope_test.sh assertions passed"

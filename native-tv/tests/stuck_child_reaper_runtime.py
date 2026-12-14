@@ -36,9 +36,9 @@ def wait_for_child(pid):
         return None
 
 
-def run_tvwebctl_reaper(binary, proc_root, parent_pid, restarts, fallback):
+def run_cleantvctl_reaper(binary, proc_root, parent_pid, restarts, fallback):
     repo = Path(__file__).resolve().parents[2]
-    source = (repo / "native-tv/lifecycle/tvwebctl").read_text()
+    source = (repo / "native-tv/lifecycle/cleantvctl").read_text()
     begin = source.index("free_stuck_children() {")
     end = source.index("\n}\n", begin) + 2
     function = source[begin:end]
@@ -70,7 +70,7 @@ def main():
         try:
             write_process(proc_root, stuck_pid, parent_pid, executable,
                           b"/usr/bin/node\0")
-            result = run_tvwebctl_reaper(binary, proc_root, parent_pid,
+            result = run_cleantvctl_reaper(binary, proc_root, parent_pid,
                                          restart_log, fallback_log)
             if result.returncode != 0:
                 raise AssertionError(result.stderr or result.stdout)
@@ -99,7 +99,7 @@ def main():
                 restart_log.unlink()
             write_process(proc_root, excluded_pid, parent_pid, executable,
                           b"/usr/bin/node\0remotebuttons\0")
-            result = run_tvwebctl_reaper(binary, proc_root, parent_pid,
+            result = run_cleantvctl_reaper(binary, proc_root, parent_pid,
                                          restart_log, fallback_log)
             if result.returncode != 0:
                 raise AssertionError(result.stderr or result.stdout)

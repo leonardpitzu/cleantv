@@ -20,7 +20,7 @@ The server answers scrapes at `/api/prometheus/metrics` in the standard Promethe
 
 The **Prometheus** switch on the [Server tab](../dashboard/server.md) turns it on and off, at once and without a restart. It is read-only where controls are turned off in `config.json`.
 
-The same setting can be configured in `/var/lib/tvweb/config.json` on the TV, followed by a restart of the server:
+The same setting can be configured in `/var/lib/cleantv/config.json` on the TV, followed by a restart of the server:
 
 ```json
 "prometheus": { "enabled": true }

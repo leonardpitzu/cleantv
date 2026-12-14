@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     using namespace nativetv;
     try {
         std::string operation, root = "/proc", systemRoot = "/";
-        std::string dataRoot = "/var/lib/tvweb";
+        std::string dataRoot = "/var/lib/cleantv";
         pid_t parentPid = 0;
         unsigned settleMs = 3000;
         bool all = false, procRootSet = false, systemRootSet = false,
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
                             ? !all && !systemRootSet && !dataRootSet && parentPidSet
                             : false;
         if (operation.empty() || !validOptions)
-            throw std::runtime_error("nativetv-service processes [--all] | cpu [--proc-root "
+            throw std::runtime_error("cleantv-service processes [--all] | cpu [--proc-root "
                                      "path] | system [--root path] [--data-root path] | "
                                      "port [--data-root path] | reap-stuck-children --pid PID "
                                      "[--proc-root path] [--settle-ms ms]");

@@ -139,7 +139,7 @@ bool exists(const std::string &path) {
 }
 
 std::string dataPath(const std::string &dataRoot, const std::string &name) {
-    return (dataRoot.empty() ? "/var/lib/tvweb" : dataRoot) + "/" + name;
+    return (dataRoot.empty() ? "/var/lib/cleantv" : dataRoot) + "/" + name;
 }
 
 std::string directoryOf(const std::string &path) {
@@ -551,7 +551,7 @@ bool syncBackgroundServiceBootScript(const std::string &systemRoot,
                                     const std::vector<std::string> &disabledServices,
                                     std::string *error) {
     const std::string path = rooted(systemRoot,
-                                    "/var/lib/webosbrew/init.d/20-tvweb-services");
+                                    "/var/lib/webosbrew/init.d/20-cleantv-services");
     if (disabledServices.empty()) {
         if (unlink(path.c_str()) != 0 && errno != ENOENT) {
             if (error) *error = "could not remove " + path;
@@ -563,10 +563,10 @@ bool syncBackgroundServiceBootScript(const std::string &systemRoot,
     const std::string shellStub = backgroundServiceStubPath(dataRoot, false);
     const std::string jsStub = backgroundServiceStubPath(dataRoot, true);
     std::vector<std::string> lines = {
-        "#!/bin/sh", "# tvweb managed disabled services",
-        "BOOTLOG=/var/lib/webosbrew/tvweb-boot.log",
+        "#!/bin/sh", "# cleantv managed disabled services",
+        "BOOTLOG=/var/lib/webosbrew/cleantv-boot.log",
         "bootlog() { echo \"$(date): [up $(cut -d\" \" -f1 /proc/uptime)s] $*\" >>\"$BOOTLOG\"; }",
-        "mkdir /tmp/tvweb-services-ran 2>/dev/null || { bootlog \"services: already run this boot\"; exit 0; }",
+        "mkdir /tmp/cleantv-services-ran 2>/dev/null || { bootlog \"services: already run this boot\"; exit 0; }",
         "bootlog \"services: start\"", "if which systemctl >/dev/null 2>&1; then",
         "  printf '#!/bin/sh\\nexit 0\\n' >" + shellStub + "; chmod 755 " + shellStub,
         "  printf 'process.exit(0);\\n' >" + jsStub,

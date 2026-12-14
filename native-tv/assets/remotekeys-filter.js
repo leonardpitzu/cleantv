@@ -113,7 +113,7 @@ function nativeTvSplashStart() {
                 var r = typeof payload === "string" ? JSON.parse(payload) : payload;
                 console.warn("nativetv keyfilter: power-on reason " + (r && r.reason));
                 if (!r || ["aiKey", "lastPowerOn", "localKey", "remoteKey", "seniorHelp"].indexOf(r.reason) === -1) return;
-                applicationManager.launch("com.tvweb.splash", JSON.stringify({ screen: "splash" }));
+                applicationManager.launch("io.github.leonardpitzu.cleantv.splash", JSON.stringify({ screen: "splash" }));
                 lunaCall.subscribe("com.webos.applicationManager", "/getForegroundAppInfo",
                     JSON.stringify({ "subscribe": true }), nativeTvSplashForeground, true);
             } catch (e) {
@@ -131,13 +131,13 @@ function nativeTvSplashForeground(payload) {
         var r = typeof payload === "string" ? JSON.parse(payload) : payload;
         var id = r && r.appId;
         console.warn("nativetv keyfilter: in front " + id);
-        if (!id || id === "com.tvweb.splash") return;
+        if (!id || id === "io.github.leonardpitzu.cleantv.splash") return;
         nativeTvSplashDone = true;
         var input = id === "com.webos.app.livetv" || id.indexOf("com.webos.app.hdmi") === 0 ||
             id.indexOf("com.webos.app.av") === 0 || id.indexOf("com.webos.app.comp") === 0;
         // After bootd's own launch of the input, which a launch in the same instant lost to;
         // 0.5 s after it held on a B3 (webOS 10.3.2).
-        if (input) genericTimer.set(500, function () { applicationManager.launch("com.tvweb.splash", JSON.stringify({ screen: "splash" })); });
+        if (input) genericTimer.set(500, function () { applicationManager.launch("io.github.leonardpitzu.cleantv.splash", JSON.stringify({ screen: "splash" })); });
     } catch (e) {
         console.warn("nativetv keyfilter: " + e + "; no splash");
     }

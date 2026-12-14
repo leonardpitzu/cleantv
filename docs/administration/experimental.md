@@ -42,5 +42,5 @@ If it happens, please open an [issue](https://github.com/ihtisham1211/native-tv/
 ```sh
 dmesg | grep -i -E "Unhandled fault|blocked!!|kadp"
 luna-send -n 1 -f luna://com.webos.service.videooutput/getStatus '{}'
-cat /var/lib/webosbrew/tvweb-boot.log
+cat /var/lib/webosbrew/cleantv-boot.log
 ```

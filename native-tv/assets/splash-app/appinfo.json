@@ -1,9 +1,9 @@
 {
-  "id": "com.tvweb.splash",
+  "id": "io.github.leonardpitzu.cleantv.splash",
   "version": "1.0.0",
   "vendor": "Native Tv",
   "type": "native",
-  "main": "nativetv-tv",
+  "main": "cleantv-tv",
   "title": "Native Tv",
   "icon": "assets/icon80.png",
   "largeIcon": "assets/icon130.png",

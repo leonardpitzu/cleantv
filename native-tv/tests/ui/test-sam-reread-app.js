@@ -9,13 +9,13 @@ var path = require('path');
 
 console.log('Running test-sam-reread-app.js ...');
 
-var source = fs.readFileSync(path.join(__dirname, '../../lifecycle/50-tvweb.sh'), 'utf8');
+var source = fs.readFileSync(path.join(__dirname, '../../lifecycle/50-cleantv.sh'), 'utf8');
 var begin = source.indexOf('sam_reread_app() {');
 var end = source.indexOf('\n}\n', begin) + 2;
 assert.ok(begin !== -1 && end > begin, 'the boot hook keeps sam_reread_app');
 var fn = source.slice(begin, end).replace(/luna-send/g, 'fake_luna').replace(/sleep 1/g, 'true');
 
-var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvweb-sam-reread-'));
+var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cleantv-sam-reread-'));
 var calls = path.join(dir, 'calls.log');
 process.on('exit', function () {
   try { fs.unlinkSync(calls); } catch (e) {}

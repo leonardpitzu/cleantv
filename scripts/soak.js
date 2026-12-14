@@ -20,7 +20,7 @@
  * Options: --tv IP (required), --port 8080, --broker HOST[:PORT],
  * --prefix lgtv, --hours 1, --cycle 0 (minutes; 0 = never switch off),
  * --asleep 3 (minutes to leave the TV off), --mac (default: from the TV),
- * --ssh (read /var/lib/tvweb/tvweb.restarts as root at the end).
+ * --ssh (read /var/lib/cleantv/cleantv.restarts as root at the end).
  */
 'use strict';
 const http = require('http');
@@ -217,7 +217,7 @@ async function restartLoop(count) {
   for (let i = 1; i <= count; i++) {
     const t0 = Date.now();
     try {
-      execFileSync('ssh', ['-o', 'ConnectTimeout=8', 'root@' + TV, '/var/lib/tvweb/tvwebctl restart'], { stdio: 'ignore' });
+      execFileSync('ssh', ['-o', 'ConnectTimeout=8', 'root@' + TV, '/var/lib/cleantv/cleantvctl restart'], { stdio: 'ignore' });
     } catch (e) { log('restart ' + i + ': ssh failed'); }
     let up = null;
     while (Date.now() - t0 < 180e3) {
@@ -272,7 +272,7 @@ async function restartLoop(count) {
 
 function readRestarts() {
   try {
-    return execFileSync('ssh', ['-o', 'ConnectTimeout=8', 'root@' + TV, 'cat /var/lib/tvweb/tvweb.restarts'],
+    return execFileSync('ssh', ['-o', 'ConnectTimeout=8', 'root@' + TV, 'cat /var/lib/cleantv/cleantv.restarts'],
       { encoding: 'utf8' }).split('\n').filter(Boolean);
   } catch (e) { return []; }
 }

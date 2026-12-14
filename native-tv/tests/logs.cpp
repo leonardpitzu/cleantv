@@ -64,7 +64,7 @@ int main() {
         check(nativetv.size() == 4 && nativetv[size_t(0)]["proc"].string() == "mqtt" &&
                   nativetv[size_t(1)]["level"].string() == "warning" &&
                   nativetv[size_t(2)]["mono"].number() == 13642.0 &&
-                  nativetv[size_t(2)]["proc"].string() == "tvweb" &&
+                  nativetv[size_t(2)]["proc"].string() == "cleantv" &&
                   nativetv[size_t(3)]["mono"].number() == 13642.0,
               "Native Tv log tags, continuation lines and legacy entries");
 
@@ -114,10 +114,10 @@ int main() {
         Json rawEntry = Json::parse(
             "{\"ts\":\"2026-10-07T12:00:00.000Z\",\"mono\":1,"
             "\"source\":\"nativetv\",\"level\":\"info\","
-            "\"proc\":\"tvweb(192.168.1.2)\",\"msg\":\"secret ?k=abc123\","
+            "\"proc\":\"cleantv(192.168.1.2)\",\"msg\":\"secret ?k=abc123\","
             "\"raw\":\"raw 192.168.1.2\"}");
         const Json redacted = redactLogEntry(rawEntry);
-        check(redacted["proc"].string() == "tvweb(<IP>)" &&
+        check(redacted["proc"].string() == "cleantv(<IP>)" &&
                   redacted["msg"].string() == "secret ?k=<REDACTED>" &&
                   redacted["ts"].string() == rawEntry["ts"].string(),
               "Structured log entry redaction preserves metadata");
@@ -130,10 +130,10 @@ int main() {
         makeDirectory(root + "/var");
         makeDirectory(root + "/var/log");
         makeDirectory(root + "/var/lib");
-        makeDirectory(root + "/var/lib/tvweb");
+        makeDirectory(root + "/var/lib/cleantv");
         makeDirectory(root + "/proc");
         const std::string systemPath = root + "/var/log/messages";
-        const std::string nativeTvPath = root + "/var/lib/tvweb/tvweb.log";
+        const std::string nativeTvPath = root + "/var/lib/cleantv/cleantv.log";
         writeFile(root + "/proc/uptime", "100.0 200.0\n");
         writeFile(systemPath,
                   "2026-10-07T12:00:00.000Z [4.0] user.info system [] system ready\n");
@@ -209,7 +209,7 @@ int main() {
         std::remove(systemPath.c_str());
         std::remove((root + "/proc/uptime").c_str());
         rmdir((root + "/proc").c_str());
-        rmdir((root + "/var/lib/tvweb").c_str());
+        rmdir((root + "/var/lib/cleantv").c_str());
         rmdir((root + "/var/lib").c_str());
         rmdir((root + "/var/log").c_str());
         rmdir((root + "/var").c_str());

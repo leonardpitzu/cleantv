@@ -107,7 +107,7 @@
     "test-tile-hiding-gate.js": {"fate": "ported", "native": ["ctest:native-apps-state", "runtime:test_native_tile_hiding_flag_and_hidden_list"]},
     "test-timers.js": {"fate": "ported", "native": ["runtime:test_native_power_timer_writes", "ctest:native-stats-fields"]},
     "test-token-url.js": {"fate": "ported", "native": ["ctest:native-ui-suites"], "moved": "native-tv/tests/ui/test-token-url.js"},
-    "test-tvwebctl.js": {"fate": "ported", "native": ["file:native-tv/tests/tvwebctl_test.sh", "ctest:native-service-stuck-child-reaper"]},
+    "test-cleantvctl.js": {"fate": "ported", "native": ["file:native-tv/tests/cleantvctl_test.sh", "ctest:native-service-stuck-child-reaper"]},
     "test-uninstall-saver.js": {"fate": "ported", "native": ["runtime:test_native_apps_uninstall_sideload_and_repo_routes"]},
     "test-util.js": {"fate": "retired", "reason": "Node helpers (toInt, writeJsonAtomic, readJson); the daemon uses JsonFile (native-store)"},
     "test-version.js": {"fate": "ported", "native": ["runtime:test_native_display_version_shows_matching_build_metadata"]},

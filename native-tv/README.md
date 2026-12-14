@@ -8,14 +8,14 @@ with its canonical sources in `web/`.
 The native client is under development. Its data adapter calls the Native Tv
 daemon, the server that runs on the TV, over loopback. The Node server it
 replaced is gone; [ARCHITECTURE.md](ARCHITECTURE.md) defines the module boundaries. The developer
-app is the Native Tv tile's, `com.tvweb.dashboard`, which Native Tv Home also opens;
+app is the Native Tv tile's, `io.github.leonardpitzu.cleantv.dashboard`, which Native Tv Home also opens;
 deployment does not replace LG Home or enable Home takeover.
 
 ## Layout
 
 ```
 assets/             Fonts, Figma SVGs, icons and licences, and the TV pages, apps and screen savers the daemon serves
-lifecycle/          tvwebctl (start, stop, watchdog), the boot hook and deploy.sh
+lifecycle/          cleantvctl (start, stop, watchdog), the boot hook and deploy.sh
 web/                Phone/browser dashboard source, kept for web clients
 src/core/           JSON ownership and backend operation interfaces
 src/daemon/         The server: HTTP front door, MQTT, state, install jobs and the other daemon modules
@@ -41,7 +41,7 @@ TV client, and a run of the client in a window:
 
 ```sh
 python3 native-tv/build.py --out native-tv/build-host-ninja --test
-native-tv/build-host-ninja/nativetv-tv --windowed
+native-tv/build-host-ninja/cleantv-tv --windowed
 ```
 
 `--sanitize` enables the address and undefined behavior sanitizers; an optimized
@@ -61,13 +61,13 @@ The service can also build without any SDL/OpenGL dependencies:
 python3 native-tv/build.py --service-only --out native-tv/build-service-ninja --test
 ```
 
-This target builds both `nativetv-daemon` and `nativetv-service`. The
+This target builds both `cleantv-daemon` and `cleantv-service`. The
 resident daemon loads the config, starts the event loop and 20-second
-heartbeat, and exits cleanly on SIGTERM/SIGINT. `lifecycle/tvwebctl` and the boot
+heartbeat, and exits cleanly on SIGTERM/SIGINT. `lifecycle/cleantvctl` and the boot
 hook start it with `--listen` on the TV.
 
 With `--listen`, the daemon serves the phone dashboard and the static files under
-`/var/lib/tvweb/assets`, answers every route in `contract/routes.json` itself and
+`/var/lib/cleantv/assets`, answers every route in `contract/routes.json` itself and
 owns the phone setup listener at the configured port plus one. The caps response
 keeps the API key TV-local and reports setup and Homebrew state from native files.
 Host integration can override the asset root with `--assets-root PATH`. The
@@ -99,18 +99,18 @@ the runtime group or one case while iterating:
 
 ```sh
 python3 native-tv/build.py --service-only --out native-tv/build-host-ninja \
-  --target nativetv-daemon --test-filter '^native-daemon-runtime-' --test-jobs 8
+  --target cleantv-daemon --test-filter '^native-daemon-runtime-' --test-jobs 8
 python3 native-tv/tests/daemon_runtime.py \
-  native-tv/build-host-ninja/nativetv-daemon \
+  native-tv/build-host-ninja/cleantv-daemon \
   DaemonRuntimeTests.test_native_last_app_internal_bridge
 ```
 
-`nativetv-service processes [--all]`, `nativetv-service cpu` and
-`nativetv-service system` return a versioned JSON envelope. The
-`nativetv-service port [--data-root PATH]` command prints the validated
+`cleantv-service processes [--all]`, `cleantv-service cpu` and
+`cleantv-service system` return a versioned JSON envelope. The
+`cleantv-service port [--data-root PATH]` command prints the validated
 dashboard port from `config.json`, defaulting to 8080 for missing or invalid
 configuration. Deployment scripts use it to read the config file. The watchdog can call
-`nativetv-service reap-stuck-children --pid PID [--proc-root PATH] [--settle-ms MS]`
+`cleantv-service reap-stuck-children --pid PID [--proc-root PATH] [--settle-ms MS]`
 to kill direct children that remain on the server executable after the settle
 interval; its default interval is three seconds. The worker reads
 procfs/sysfs and filesystem counters, then exits. The reaper mode only signals
@@ -123,7 +123,7 @@ include memory, swap, temperature, eMMC health, clocks, app storage, CPU times,
 uptime/load, network/Wi-Fi, picture-engine and Magic Remote pairing readings.
 The five-second CPU window, Home Assistant's publish baseline and the network rate
 are kept by the daemon over native counters.
-The worker and resident daemon live at `/var/lib/tvweb/native/`, independently
+The worker and resident daemon live at `/var/lib/cleantv/native/`, independently
 of the client app. `deploy.py` installs that runtime and a development build of the client.
 Server deployment and the Homebrew packager require an ARM build, using
 `build-webos` by default; `--native-build` selects an explicit build directory.
@@ -182,7 +182,7 @@ python3 native-tv/deploy.py --tv root@TV_ADDRESS \
   --identity ~/.ssh/id_ed25519 --known-hosts ~/.ssh/known_hosts --run
 ```
 
-`deploy.py` stages the client in the Native Tv tile's app folder (`com.tvweb.dashboard`) and the managed service runtime.
+`deploy.py` stages the client in the Native Tv tile's app folder (`io.github.leonardpitzu.cleantv.dashboard`) and the managed service runtime.
 It removes the obsolete worker copy from that directory.
 `--run` launches a bounded 12-second smoke check, saves a PPM capture and JSON report in ignored `out/`,
 then exits. `--screen dashboard:system` opens a dashboard tab; `--script` accepts

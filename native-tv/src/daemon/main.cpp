@@ -79,12 +79,12 @@ bool installSignalHandlers() {
 }
 
 void usage(std::ostream &output) {
-    output << "Usage: nativetv-daemon [--config PATH] [--heartbeat PATH] [--workers COUNT]\n"
+    output << "Usage: cleantv-daemon [--config PATH] [--heartbeat PATH] [--workers COUNT]\n"
            << "                         [--listen] [--assets-root PATH]\n"
            << "                         [--node-port PORT: forward to a Node upstream, tests only]\n"
            << "                         [--proc-root PATH] [--system-root PATH]\n"
            << "                         [--cpu-window-ms MS] [--restore-adblock]\n"
-           << "       nativetv-daemon --help\n";
+           << "       cleantv-daemon --help\n";
 }
 
 size_t parseWorkers(const std::string &value) {
@@ -192,7 +192,7 @@ nativetv::daemon::MqttClientOptions mqttShadowOptions(
     std::string deviceId = device["id"].string();
     if (deviceId.empty()) deviceId = "lg_b8_tv";
     std::string clientId = mqtt["clientId"].string();
-    if (clientId.empty()) clientId = deviceId + "_tvweb";
+    if (clientId.empty()) clientId = deviceId + "_cleantv";
     options.clientId = clientId + (isolated ? "_native" : "");
     options.willTopic = MqttTopics(topicPrefix).status();
     options.willPayload = "offline";
@@ -532,8 +532,8 @@ int main(int argc, char **argv) {
 
     try {
         ConfigLoadOptions configOptions;
-        std::string heartbeatPath = "/var/run/tvweb.beat";
-        std::string assetsRoot = "/var/lib/tvweb/assets";
+        std::string heartbeatPath = "/var/run/cleantv.beat";
+        std::string assetsRoot = "/var/lib/cleantv/assets";
         std::string procRoot = "/proc";
         std::string systemRoot = "/";
         size_t workerCount = 8;

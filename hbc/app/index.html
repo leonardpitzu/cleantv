@@ -39,11 +39,11 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
  */
 (function () {
   var APP_VERSION = '@VERSION@';                // filled in when the app is built
-  var PORT = 8080;                              // tvweb:port, rewritten by the server to match config.json
+  var PORT = 8080;                              // cleantv:port, rewritten by the server to match config.json
   var BASE = 'http://localhost:' + PORT;
   var EXEC = 'luna://org.webosbrew.hbchannel.service/exec';
   var LAUNCH = 'luna://com.webos.applicationManager/launch';
-  var CLIENT = 'com.tvweb.dashboard';
+  var CLIENT = 'io.github.leonardpitzu.cleantv.dashboard';
   // This page's own directory, which holds the server files under payload/.
   var appDir = decodeURIComponent(location.pathname.replace(/\/[^\/]*$/, ''));
 

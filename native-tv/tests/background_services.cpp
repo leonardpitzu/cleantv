@@ -47,7 +47,7 @@ void removeTree(const std::string &root) {
 } // namespace
 
 int main() {
-    char directory[] = "/tmp/nativetv-services-XXXXXX";
+    char directory[] = "/tmp/cleantv-services-XXXXXX";
     char *created = mkdtemp(directory);
     assert(created);
     const std::string root(created);
@@ -155,7 +155,7 @@ int main() {
                                                      {"camera", "rdxd", "thinqai"},
                                                      &error));
     std::ifstream bootScript(join(systemRoot,
-        "/var/lib/webosbrew/init.d/20-tvweb-services"));
+        "/var/lib/webosbrew/init.d/20-cleantv-services"));
     assert(bootScript.good());
     std::ostringstream scriptContents;
     scriptContents << bootScript.rdbuf();
@@ -164,7 +164,7 @@ int main() {
     assert(scriptContents.str().find("jail \"native_mvpd\"") != std::string::npos);
     assert(service::syncBackgroundServiceBootScript(systemRoot, dataRoot, {}, &error));
     assert(access(join(systemRoot,
-        "/var/lib/webosbrew/init.d/20-tvweb-services").c_str(), F_OK) != 0);
+        "/var/lib/webosbrew/init.d/20-cleantv-services").c_str(), F_OK) != 0);
 
     write(dataRoot + "/disabled_services.json", "not json\n");
     assert(!service::readDisabledBackgroundServices(dataRoot, disabled, &error));

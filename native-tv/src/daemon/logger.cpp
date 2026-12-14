@@ -88,7 +88,7 @@ Logger::Logger(LoggerOptions options) : options_(std::move(options)) {
     if (options_.ringCapacity == 0)
         options_.ringCapacity = 1;
     if (options_.process.empty())
-        options_.process = "nativetv-daemon";
+        options_.process = "cleantv-daemon";
     std::string environmentLevel = options_.environmentLevel;
     if (environmentLevel.empty()) {
         const char *environment = std::getenv("TVWEB_LOG_LEVEL");
@@ -135,7 +135,7 @@ void Logger::write(LogLevel level, const std::string &message) {
         if (records_.size() > options_.ringCapacity)
             records_.pop_front();
     }
-    // Every line is flushed: on the TV stdout is tvweb.log, which a file stream buffers in full,
+    // Every line is flushed: on the TV stdout is cleantv.log, which a file stream buffers in full,
     // so unflushed info lines reached it only when the server stopped (and not at all on a
     // crash), after the warnings that stderr had already written.
     std::lock_guard<std::mutex> sinkLock(sinkMutex_);

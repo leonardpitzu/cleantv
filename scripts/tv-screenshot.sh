@@ -41,12 +41,12 @@ tv() { ssh "${SSH_OPTS[@]}" "root@$TV" "$@"; }
 
 [ -z "$SCRIPT" ] || tv 'cat > /tmp/nr-script.json' < "$SCRIPT" || exit 1
 tv "SCREEN=$SCREEN MS=$MS HAVE_SCRIPT=$([ -n "$SCRIPT" ] && echo 1 || echo 0) sh -s" <<'REMOTE'
-A=/media/developer/apps/usr/palm/applications/com.tvweb.dashboard
+A=/media/developer/apps/usr/palm/applications/io.github.leonardpitzu.cleantv.dashboard
 if ps | grep -q "[n]ativetv-tv"; then echo "a client is running: stop it first" >&2; exit 3; fi
 cd $A
 S=""; [ "$HAVE_SCRIPT" = 1 ] && S="--script /tmp/nr-script.json"
-env XDG_RUNTIME_DIR=/tmp/xdg timeout 60 /usr/bin/jailer -t native_devmode -i com.tvweb.dashboard -p $A \
-  $A/nativetv-tv '{"@system_native_app":true,"nid":"com.tvweb.dashboard"}' \
+env XDG_RUNTIME_DIR=/tmp/xdg timeout 60 /usr/bin/jailer -t native_devmode -i io.github.leonardpitzu.cleantv.dashboard -p $A \
+  $A/cleantv-tv '{"@system_native_app":true,"nid":"io.github.leonardpitzu.cleantv.dashboard"}' \
   --server http://127.0.0.1:8080 --screen "$SCREEN" --duration-ms "$MS" $S --capture /tmp/nr-cap.ppm > /tmp/nr-out 2>&1
 echo "client exit $?" >&2
 REMOTE

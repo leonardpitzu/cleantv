@@ -5,23 +5,23 @@
 # version the app was built with. Safe to run any number of times.
 #
 # Does what deploy.sh does on the TV, from files that arrived inside the app
-# rather than over SSH. Installs made either way share /var/lib/tvweb, so one
+# rather than over SSH. Installs made either way share /var/lib/cleantv, so one
 # made with deploy.sh is upgraded in place, config and all.
 #
 # Prints one JSON line last, which the launch page reads. The server's update passes
 # `update` as its argument.
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC="$HERE/tvweb"
-D=/var/lib/tvweb
+SRC="$HERE/cleantv"
+D=/var/lib/cleantv
 HOOKDIR=/var/lib/webosbrew/init.d
 LS2_DEV=/var/luna-service2-dev
 LS_CONTROL=/usr/sbin/ls-control
 # What an update replaces, kept for a server that does not start. The names
 # after TVWEB_ are only moved by native-tv/tests/runtime_package.py.
 PREV="$D/.previous"
-BEAT=${TVWEB_BEAT:-/var/run/tvweb.beat}
-PIDFILE=${TVWEB_PIDFILE:-/var/run/tvweb.pid}
+BEAT=${TVWEB_BEAT:-/var/run/cleantv.beat}
+PIDFILE=${TVWEB_PIDFILE:-/var/run/cleantv.pid}
 UP_WAIT=${TVWEB_UP_WAIT:-60}
 SETTLE=${TVWEB_UPDATE_SETTLE_SECONDS:-12}
 
@@ -37,7 +37,7 @@ newer() {
     for (i = 1; i <= n; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 }
     exit 1 }'
 }
-running() { [ -x "$D/tvwebctl" ] && "$D/tvwebctl" status 2>/dev/null | grep -q '^running'; }
+running() { [ -x "$D/cleantvctl" ] && "$D/cleantvctl" status 2>/dev/null | grep -q '^running'; }
 web_off() {
   [ -f "$D/config.json" ] && tr -d ' \t\r\n' < "$D/config.json" | grep -q '"web":{[^}]*"enabled":false'
 }
@@ -63,8 +63,8 @@ link_hook() {
   # The same for the app itself, whose page has the Homebrew Channel run this
   # as root, and whose hook runs at boot.
   chmod -R go-w "$(dirname "$HERE")" 2>/dev/null
-  chmod +x "$SRC/50-tvweb.sh" 2>/dev/null
-  mkdir -p "$HOOKDIR" && ln -sf "$SRC/50-tvweb.sh" "$HOOKDIR/50-tvweb"
+  chmod +x "$SRC/50-cleantv.sh" 2>/dev/null
+  mkdir -p "$HOOKDIR" && ln -sf "$SRC/50-cleantv.sh" "$HOOKDIR/50-cleantv"
   grant_exec
 }
 fail() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit 0; }
@@ -101,13 +101,13 @@ grant_exec() {
 keep_previous() {
   rm -rf "$PREV" "$D/.update-failed"
   ( cd "$S" && find . -type f ) | while read -r f; do
-    case "$f" in ./50-tvweb.sh) continue ;; esac
+    case "$f" in ./50-cleantv.sh) continue ;; esac
     [ -f "$D/$f" ] || continue
     mkdir -p "$PREV/$(dirname "$f")" || exit 1
     ln "$D/$f" "$PREV/$f" 2>/dev/null || cp -p "$D/$f" "$PREV/$f" || exit 1
   done
 }
-# The server is up once it has written its first heartbeat, which tvwebctl
+# The server is up once it has written its first heartbeat, which cleantvctl
 # removes when it stops one and the server writes as it finishes starting, and
 # has gone on running for a while: the same process, with its heartbeat still
 # there. A daemon that gets as far as its event loop and then dies, which the
@@ -140,7 +140,7 @@ abandon() {
       cp -p "$PREV/$f" "$D/$f.new" && mv -f "$D/$f.new" "$D/$f"
     done
     printf '{"version":"%s","error":"%s, so version %s was put back"}\n' "$want" "$1" "$have" > "$D/.update-failed"
-    "$D/tvwebctl" restart >/dev/null 2>&1
+    "$D/cleantvctl" restart >/dev/null 2>&1
   fi
   fail "$1"
 }
@@ -154,7 +154,7 @@ runtime_has_file() {
   return 1
 }
 runtime_complete() {
-  for f in nativetv-daemon nativetv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js runtime.json; do
+  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js runtime.json; do
     [ -f "$SRC/native/$f" ] || return 1
   done
   files=$(sed -n 's/^[[:space:]]*"path":[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC/native/runtime.json")
@@ -163,7 +163,7 @@ runtime_complete() {
     case "$f" in *[!A-Za-z0-9._+-]*|'') return 1 ;; esac
     [ -f "$SRC/native/$f" ] || return 1
   done
-  for f in nativetv-daemon nativetv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js; do
+  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js; do
     runtime_has_file "$f" || return 1
   done
 }
@@ -175,11 +175,11 @@ sync_native() {
       mkdir -p "$D/native/$(dirname "$f")" || return 1
       cp "$SRC/native/$f" "$D/native/$f.new" || return 1
       chmod 644 "$D/native/$f.new" || return 1
-      case "$f" in nativetv-daemon|nativetv-service) chmod 755 "$D/native/$f.new" || return 1 ;; esac
+      case "$f" in cleantv-daemon|cleantv-service) chmod 755 "$D/native/$f.new" || return 1 ;; esac
       mv -f "$D/native/$f.new" "$D/native/$f" || return 1
     fi
   done
-  chmod 755 "$D/native/nativetv-daemon" "$D/native/nativetv-service" || return 1
+  chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || return 1
 }
 
 # One run at a time. The launch page can start this while the dashboard's update
@@ -227,7 +227,7 @@ if [ -n "$have" ] && { [ "$have" = "$want" ] || newer "$have" "$want"; }; then
   if [ "$have" = "$want" ]; then sync_native || fail "could not install the native runtime"; fi
   link_hook
   adopt
-  running || "$D/tvwebctl" start >/dev/null 2>&1
+  running || "$D/cleantvctl" start >/dev/null 2>&1
   result started
   exit 0
 fi
@@ -237,14 +237,14 @@ fi
 # the old server running. The dashboard's Install passes `update`, and so tries again,
 # as does a package newer than the one that failed.
 if [ "$1" != "update" ] && [ -n "$have" ] && [ "$(failed_version)" = "$want" ]; then
-  running || "$D/tvwebctl" start >/dev/null 2>&1
+  running || "$D/cleantvctl" start >/dev/null 2>&1
   link_hook
   result started
   exit 0
 fi
 
 # Copied beside the install and renamed into place, never written over: BusyBox's
-# shell reads a script as it runs it, so overwriting tvwebctl would corrupt the
+# shell reads a script as it runs it, so overwriting cleantvctl would corrupt the
 # watchdog running out of it.
 mkdir -p "$D" || fail "could not create $D"
 S="$D/.hbc-stage"
@@ -255,15 +255,15 @@ if [ -n "$have" ] && ! keep_previous; then
   fail "there is not enough room to keep the version being replaced"
 fi
 ( cd "$S" && find . -type f ) | while read -r f; do
-  case "$f" in ./50-tvweb.sh) continue ;; esac
+  case "$f" in ./50-cleantv.sh) continue ;; esac
   mkdir -p "$D/$(dirname "$f")"
   mv -f "$S/$f" "$D/$f"
 done
-chmod +x "$D/tvwebctl" 2>/dev/null
+chmod +x "$D/cleantvctl" 2>/dev/null
 # The Node server of earlier releases: nothing runs it now.
 rm -rf "${D:?}/tvweb.js" "${D:?}/lib"
-if [ -f "$D/native/nativetv-service" ] && [ -f "$D/native/nativetv-daemon" ]; then
-  chmod 755 "$D/native/nativetv-daemon" "$D/native/nativetv-service" || abandon "could not make native runtimes executable"
+if [ -f "$D/native/cleantv-service" ] && [ -f "$D/native/cleantv-daemon" ]; then
+  chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || abandon "could not make native runtimes executable"
 fi
 # ares-package stores plain files as 0666. The server runs as root, so nothing
 # else on the TV may be able to change its code.
@@ -284,7 +284,7 @@ rm -rf "$S"
 link_hook
 # Before the restart, so the server starting up finds nothing left to retire.
 adopt
-"$D/tvwebctl" restart >/dev/null 2>&1
+"$D/cleantvctl" restart >/dev/null 2>&1
 # An upgrade is reported once the new server is running: the launch page and the
 # dashboard's update both wait on this answer.
 if [ -n "$have" ]; then

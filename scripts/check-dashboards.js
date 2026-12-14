@@ -67,7 +67,7 @@ function answers(port) {
 }
 
 async function startServer() {
-  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'nativetv-daemon');
+  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'cleantv-daemon');
   const fake = path.join(path.dirname(daemon), 'native-fake-luna-send');
   if (!fs.existsSync(daemon) || !fs.existsSync(fake)) {
     throw new Error('build the daemon first: python3 native-tv/build.py --service-only (or set NATIVETV_DAEMON)');
@@ -89,7 +89,7 @@ async function startServer() {
   const cfg = path.join(root, 'config.json');
   fs.writeFileSync(cfg, JSON.stringify({ port, host: '127.0.0.1', allowControl: true }));
   let out = '';
-  const srv = child.spawn(daemon, ['--config', cfg, '--heartbeat', path.join(root, 'tvweb.beat'), '--workers', '12', '--listen',
+  const srv = child.spawn(daemon, ['--config', cfg, '--heartbeat', path.join(root, 'cleantv.beat'), '--workers', '12', '--listen',
     '--assets-root', assets, '--proc-root', path.join(root, 'proc'), '--system-root', path.join(root, 'system')], {
     env: Object.assign({}, process.env, { TVWEB_NODE_FREE: '1', TVWEB_LUNA_SEND: fake, TVWEB_DATA_DIR: path.join(root, 'data'),
       TVWEB_STATS_SYSTEM_JSON: path.join(root, 'native-system.json') })

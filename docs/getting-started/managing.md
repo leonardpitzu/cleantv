@@ -5,7 +5,7 @@ description: "Update, back up and uninstall Native Tv on a rooted LG webOS TV."
 # Updating and uninstalling
 
 ```bash
-ssh root@<tv-ip> /var/lib/tvweb/tvwebctl status    # start | stop | restart | status
+ssh root@<tv-ip> /var/lib/cleantv/cleantvctl status    # start | stop | restart | status
 ```
 
 ## Updating
@@ -44,9 +44,9 @@ server then:
 4. runs the new app's `payload/install.sh`, the script the app's launch page runs
    too. Only one run works at a time: a second, such as the launch page's while
    an update is under way, is answered "an install is already running". It
-   keeps the files it is about to replace in `/var/lib/tvweb/.previous` (as hard
+   keeps the files it is about to replace in `/var/lib/cleantv/.previous` (as hard
    links, so they cost no room; copies where a link cannot be made), moves the
-   new ones in by rename and restarts the server through `tvwebctl`. The server
+   new ones in by rename and restarts the server through `cleantvctl`. The server
    has up to a minute to write its first heartbeat, and then 12 seconds to still
    be the same process with its heartbeat still there. If it is not, the script
    puts the kept files back and starts the old server again, and the card says
@@ -83,19 +83,19 @@ updates; it does not control Native Tv release deployment.
 
 ```bash
 ssh root@<tv-ip>
-/var/lib/tvweb/tvwebctl restore-home
-/var/lib/tvweb/tvwebctl restore-keys
-/var/lib/tvweb/tvwebctl restore-nativetv-home
-/var/lib/tvweb/tvwebctl stop
-sh /var/lib/tvweb/assets/early-service/install.sh remove
-sh /var/lib/tvweb/assets/dashboard-app/install-app.sh remove
-sh /var/lib/tvweb/assets/dashboard-app/install-app.sh remove /var/lib/tvweb/assets/splash-app
-[ /usr/palm/applications/com.webos.app.home -ef /var/lib/tvweb/home-takeover ] && umount -l /usr/palm/applications/com.webos.app.home
+/var/lib/cleantv/cleantvctl restore-home
+/var/lib/cleantv/cleantvctl restore-keys
+/var/lib/cleantv/cleantvctl restore-nativetv-home
+/var/lib/cleantv/cleantvctl stop
+sh /var/lib/cleantv/assets/early-service/install.sh remove
+sh /var/lib/cleantv/assets/dashboard-app/install-app.sh remove
+sh /var/lib/cleantv/assets/dashboard-app/install-app.sh remove /var/lib/cleantv/assets/splash-app
+[ /usr/palm/applications/com.webos.app.home -ef /var/lib/cleantv/home-takeover ] && umount -l /usr/palm/applications/com.webos.app.home
 grep -q 'LG Ad & Telemetry Blackhole (lg-webos-' /etc/hosts && umount /etc/hosts
-rm -rf /var/lib/tvweb /media/developer/temp/nativetv-install
-rm -f /var/lib/webosbrew/init.d/50-tvweb* /var/lib/webosbrew/init.d/20-tvweb-services /var/lib/webosbrew/init.d/20-services.sh
-rm -f /var/lib/webosbrew/tvweb-boot.log*
-rm -f /var/luna-service2-dev/manifests.d/io.github.ihtisham1211.nativetv.hbchannel.json /var/luna-service2-dev/client-permissions.d/io.github.ihtisham1211.nativetv.hbchannel.json
+rm -rf /var/lib/cleantv /media/developer/temp/nativetv-install
+rm -f /var/lib/webosbrew/init.d/50-cleantv* /var/lib/webosbrew/init.d/20-cleantv-services /var/lib/webosbrew/init.d/20-services.sh
+rm -f /var/lib/webosbrew/cleantv-boot.log*
+rm -f /var/luna-service2-dev/manifests.d/io.github.leonardpitzu.cleantv.hbchannel.json /var/luna-service2-dev/client-permissions.d/io.github.leonardpitzu.cleantv.hbchannel.json
 ```
 
 `restore-home` puts LG's Home screen layout back where [LG launcher layout](../dashboard/apps.md#lg-launcher-layout) changed it, `restore-keys` the remote's keys where [Remote keys](../dashboard/apps.md#remote-keys) did, and `restore-nativetv-home` LG's Home where [Native Tv Home](../dashboard/home.md) replaced it. `stop` also gives LG's Home its place back while the server is stopped. The three `sh` lines remove the boot service the remote's key filter calls, the TV dashboard app and the startup splash, and the last line the app's grant to Homebrew Channel's service. The first `umount` line takes Native Tv Home's files off LG's Home only where they are still there because `restore-nativetv-home` and `stop` both failed; the TV then needs a restart before the Home key opens LG's Home again. The ad-block and update-block table stays mounted over `/etc/hosts` after `stop`, and the second `umount` line takes it off; it recognises the table by its header, so another tool's mount over `/etc/hosts` is left in place, as is the table when that mount lies over it. A table deleted while mounted keeps blocking until a reboot, and a reinstall before then takes it for its own. Uninstalling Native Tv through the Homebrew Channel restores LG Home automatically. Nothing on the TV's read-only rootfs is ever modified. [What the dashboard changes on the TV](../administration/tv-changes.md) lists everything else, including the settings that uninstalling leaves as they are.

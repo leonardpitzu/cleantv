@@ -30,13 +30,13 @@ it before exposing it more widely.
   the check for 30 seconds, doubling to an hour, for the dashboard and the TV
   together, so someone on the network can keep the owner waiting but cannot
   guess four digits. The PIN is stored as a salted PBKDF2-SHA256 hash in
-  `/var/lib/tvweb/admin-pin.json` (mode 0600); anyone with root on the TV can
+  `/var/lib/cleantv/admin-pin.json` (mode 0600); anyone with root on the TV can
   read that file and try the 10,000 possibilities offline, and root is open
   anyway while telnet is. **MQTT and the Home Assistant integration are
   unaffected**: they are a separate channel. The default 0000 is public
   knowledge, so it stops accidents and casual use and nobody who is trying;
   choose your own in the Server tab. A forgotten PIN is removed by deleting
-  `/var/lib/tvweb/admin-pin.json` over ssh and restarting the server (`/var/lib/tvweb/tvwebctl restart`). The first PIN can be set from the
+  `/var/lib/cleantv/admin-pin.json` over ssh and restarting the server (`/var/lib/cleantv/cleantvctl restart`). The first PIN can be set from the
   TV, or by a client that has the token, so with neither a machine on the
   network cannot set it first and lock the owner out.
 - **A browser without the token signs in with the PIN.** Where a token is set
@@ -177,7 +177,7 @@ it before exposing it more widely.
 The Server tab's **Check for updates** button, and **Check daily** once switched
 on (`"update": {"check": true}`, off by default), fetch the latest release's
 manifest from `github.com/ihtisham1211/native-tv` over HTTPS. GitHub sees the
-TV's address and the `tvweb/<version>` the request names; no other identifier is
+TV's address and the `cleantv/<version>` the request names; no other identifier is
 sent. The version and the package's SHA-256 are read from the manifest, and the
 links offered are built from that version, never taken from it.
 
@@ -288,7 +288,7 @@ is set as `NATIVETV_SSH_KEY` and `NATIVETV_KNOWN_HOSTS`, in the environment or i
 Worth doing properly, because this is the part that reaches beyond the TV. The
 broker credentials live in `config.json` **on the TV**, and a rooted webOS set
 has an unauthenticated root shell on port 23 &mdash; so treat anything stored
-there as readable by anyone on your network. `tvweb` tightens the file to `0600`
+there as readable by anyone on your network. `cleantv` tightens the file to `0600`
 at startup, but that is mitigation, not a fix.
 
 The question that matters is not whether the bridge is authenticated (it is),
@@ -322,7 +322,7 @@ every few seconds:
 If the connection fails with "unable to get local issuer certificate", the TV
 does not trust the broker's CA (Let's Encrypt's ISRG Root X1 is missing on older
 firmware). Copy the root that signs the broker's chain to
-`/var/lib/tvweb/mqtt-ca.pem` and restart the server; the broker is then
+`/var/lib/cleantv/mqtt-ca.pem` and restart the server; the broker is then
 verified against that file instead of the built-in list. The same file works for a
 broker with a self-signed certificate or a private CA.
 

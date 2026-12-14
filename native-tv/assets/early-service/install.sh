@@ -13,7 +13,7 @@
 # no input.
 ACTION=${1:-install}
 NAME=com.webos.nativetv.boot
-SRC=${2:-/var/lib/tvweb/assets/early-service}
+SRC=${2:-/var/lib/cleantv/assets/early-service}
 DEV=/var/luna-service2-dev
 SERVICE=$DEV/services.d/$NAME.service
 ROLE=$DEV/roles.d/$NAME.service.json

@@ -34,8 +34,8 @@ bool appIdIsProtected(const std::string &appId) {
     // No id is the safe side of the question, as in the legacy server.
     if (appId.empty()) return true;
     static const char *protectedIds[] = {
-        "com.tvweb.dashboard", "com.tvweb.home", "com.tvweb.native",
-        "com.tvweb.splash",
+        "io.github.leonardpitzu.cleantv.dashboard", "com.tvweb.home", "com.tvweb.native",
+        "io.github.leonardpitzu.cleantv.splash",
         "org.webosbrew.hbchannel", "com.webos.app.livetv",
         "com.palm.app.settings", "com.webos.app.settings",
         "com.webos.app.container", "container", "com.webos.app.inputcommon",

@@ -8,9 +8,9 @@ const token = (() => {
   const s = new URLSearchParams(location.search);
   const k = s.get('k');
   if (k === null) {
-    try { return localStorage.getItem('tvweb_k') || ''; } catch (e) { return ''; }
+    try { return localStorage.getItem('cleantv_k') || ''; } catch (e) { return ''; }
   }
-  try { localStorage.setItem('tvweb_k', k); } catch (e) { return k; }
+  try { localStorage.setItem('cleantv_k', k); } catch (e) { return k; }
   s.delete('k');
   history.replaceState(history.state, '', location.pathname + (s.toString() ? '?' + s : '') + location.hash);
   return k;
@@ -71,12 +71,12 @@ let lastArOff = null;
    other case: the TV does not know this browser's token, so the passcode screen
    (askPin(true)) asks for the PIN, which hands the token over. */
 let adminSession = '';
-try { adminSession = sessionStorage.getItem('tvweb_admin') || ''; } catch (e) { /* kept in memory only */ }
+try { adminSession = sessionStorage.getItem('cleantv_admin') || ''; } catch (e) { /* kept in memory only */ }
 function setAdminSession(session) {
   adminSession = session;
   try {
-    if (session) sessionStorage.setItem('tvweb_admin', session);
-    else sessionStorage.removeItem('tvweb_admin');
+    if (session) sessionStorage.setItem('cleantv_admin', session);
+    else sessionStorage.removeItem('cleantv_admin');
   } catch (e) { /* kept in memory only */ }
 }
 const isApiUrl = url => String(url).indexOf('/api/') !== -1;

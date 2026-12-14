@@ -24,7 +24,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -51,7 +51,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -77,7 +77,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -103,7 +103,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -130,7 +130,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -156,7 +156,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -182,7 +182,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -207,7 +207,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -232,7 +232,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -259,7 +259,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -284,7 +284,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -309,7 +309,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -334,7 +334,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -364,7 +364,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -389,7 +389,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -415,7 +415,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -441,7 +441,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -467,7 +467,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -492,7 +492,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -517,7 +517,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -542,7 +542,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -569,7 +569,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -594,7 +594,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -621,7 +621,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -649,7 +649,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -677,7 +677,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -702,7 +702,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -728,7 +728,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -754,7 +754,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -783,7 +783,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -809,7 +809,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -835,7 +835,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -861,7 +861,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -888,7 +888,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -926,7 +926,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_mode": "all"
     }
@@ -962,7 +962,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_mode": "all"
     }
@@ -993,7 +993,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1018,7 +1018,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1045,7 +1045,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1072,7 +1072,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1099,7 +1099,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1126,7 +1126,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1153,7 +1153,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1178,7 +1178,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1203,7 +1203,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1233,7 +1233,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1265,7 +1265,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1292,7 +1292,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1319,7 +1319,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1346,7 +1346,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1372,7 +1372,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1398,7 +1398,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1426,7 +1426,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1457,7 +1457,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1490,7 +1490,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1534,7 +1534,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1567,7 +1567,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1594,7 +1594,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1619,7 +1619,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1646,7 +1646,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1673,7 +1673,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1708,7 +1708,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1740,7 +1740,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1772,7 +1772,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1802,7 +1802,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1832,7 +1832,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1857,7 +1857,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1882,7 +1882,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -1912,7 +1912,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -1947,7 +1947,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_mode": "all"
     }
@@ -1979,7 +1979,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_mode": "all"
     }
@@ -2001,7 +2001,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2026,7 +2026,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2051,7 +2051,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2076,7 +2076,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2101,7 +2101,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2126,7 +2126,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2151,7 +2151,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2190,7 +2190,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2215,7 +2215,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2240,7 +2240,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2265,7 +2265,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2290,7 +2290,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2315,7 +2315,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2340,7 +2340,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2365,7 +2365,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2393,7 +2393,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2420,7 +2420,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2445,7 +2445,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
@@ -2482,7 +2482,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2510,7 +2510,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2538,7 +2538,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2566,7 +2566,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2601,7 +2601,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2632,7 +2632,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2660,7 +2660,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2694,7 +2694,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2726,7 +2726,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2756,7 +2756,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2786,7 +2786,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2816,7 +2816,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2846,7 +2846,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2876,7 +2876,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2910,7 +2910,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2942,7 +2942,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -2974,7 +2974,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3004,7 +3004,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3034,7 +3034,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3064,7 +3064,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3094,7 +3094,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3124,7 +3124,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3154,7 +3154,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
@@ -3184,7 +3184,7 @@ const Json &templates() {
         "name": "LG webOS TV",
         "model": "webOS TV",
         "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
+        "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",

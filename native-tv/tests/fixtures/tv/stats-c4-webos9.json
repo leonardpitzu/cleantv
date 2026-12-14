@@ -341,7 +341,7 @@
       "title": "Camera"
     },
     {
-      "id": "com.tvweb.dashboard",
+      "id": "io.github.leonardpitzu.cleantv.dashboard",
       "title": "Native Tv"
     },
     {

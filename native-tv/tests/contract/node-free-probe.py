@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """List the manifest routes the daemon cannot answer without Node.
 
-Starts nativetv-daemon on fixture roots with nothing listening on its Node
+Starts cleantv-daemon on fixture roots with nothing listening on its Node
 upstream, requests every route in contract/routes.json, and reports the ones
 that come back as the proxy's "native service unavailable" 502. Those are the
 routes (or the methods of a route) that reach a Node that is not there; with
 every switch on (--flags=all) the list must be empty (--fail-on-node).
 
-    node-free-probe.py BUILD/nativetv-daemon [--fail-on-node] [--flags=STATS,INSTALL,...]
+    node-free-probe.py BUILD/cleantv-daemon [--fail-on-node] [--flags=STATS,INSTALL,...]
                        [--timeout=SECONDS]
 
 --flags adds TVWEB_NATIVE_<name>=1 to the ones the front door always sets; "all"

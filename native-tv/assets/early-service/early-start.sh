@@ -13,7 +13,7 @@ mkdir /tmp/nativetv-early-lock 2>/dev/null || exit 0
 # it once it has started the server). A boot that began here and never got that
 # far leaves it, and the next boot leaves the start to startup.sh, once, so a
 # start that breaks boot cannot repeat.
-PENDING=/var/lib/tvweb/early-pending
+PENDING=/var/lib/cleantv/early-pending
 if [ -e "$PENDING" ]; then
   rm -f "$PENDING"
   echo "$(cut -d' ' -f1 /proc/uptime) skipped: the last early start did not finish" >> /tmp/nativetv-early-ran
@@ -21,9 +21,9 @@ if [ -e "$PENDING" ]; then
 fi
 touch "$PENDING"
 echo "$(cut -d' ' -f1 /proc/uptime) epoch=$(date +%s) uid=$(id -u) pid=$$" >> /tmp/nativetv-early-ran
-SERVICES=/var/lib/webosbrew/init.d/20-tvweb-services
-HOOK=/var/lib/webosbrew/init.d/50-tvweb
-HOME_ON=/var/lib/tvweb/early-home
+SERVICES=/var/lib/webosbrew/init.d/20-cleantv-services
+HOOK=/var/lib/webosbrew/init.d/50-cleantv
+HOME_ON=/var/lib/cleantv/early-home
 # The services hook beside the boot hook, as its stops take seconds under boot
 # load. Not niced: at nice 10 its stubs took 15 s to bind (CPU ~90 % busy), and
 # lg.thinqai.adapter, launched at about 32 s, came first.

@@ -231,7 +231,7 @@ Checked on 18 October 2026 on the same TV, with Native Tv Home in the place:
   the mount was in place at 30 s, and `com.webos.service.preloadmanager`
   launched `com.webos.app.home` at 53 s, after it.
 - **The empty layout outlives Native Tv.** With it in place, the server killed
-  without releasing and `/var/lib/tvweb` moved aside, Home after a reboot drew
+  without releasing and `/var/lib/cleantv` moved aside, Home after a reboot drew
   black. `rm -rf /mnt/lg/cmn_data/manifest /tmp/checkpoint/*com.webos.app.home*
   /mnt/lg/cmn_data/checkpoint/*com.webos.app.home* && reboot` brought LG's
   Home back on its default layout.
@@ -1072,7 +1072,7 @@ Measured on 19 November 2026 on an OLED83C6HUP, Start after 3 minutes:
   the multiview state and each `removeNopTimer` with its caller. The file
   rotates every few minutes (`dbg-log.0.gz` to `.2.gz`).
 - **The native client does not hold it off.** LG's screen saver came 178.6 s
-  after the last Home press with `com.tvweb.dashboard` in front, opened by the
+  after the last Home press with `io.github.leonardpitzu.cleantv.dashboard` in front, opened by the
   app under LG's Home's id, and 179 s after the last key over LG's own Home.
   With the client in front and no key for 100 s, nothing called
   `removeNopTimer`. LG's SDL (2.0.14) has a `ScreensaverTimer` thread that
@@ -1216,7 +1216,7 @@ Measured on 19 November 2026 on an OLED83C6HUP with Native Tv Home in LG's
 Home's place, pressing Home by writing key 773 to `LGE RCU` (`event0`) and
 capturing the screen (`capture/executeOneShot`, `DISPLAY`, 320x180) every
 25 ms from the press. LG's Home's place was then held by a web page that
-opened the client as the Native Tv tile's app, `com.tvweb.dashboard`; the
+opened the client as the Native Tv tile's app, `io.github.leonardpitzu.cleantv.dashboard`; the
 next section is the native client in that place.
 
 - **Every press hides the app in front, Native Tv Home too.** The key filter
@@ -1273,7 +1273,7 @@ same key 773 and 25 ms captures.
   jail rule by its id, but it is mounted after the boot start and is not
   preloaded, so it starts at the first press after the takeover and after
   sam has closed it.
-- **The probe needs neither the jailer nor `APPID`.** `nativetv-tv --probe`
+- **The probe needs neither the jailer nor `APPID`.** `cleantv-tv --probe`
   run as root with `XDG_RUNTIME_DIR=/tmp/xdg` exited 0 (Mali-G510, OpenGL ES
   3.2) and its window was not shown over the app in front.
 
@@ -1398,7 +1398,7 @@ ahead of `/proc/uptime`.
 
 What can be changed, and what it saves, with the server at 56.6 s:
 
-- **Start the server first and detached in `50-tvweb`:** up to 8-9 s. The hook
+- **Start the server first and detached in `50-cleantv`:** up to 8-9 s. The hook
   waits through the toast, the takeover and the Home open before it starts the
   server, and keeps a 5 s buffer so the server does not contend with the rest of
   boot, which has to be measured. Measured on 21 October 2026: with the
@@ -1444,10 +1444,10 @@ Measured on 21 October 2026, seconds after power-on, from bootd's "is foreground
   TV's last-input memory (what Back and a wake open) and an earlier build that
   set them for Native Tv Home had to be cleaned up after.
 - **Naming the splash there starts the TV on black, not on the splash.** With
-  `lastInputApp` alone set to `com.tvweb.splash`, bootd still read `hdmi4`
+  `lastInputApp` alone set to `io.github.leonardpitzu.cleantv.splash`, bootd still read `hdmi4`
   and both keys read `hdmi4` again after the reboot. With both set, bootd
   launched it through `com.webos.app.inputcommon` at 19.7 s and
-  `com.tvweb.splash` was in front from 25.9 s with no input shown, but sam
+  `io.github.leonardpitzu.cleantv.splash` was in front from 25.9 s with no input shown, but sam
   gave it inputcommon's process (`appType` `native_qml`, no `qml-runner`
   running): the screen was black and stayed so, as the QML app's own close
   after 100 s never ran.
@@ -2060,7 +2060,7 @@ the app's request to Homebrew Channel received `Denied method call "exec" for
 category "/"`, even though Homebrew Channel reported root status OK. The
 launcher displayed the refusal before the server setup script ran. The
 service logged `LS_REQUIRES_SECURITY` ("Service security groups don't allow
-method call") for the client `io.github.ihtisham1211.nativetv-<WebAppMgr pid>`:
+method call") for the client `io.github.leonardpitzu.cleantv-<WebAppMgr pid>`:
 the check is made in the called service's process, against the groups ls-hubd
 gives the caller.
 

@@ -198,7 +198,7 @@ def main():
     if args.target:
         print("Built targets: " + ", ".join(args.target))
     else:
-        print(output / ("nativetv-daemon" if args.service_only else "nativetv-tv"))
+        print(output / ("cleantv-daemon" if args.service_only else "cleantv-tv"))
 
 
 if __name__ == "__main__":

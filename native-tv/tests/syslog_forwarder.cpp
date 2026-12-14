@@ -88,7 +88,7 @@ int main() {
         if (mkdir((root + "/run").c_str(), 0700) != 0)
             throw std::runtime_error("could not create syslog runtime fixture");
         const std::string systemPath = root + "/messages";
-        const std::string nativeTvPath = root + "/tvweb.log";
+        const std::string nativeTvPath = root + "/cleantv.log";
         const std::string markerPath = root + "/run/boot-sent";
         writeFile(systemPath,
                   "2026-10-26T10:00:00.000Z [1.000000] user.info app [] connected to 192.168.1.50\n");
@@ -263,7 +263,7 @@ int main() {
             close(receiver);
         if (!root.empty()) {
             unlink((root + "/messages").c_str());
-            unlink((root + "/tvweb.log").c_str());
+            unlink((root + "/cleantv.log").c_str());
             unlink((root + "/run/boot-sent").c_str());
             rmdir((root + "/run").c_str());
             rmdir(root.c_str());

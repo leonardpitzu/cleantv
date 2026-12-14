@@ -79,32 +79,32 @@ class RuntimeTests(unittest.TestCase):
                 package.stage(str(app), "9.1.0", build)
             self.assertFalse(app.exists(), "Missing runtime must fail before web payload staging")
             binary = elf()
-            (build / "nativetv-service").write_bytes(binary)
+            (build / "cleantv-service").write_bytes(binary)
             with self.assertRaises(ValueError):
                 package.stage(str(app), "9.1.0", build)
             self.assertFalse(app.exists(), "A worker without its daemon must fail before web payload staging")
-            (build / "nativetv-daemon").write_bytes(binary)
+            (build / "cleantv-daemon").write_bytes(binary)
             with self.assertRaises(ValueError):
                 package.stage(str(app), "9.1.0", build)
             self.assertFalse(app.exists(), "The native splash payload requires the client build")
             # The client links FreeType, SDL and GLES directly; all are the TV's own.
-            (build / "nativetv-tv").write_bytes(elf(
+            (build / "cleantv-tv").write_bytes(elf(
                 libraries=("libc.so.6", "libfreetype.so.6", "libSDL2_ttf-2.0.so.0",
                            "libGLESv2.so.2"), runpath="$ORIGIN"))
             package.stage(str(app), "9.1.0", build)
-            self.assertEqual((app / "payload/tvweb/native/nativetv-service").read_bytes(), binary)
-            self.assertEqual((app / "payload/tvweb/native/nativetv-daemon").read_bytes(), binary)
-            self.assertTrue((app / "payload/tvweb/native/remotekeys-filter.js").is_file())
-            self.assertTrue((app / "payload/tvweb/native/runtime.json").is_file())
+            self.assertEqual((app / "payload/cleantv/native/cleantv-service").read_bytes(), binary)
+            self.assertEqual((app / "payload/cleantv/native/cleantv-daemon").read_bytes(), binary)
+            self.assertTrue((app / "payload/cleantv/native/remotekeys-filter.js").is_file())
+            self.assertTrue((app / "payload/cleantv/native/runtime.json").is_file())
             # The dashboard tile and the splash are each the whole client.
-            for name, identifier in (("splash-app", "com.tvweb.splash"),
-                                     ("dashboard-app", "com.tvweb.dashboard")):
-                folder = app / "payload/tvweb/assets" / name
-                self.assertEqual((folder / "nativetv-tv").read_bytes(),
-                                 (build / "nativetv-tv").read_bytes())
+            for name, identifier in (("splash-app", "io.github.leonardpitzu.cleantv.splash"),
+                                     ("dashboard-app", "io.github.leonardpitzu.cleantv.dashboard")):
+                folder = app / "payload/cleantv/assets" / name
+                self.assertEqual((folder / "cleantv-tv").read_bytes(),
+                                 (build / "cleantv-tv").read_bytes())
                 info = json.loads((ROOT / "assets" / name / "appinfo.json").read_text())
                 self.assertEqual((info["id"], info["type"], info["main"]),
-                                 (identifier, "native", "nativetv-tv"))
+                                 (identifier, "native", "cleantv-tv"))
                 self.assertFalse((folder / "main.qml").exists())
                 self.assertTrue((folder / "assets/icons/splash-mark.svg").is_file())
                 self.assertTrue((folder / "assets/icons/material/LICENSE-MaterialDesignIcons.txt").is_file())
@@ -114,13 +114,13 @@ class RuntimeTests(unittest.TestCase):
                 self.assertTrue((folder / "LICENSE-json-c.txt").is_file())
                 self.assertTrue((folder / "runtime.json").is_file())
             # The tile's web page is gone; the old Home app keeps its own.
-            self.assertFalse((app / "payload/tvweb/assets/dashboard-app/index.html").exists())
+            self.assertFalse((app / "payload/cleantv/assets/dashboard-app/index.html").exists())
             # A missing build must fail locally, before SSH or telnet to the supplied address.
             deploy = subprocess.run(["bash", str(ROOT / "lifecycle/deploy.sh"),
                                      "invalid.invalid", "--native-build=" + str(root / "missing")],
                                     capture_output=True, text=True, timeout=10)
             self.assertNotEqual(deploy.returncode, 0)
-            self.assertIn("Build nativetv-service and nativetv-daemon first", deploy.stderr)
+            self.assertIn("Build cleantv-service and cleantv-daemon first", deploy.stderr)
 
     def test_deploy_probe_asks_nc_before_bash(self):
         # On macOS, bash's own /dev/tcp open fails now and then with "No route to
@@ -246,9 +246,9 @@ class RuntimeTests(unittest.TestCase):
             licenses = sysroot / "usr/share/licenses"
             build.mkdir()
             libraries.mkdir(parents=True)
-            (build / "nativetv-daemon").write_bytes(elf(
+            (build / "cleantv-daemon").write_bytes(elf(
                 libraries=("libc.so.6", "libcurl.so.4"), runpath="$ORIGIN"))
-            (build / "nativetv-service").write_bytes(elf())
+            (build / "cleantv-service").write_bytes(elf())
             curlLibrary = elf(
                 libraries=("libssl.so.3", "libcrypto.so.3", "libc.so.6"),
                 shared=True, soname="libcurl.so.4")
@@ -355,7 +355,7 @@ class RuntimeTests(unittest.TestCase):
                                     "libSDL2_ttf-2.0.so.0", "libGLESv2.so.2",
                                     "libfreetype.so.6"),
                          runpath="$ORIGIN")
-            (build / "nativetv-tv").write_bytes(client)
+            (build / "cleantv-tv").write_bytes(client)
             curl = elf(libraries=("libssl.so.1.1", "libcrypto.so.1.1",
                                   "libatomic.so.1", "libc.so.6"),
                        shared=True, soname="libcurl.so.4")
@@ -381,7 +381,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(sorted(manifest["libraries"]), [
                 "libatomic.so.1", "libcrypto.so.1.1", "libcurl.so.4",
                 "libssl.so.1.1"])
-            self.assertEqual(manifest["abi"]["binaries"]["nativetv-tv"]["runpath"],
+            self.assertEqual(manifest["abi"]["binaries"]["cleantv-tv"]["runpath"],
                              "$ORIGIN")
             self.assertTrue((output / "libcurl.so.4").is_file())
             self.assertTrue((output / "libssl.so.1.1").is_file())
@@ -392,7 +392,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertFalse((output / "libfreetype.so.6").exists())
             self.assertNotIn("libfreetype.so.6", manifest["libraries"])
             self.assertIn("libfreetype.so.6",
-                          manifest["abi"]["binaries"]["nativetv-tv"]["needed"])
+                          manifest["abi"]["binaries"]["cleantv-tv"]["needed"])
             self.assertTrue((output / "LICENSE-curl.txt").is_file())
 
             # The fonts, icons and licences the client opens are staged beside it
@@ -411,7 +411,7 @@ class RuntimeTests(unittest.TestCase):
                              "icons/splash-mark.svg", "icons/logo.svg", "carousel-scrim.svg",
                              "Roboto-Regular.woff"):
                 self.assertIn(required, assets)
-            self.assertEqual(listed["nativetv-tv"]["mode"], "0755")
+            self.assertEqual(listed["cleantv-tv"]["mode"], "0755")
             self.assertTrue((output / "LICENSE-json-c.txt").is_file())
             self.assertIn("LICENSE-json-c.txt", listed)
             self.assertTrue((output / "LICENSE-openssl.txt").is_file())
@@ -419,7 +419,7 @@ class RuntimeTests(unittest.TestCase):
 
             missing_rpath = root / "missing-rpath"
             missing_rpath.mkdir()
-            (missing_rpath / "nativetv-tv").write_bytes(
+            (missing_rpath / "cleantv-tv").write_bytes(
                 elf(libraries=("libc.so.6", "libcurl.so.4")))
             with self.assertRaisesRegex(ValueError, r"must have \$ORIGIN"):
                 runtime.stage_client(missing_rpath, root / "bad-app", sysroot)
@@ -442,13 +442,13 @@ class RuntimeTests(unittest.TestCase):
             build = root / "build"
             build.mkdir()
             binary = elf(glibc="2.17")
-            (build / "nativetv-service").write_bytes(binary)
-            (build / "nativetv-daemon").write_bytes(binary)
+            (build / "cleantv-service").write_bytes(binary)
+            (build / "cleantv-daemon").write_bytes(binary)
             output = root / "payload/native"
             manifest = runtime.stage(build, output)
             self.assertEqual(manifest["abi"]["architecture"], "arm")
-            self.assertEqual(manifest["abi"]["binaries"]["nativetv-daemon"]["architecture"], "arm")
-            service = next(item for item in manifest["files"] if item["path"] == "nativetv-service")
+            self.assertEqual(manifest["abi"]["binaries"]["cleantv-daemon"]["architecture"], "arm")
+            service = next(item for item in manifest["files"] if item["path"] == "cleantv-service")
             self.assertEqual(service["sha256"], hashlib.sha256(binary).hexdigest())
             keyFilter = next(item for item in manifest["files"]
                              if item["path"] == "remotekeys-filter.js")
@@ -456,20 +456,20 @@ class RuntimeTests(unittest.TestCase):
                 (ROOT / "assets/remotekeys-filter.js").read_bytes()).hexdigest())
             self.assertEqual(stat.S_IMODE(
                 (output / "remotekeys-filter.js").stat().st_mode), 0o644)
-            self.assertEqual(stat.S_IMODE((output / "nativetv-service").stat().st_mode), 0o755)
-            self.assertEqual(stat.S_IMODE((output / "nativetv-daemon").stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((output / "cleantv-service").stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((output / "cleantv-daemon").stat().st_mode), 0o755)
             for name in ("one.tar.gz", "two.tar.gz"):
                 runtime.archive_runtime(output, root / name)
             self.assertEqual((root / "one.tar.gz").read_bytes(), (root / "two.tar.gz").read_bytes())
             with tarfile.open(root / "one.tar.gz") as archive:
-                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/nativetv-daemon", "native/nativetv-service", "native/remotekeys-filter.js", "native/runtime.json"])
-                self.assertEqual(archive.getmember("native/nativetv-service").mode, 0o755)
-                self.assertEqual(archive.getmember("native/nativetv-daemon").mode, 0o755)
-            (build / "nativetv-service").write_bytes(b"invalid replacement")
+                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/cleantv-daemon", "native/cleantv-service", "native/remotekeys-filter.js", "native/runtime.json"])
+                self.assertEqual(archive.getmember("native/cleantv-service").mode, 0o755)
+                self.assertEqual(archive.getmember("native/cleantv-daemon").mode, 0o755)
+            (build / "cleantv-service").write_bytes(b"invalid replacement")
             with self.assertRaises(ValueError):
                 runtime.stage(build, output)
-            self.assertEqual((output / "nativetv-service").read_bytes(), binary)
-            self.assertEqual((output / "nativetv-daemon").read_bytes(), binary)
+            self.assertEqual((output / "cleantv-service").read_bytes(), binary)
+            self.assertEqual((output / "cleantv-daemon").read_bytes(), binary)
 
 
 class InstallerTests(unittest.TestCase):
@@ -477,7 +477,7 @@ class InstallerTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.payload = self.root / "app/payload"
-        self.source = self.payload / "tvweb"
+        self.source = self.payload / "cleantv"
         self.install = self.root / "installed"
         self.source.mkdir(parents=True)
         self.install.mkdir()
@@ -487,13 +487,13 @@ class InstallerTests(unittest.TestCase):
         # says: "broken" never starts, "crashing" dies after a second, "flapping" is
         # started again under another pid after a second (as the watchdog does), "stalled"
         # stops its heartbeat after a second, and any other keeps running.
-        self.beat = self.root / "tvweb.beat"
-        self.pidfile = self.root / "tvweb.pid"
+        self.beat = self.root / "cleantv.beat"
+        self.pidfile = self.root / "cleantv.pid"
         self.environment = dict(os.environ, TVWEB_BEAT=str(self.beat), TVWEB_PIDFILE=str(self.pidfile),
                                 TVWEB_UP_WAIT="2", TVWEB_UPDATE_SETTLE_SECONDS="3")
-        self.put(self.source / "tvwebctl",
+        self.put(self.source / "cleantvctl",
                  '#!/bin/sh\nhere=$(dirname "$0")\n'
-                 'kind() { grep -q "$1" "$here/native/nativetv-daemon"; }\n'
+                 'kind() { grep -q "$1" "$here/native/cleantv-daemon"; }\n'
                  'case "$1" in\n'
                  '  status) echo running ;;\n'
                  '  restart) echo restart >> "$here/commands"; rm -f "$TVWEB_BEAT" "$TVWEB_PIDFILE"\n'
@@ -507,23 +507,23 @@ class InstallerTests(unittest.TestCase):
                  '           exit 0 ;;\n'
                  '  *) echo "$1" >> "$here/commands" ;;\n'
                  'esac\n', 0o755)
-        self.put(self.source / "50-tvweb.sh", "#!/bin/sh\n", 0o755)
+        self.put(self.source / "50-cleantv.sh", "#!/bin/sh\n", 0o755)
         self.put(self.source / "assets/dashboard-app/install-app.sh", '#!/bin/sh\necho null\n', 0o755)
-        self.put(self.source / "native/nativetv-service", "new runtime", 0o666)
-        self.put(self.source / "native/nativetv-daemon", "new daemon", 0o666)
+        self.put(self.source / "native/cleantv-service", "new runtime", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         self.put(self.source / "native/LICENSE-json-c.txt", "notice", 0o666)
         self.put(self.source / "native/LICENSE-civetweb.txt", "civetweb notice", 0o666)
         self.put(self.source / "native/LICENSE-curl.txt", "curl notice", 0o666)
         self.put(self.source / "native/libcurl.so.4", "curl runtime", 0o666)
         self.put(self.source / "native/remotekeys-filter.js", "filter source", 0o666)
-        runtime_files = ["nativetv-daemon", "nativetv-service", "LICENSE-json-c.txt",
+        runtime_files = ["cleantv-daemon", "cleantv-service", "LICENSE-json-c.txt",
                          "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4",
                          "remotekeys-filter.js"]
         manifest = json.dumps({"protocol": 1,
                                "files": [{"path": name} for name in runtime_files]}, indent=2)
         self.put(self.source / "native/runtime.json", manifest + "\n", 0o666)
         script = (ROOT.parent / "hbc/install.sh").read_text()
-        script = script.replace("D=/var/lib/tvweb\n", "D=" + str(self.install) + "\n")
+        script = script.replace("D=/var/lib/cleantv\n", "D=" + str(self.install) + "\n")
         script = script.replace("HOOKDIR=/var/lib/webosbrew/init.d", "HOOKDIR=" + str(self.root / "hooks"))
         self.ls2 = self.root / "luna-service2-dev"
         self.put(self.root / "ls-control", '#!/bin/sh\necho "$@" >> "$(dirname "$0")/ls-control.log"\n', 0o755)
@@ -551,11 +551,11 @@ class InstallerTests(unittest.TestCase):
 
     def existing(self, version):
         self.put(self.install / "VERSION", version + "\n")
-        self.put(self.install / "tvwebctl", (self.source / "tvwebctl").read_text(), 0o755)
+        self.put(self.install / "cleantvctl", (self.source / "cleantvctl").read_text(), 0o755)
         self.put(self.install / "config.json", '{"port":8181,"token":"test-token"}\n', 0o600)
         self.put(self.install / "home.json", '{"profile":"kept"}\n')
-        self.put(self.install / "native/nativetv-service", "previous runtime", 0o755)
-        self.put(self.install / "native/nativetv-daemon", "previous daemon", 0o755)
+        self.put(self.install / "native/cleantv-service", "previous runtime", 0o755)
+        self.put(self.install / "native/cleantv-daemon", "previous daemon", 0o755)
         self.put(self.install / "assets/dashboard-app/install-app.sh", '#!/bin/sh\necho null\n', 0o755)
 
     def run_script(self, *arguments):
@@ -569,10 +569,10 @@ class InstallerTests(unittest.TestCase):
         return answer
 
     def assert_runtime(self):
-        binary = self.install / "native/nativetv-service"
+        binary = self.install / "native/cleantv-service"
         self.assertEqual(binary.read_text(), "new runtime")
         self.assertEqual(stat.S_IMODE(binary.stat().st_mode), 0o755)
-        daemon = self.install / "native/nativetv-daemon"
+        daemon = self.install / "native/cleantv-daemon"
         self.assertEqual(daemon.read_text(), "new daemon")
         self.assertEqual(stat.S_IMODE(daemon.stat().st_mode), 0o755)
         self.assertEqual((self.install / "native/remotekeys-filter.js").read_text(),
@@ -626,12 +626,12 @@ class InstallerTests(unittest.TestCase):
 
     def test_new_server_that_does_not_start_is_replaced_by_the_one_it_replaced(self):
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         self.put(self.install / "assets/page.html", "old page")
         self.put(self.source / "assets/page.html", "new page")
         before = {name: (self.install / name).read_bytes()
-                  for name in ("config.json", "home.json", "native/nativetv-daemon",
-                               "native/nativetv-service", "assets/page.html", "VERSION")}
+                  for name in ("config.json", "home.json", "native/cleantv-daemon",
+                               "native/cleantv-service", "assets/page.html", "VERSION")}
         answer, _ = self.run_script()
         self.assertFalse(answer["ok"])
         self.assertIn("did not start", answer["error"])
@@ -653,11 +653,11 @@ class InstallerTests(unittest.TestCase):
                 self.existing("9.0.0")
                 (self.install / "commands").unlink(missing_ok=True)
                 (self.install / ".update-failed").unlink(missing_ok=True)
-                self.put(self.source / "native/nativetv-daemon", kind + " daemon", 0o666)
+                self.put(self.source / "native/cleantv-daemon", kind + " daemon", 0o666)
                 answer, _ = self.run_script()
                 self.assertFalse(answer["ok"], answer)
                 self.assertIn("did not start", answer["error"])
-                self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+                self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
                 self.assertEqual((self.install / "VERSION").read_text().strip(), "9.0.0")
                 self.assertEqual((self.install / "commands").read_text().split(), ["restart", "restart"])
                 failed = json.loads((self.install / ".update-failed").read_text())
@@ -666,7 +666,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_opening_the_app_does_not_try_an_update_that_was_put_back_again(self):
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         answer, _ = self.run_script()
         self.assertFalse(answer["ok"])
         # The launch page runs it with no argument each time the app is opened: the old
@@ -676,21 +676,21 @@ class InstallerTests(unittest.TestCase):
         answer, _ = self.run_script()
         self.assertTrue(answer["ok"], answer)
         self.assertEqual((answer["action"], answer["version"]), ("started", "9.0.0"))
-        self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+        self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
         self.assertFalse((self.install / "commands").exists(), "nothing was restarted")
         self.assertEqual((self.install / ".update-failed").read_text(), failed)
         # The dashboard's Install passes `update`, and tries again, and a newer package is not held back.
-        self.put(self.source / "native/nativetv-daemon", "new daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         answer, _ = self.run_script("update")
         self.assertEqual(answer["action"], "upgraded")
         self.assertFalse((self.install / ".update-failed").exists())
 
     def test_a_package_newer_than_the_one_that_was_put_back_is_installed_on_opening_the_app(self):
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         self.assertFalse(self.run_script()[0]["ok"])
         self.put(self.source / "VERSION", "9.2.0\n")
-        self.put(self.source / "native/nativetv-daemon", "new daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         self.assertEqual(self.run_script()[0]["action"], "upgraded")
         self.assertEqual((self.install / "VERSION").read_text().strip(), "9.2.0")
 
@@ -699,17 +699,17 @@ class InstallerTests(unittest.TestCase):
         # the flash; the new ones go in by rename and leave them alone. After a rollback, which
         # leaves the kept files in place, they are still the very files that were installed.
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         installed = {name: (self.install / name).stat().st_ino
-                     for name in ("native/nativetv-daemon", "native/nativetv-service", "VERSION", "config.json")}
+                     for name in ("native/cleantv-daemon", "native/cleantv-service", "VERSION", "config.json")}
         self.assertFalse(self.run_script()[0]["ok"])
         previous = self.install / ".previous"
-        for name in ("native/nativetv-daemon", "native/nativetv-service", "VERSION"):
+        for name in ("native/cleantv-daemon", "native/cleantv-service", "VERSION"):
             self.assertEqual((previous / name).stat().st_ino, installed[name], name)
         # Data is not among the files kept.
         self.assertFalse((previous / "config.json").exists())
-        self.assertEqual((previous / "native/nativetv-daemon").read_text(), "previous daemon")
-        self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+        self.assertEqual((previous / "native/cleantv-daemon").read_text(), "previous daemon")
+        self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
 
     def without_hard_links(self):
         shim = self.root / "shim"
@@ -721,15 +721,15 @@ class InstallerTests(unittest.TestCase):
     def test_the_files_are_copied_where_a_link_cannot_be_made(self):
         self.without_hard_links()
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
-        inode = (self.install / "native/nativetv-daemon").stat().st_ino
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
+        inode = (self.install / "native/cleantv-daemon").stat().st_ino
         answer, _ = self.run_script()
         self.assertFalse(answer["ok"])
         self.assertIn("did not start", answer["error"])
-        previous = self.install / ".previous/native/nativetv-daemon"
+        previous = self.install / ".previous/native/cleantv-daemon"
         self.assertEqual(previous.read_text(), "previous daemon")
         self.assertNotEqual(previous.stat().st_ino, inode)
-        self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+        self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
 
     def test_update_that_cannot_keep_the_old_version_replaces_nothing(self):
         if os.geteuid() == 0:
@@ -737,7 +737,7 @@ class InstallerTests(unittest.TestCase):
         # Neither a link nor a copy of the file can be made.
         self.without_hard_links()
         self.existing("9.0.0")
-        unreadable = self.install / "native/nativetv-daemon"
+        unreadable = self.install / "native/cleantv-daemon"
         unreadable.chmod(0)
         try:
             answer, _ = self.run_script()
@@ -817,12 +817,12 @@ class InstallerTests(unittest.TestCase):
 
     def test_the_lock_is_released_when_a_run_fails_or_is_stopped(self):
         self.existing("9.0.0")
-        self.put(self.source / "native/nativetv-daemon", "broken daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         answer, _ = self.run_script()
         self.assertFalse(answer["ok"])
         self.assertFalse(os.path.lexists(self.install / ".install.lock"), "after a rollback")
         # A run that is told to stop, while its server restarts, puts nothing in the way of the next.
-        self.put(self.source / "native/nativetv-daemon", "new daemon", 0o666)
+        self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         self.environment["TVWEB_TEST_RESTART_DELAY"] = "1"
         run = subprocess.Popen(["sh", str(self.script), "update"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, env=self.environment)
@@ -861,13 +861,13 @@ class InstallerTests(unittest.TestCase):
     def test_older_app_preserves_newer_runtime(self):
         self.existing("10.0.0")
         self.assertEqual(self.run_install()["action"], "started")
-        self.assertEqual((self.install / "native/nativetv-service").read_text(), "previous runtime")
-        self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+        self.assertEqual((self.install / "native/cleantv-service").read_text(), "previous runtime")
+        self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
 
     def test_incomplete_runtime_does_not_touch_existing_install(self):
         self.existing("9.0.0")
         before = (self.install / "VERSION").read_bytes()
-        for missing in ("runtime.json", "nativetv-service", "nativetv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "remotekeys-filter.js", "LICENSE-curl.txt", "libcurl.so.4"):
+        for missing in ("runtime.json", "cleantv-service", "cleantv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "remotekeys-filter.js", "LICENSE-curl.txt", "libcurl.so.4"):
             with self.subTest(missing=missing):
                 source = self.source / "native" / missing
                 content = source.read_bytes()
@@ -876,8 +876,8 @@ class InstallerTests(unittest.TestCase):
                                         env=self.environment)
                 self.assertFalse(json.loads(result.stdout.splitlines()[-1])["ok"])
                 self.assertEqual((self.install / "VERSION").read_bytes(), before)
-                self.assertEqual((self.install / "native/nativetv-service").read_text(), "previous runtime")
-                self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+                self.assertEqual((self.install / "native/cleantv-service").read_text(), "previous runtime")
+                self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
                 source.write_bytes(content)
 
     def test_absent_runtime_does_not_touch_existing_install(self):
@@ -888,8 +888,8 @@ class InstallerTests(unittest.TestCase):
                                 env=self.environment)
         self.assertFalse(json.loads(result.stdout.splitlines()[-1])["ok"])
         self.assertEqual((self.install / "VERSION").read_bytes(), before)
-        self.assertEqual((self.install / "native/nativetv-service").read_text(), "previous runtime")
-        self.assertEqual((self.install / "native/nativetv-daemon").read_text(), "previous daemon")
+        self.assertEqual((self.install / "native/cleantv-service").read_text(), "previous runtime")
+        self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
 
 
 if __name__ == "__main__":

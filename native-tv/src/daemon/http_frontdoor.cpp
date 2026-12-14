@@ -100,7 +100,7 @@ bool setupJsonContentType(const HttpRequest &request) {
 }
 
 std::string dataFilePath(const std::string &dataRoot, const std::string &name) {
-    const std::string root = dataRoot.empty() ? "/var/lib/tvweb" : dataRoot;
+    const std::string root = dataRoot.empty() ? "/var/lib/cleantv" : dataRoot;
     return root[root.size() - 1] == '/' ? root + name : root + "/" + name;
 }
 
@@ -251,7 +251,7 @@ bool decodeQueryValue(const std::string &input, std::string &output) {
     return true;
 }
 
-// Started by tvwebctl with no Node at all (TVWEB_NODE_FREE=1).
+// Started by cleantvctl with no Node at all (TVWEB_NODE_FREE=1).
 bool nodeFreeStart() {
     const char *value = std::getenv("TVWEB_NODE_FREE");
     return value && std::string(value) == "1";
@@ -1143,9 +1143,9 @@ bool HttpFrontDoor::serverSettingControl(const std::string &action, const Json &
 }
 
 bool HttpFrontDoor::restartServer(unsigned delayMs, std::string &error) const {
-    const std::string control = dataFilePath(dataRoot_, "tvwebctl");
+    const std::string control = dataFilePath(dataRoot_, "cleantvctl");
     if (access(control.c_str(), F_OK) != 0) {
-        error = "no tvwebctl found - restart manually to apply";
+        error = "no cleantvctl found - restart manually to apply";
         return false;
     }
     ChildProcessRunner *const children = &children_;
@@ -2018,7 +2018,7 @@ void HttpFrontDoor::sendPrivacyProjection(HttpExchange &exchange) const {
     };
 
     const Json disabled = Json::parse(readFile(
-        (dataRoot_.empty() ? std::string("/var/lib/tvweb") : dataRoot_) +
+        (dataRoot_.empty() ? std::string("/var/lib/cleantv") : dataRoot_) +
         "/disabled_services.json"));
     const auto isDisabled = [&disabled](const std::string &name) {
         if (!disabled.isArray()) return false;
@@ -2565,7 +2565,7 @@ bool HttpFrontDoor::applyBackgroundServiceState(
     const std::string manifest = rootedSystemPath(
         systemRoot_, "/var/luna-service2-dev/manifests.d/com.webos.nativetv.boot.json");
     const std::string homeFlag = rootedSystemPath(
-        systemRoot_, "/var/lib/tvweb/early-home");
+        systemRoot_, "/var/lib/cleantv/early-home");
     if (access(script.c_str(), R_OK) == 0) {
         const std::string shell = findSystemExecutable(
             systemRoot_, {"/bin/sh", "/usr/bin/sh"});

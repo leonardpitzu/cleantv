@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "out")
     parser.add_argument("--packager", default="ares-package")
     args = parser.parse_args()
-    binary = args.build / "nativetv-tv"
+    binary = args.build / "cleantv-tv"
     if not binary.is_file():
         parser.error("Build the native webOS client first with native-tv/build.py --sdk SDK "
                      "(without --service-only)")

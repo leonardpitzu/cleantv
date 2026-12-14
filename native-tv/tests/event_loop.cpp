@@ -141,7 +141,7 @@ void testLoopThreadHeartbeat() {
     char pattern[] = "/tmp/nativetv-heartbeat-XXXXXX";
     char *root = mkdtemp(pattern);
     check(root != nullptr, "could not create heartbeat test directory");
-    std::string path = std::string(root) + "/tvweb.beat";
+    std::string path = std::string(root) + "/cleantv.beat";
     {
         EventLoop loop(1, 2, 4);
         nativetv::daemon::Heartbeat heartbeat(loop, path, milliseconds(5));

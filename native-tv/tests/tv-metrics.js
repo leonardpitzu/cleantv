@@ -13,7 +13,7 @@ var watcher = setInterval(function () {
     if (!/^\d+$/.test(pid)) return;
     try {
       var args = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0');
-      if (args[0] === '/var/lib/tvweb/native/nativetv-service' && args[1] === 'cpu') count++;
+      if (args[0] === '/var/lib/cleantv/native/cleantv-service' && args[1] === 'cpu') count++;
     } catch (ignored) {}
   });
   maximumWorkers = Math.max(maximumWorkers, count);
@@ -33,7 +33,7 @@ function get(key, path) {
   }).on('error', function (error) { throw error; });
 }
 function getNativeSystem() {
-  child.execFile('/var/lib/tvweb/native/nativetv-service', ['system'],
+  child.execFile('/var/lib/cleantv/native/cleantv-service', ['system'],
     { timeout: 12000, maxBuffer: 2 * 1024 * 1024 }, function (error, stdout) {
       assert.ifError(error);
       var envelope = JSON.parse(stdout);

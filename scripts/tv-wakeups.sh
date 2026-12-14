@@ -1,6 +1,6 @@
 #!/bin/bash
 # Which threads of the server wake the CPU while the TV sits idle: context switches a second
-# per thread of nativetv-daemon, and the total. A thread near 20 a second is a 50 ms poll loop.
+# per thread of cleantv-daemon, and the total. A thread near 20 a second is a 50 ms poll loop.
 # Reads /proc over SSH; nothing on the TV is changed.
 #
 #   NATIVETV_SSH_KEY=~/.ssh/lg_tv_root NATIVETV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
@@ -26,9 +26,9 @@ SSH_OPTS=(-o ConnectTimeout=6 -o BatchMode=yes)
 
 # Runs on the TV: busybox ash, so arithmetic goes through awk.
 ssh "${SSH_OPTS[@]}" "root@$TV" "SECS=$SECS sh -s" <<'EOF'
-pid=$(cat /var/run/tvweb.pid 2>/dev/null)
+pid=$(cat /var/run/cleantv.pid 2>/dev/null)
 [ -n "$pid" ] && [ -d "/proc/$pid" ] ||
-  pid=$(ps -eo pid,args | grep 'nativetv-daemon --config' | grep -v grep | awk '{print $1; exit}')
+  pid=$(ps -eo pid,args | grep 'cleantv-daemon --config' | grep -v grep | awk '{print $1; exit}')
 [ -n "$pid" ] || { echo "the server is not running"; exit 1; }
 snap() {
   for t in /proc/$pid/task/*; do

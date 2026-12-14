@@ -1,11 +1,11 @@
 #!/bin/sh
-# lifecycle/tvwebctl against a stand-in daemon: the watchdog restarts a wedged
+# lifecycle/cleantvctl against a stand-in daemon: the watchdog restarts a wedged
 # daemon, frees a stuck child and clears a dead daemon's leftovers, gives LG's
 # Home its place back after repeated restarts and leaves a healthy daemon alone;
 # the restores report the daemon's status and are never replayed through anything
 # else. Needs Linux's /proc and start-stop-daemon; skipped (77) elsewhere.
 #
-# Usage: tvwebctl_test.sh [path to tvwebctl]
+# Usage: cleantvctl_test.sh [path to cleantvctl]
 
 [ "$(uname -s)" = Linux ] && command -v start-stop-daemon >/dev/null 2>&1 || {
   echo "skipped: needs Linux with start-stop-daemon"
@@ -13,7 +13,7 @@
 }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-CTL=$(readlink -f "${1:-$HERE/../lifecycle/tvwebctl}")
+CTL=$(readlink -f "${1:-$HERE/../lifecycle/cleantvctl}")
 DIR=$(mktemp -d)
 LEGACY=
 cleanup() {
@@ -38,7 +38,7 @@ mode() { printf '%s\n' "$1" > "$MODEFILE"; }
 # what native.env gave it, and keeps the heartbeat the way MODEFILE says; any
 # other call is a one-shot (a restore, release-home) that is recorded and exits
 # with TVWEB_TEST_EXIT.
-DAEMON=$DIR/nativetv-daemon
+DAEMON=$DIR/cleantv-daemon
 cat > "$DAEMON" <<'EOF'
 #!/bin/sh
 case "$*" in
@@ -66,9 +66,9 @@ done
 EOF
 chmod 755 "$DAEMON"
 
-export TVWEB_DAEMON=$DAEMON TVWEB_SERVICE=$DIR/no-service TVWEB_LOG=$DIR/tvweb.log
-export TVWEB_PIDFILE=$DIR/tvweb.pid TVWEB_WATCHPID=$DIR/tvwebwatch.pid TVWEB_BEAT=$DIR/tvweb.beat
-export TVWEB_RESTARTS=$DIR/tvweb.restarts TVWEB_CONFIG=$DIR/config.json TVWEB_ASSETS=$DIR/assets
+export TVWEB_DAEMON=$DAEMON TVWEB_SERVICE=$DIR/no-service TVWEB_LOG=$DIR/cleantv.log
+export TVWEB_PIDFILE=$DIR/cleantv.pid TVWEB_WATCHPID=$DIR/cleantvwatch.pid TVWEB_BEAT=$DIR/cleantv.beat
+export TVWEB_RESTARTS=$DIR/cleantv.restarts TVWEB_CONFIG=$DIR/config.json TVWEB_ASSETS=$DIR/assets
 export TVWEB_NATIVE_ENV=$DIR/native.env
 export TVWEB_CHECK=2 TVWEB_STALE=4 TVWEB_STARTUP=0 TVWEB_STARTUP_STALE=4
 export MODEFILE=$DIR/mode CALLS=$DIR/calls
@@ -200,10 +200,10 @@ ctl start >/dev/null
 ok "a restart clears an extra watchdog, and a start adds none"
 
 # --- the Node server of the release before this one is stopped too
-# Its sleep outlives the shell that tvwebctl kills: no inherited stdio, or CTest waits on the pipe.
-sh -c 'sleep 60; : /var/lib/tvweb/tvweb.js' >/dev/null 2>&1 </dev/null &
+# Its sleep outlives the shell that cleantvctl kills: no inherited stdio, or CTest waits on the pipe.
+sh -c 'sleep 60; : /var/lib/cleantv/tvweb.js' >/dev/null 2>&1 </dev/null &
 LEGACY=$!
-wait_for "the stand-in for the old server" 'ps -eo args | grep -F /var/lib/tvweb/tvweb.js | grep -v grep | grep -q .' 5
+wait_for "the stand-in for the old server" 'ps -eo args | grep -F /var/lib/cleantv/tvweb.js | grep -v grep | grep -q .' 5
 ctl restart >/dev/null
 sleep 1
 alive "$LEGACY" && fail "a restart left the old Node server running"
@@ -218,4 +218,4 @@ alive "$daemon" && fail "stop left the daemon running"
 [ "$(watchers)" -eq 0 ] || fail "stop left a watchdog"
 ok "stop ends the daemon and the watchdog"
 
-echo "ALL tvwebctl_test.sh assertions passed"
+echo "ALL cleantvctl_test.sh assertions passed"

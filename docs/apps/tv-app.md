@@ -111,7 +111,7 @@ All choices made during setup can be changed at any time from the TV app's **Set
 *The final summary screen confirming your settings before opening the dashboard.*
 
 > [!TIP]
-> **Testing the setup wizard**: Set `"emulateSetup": true` in `/var/lib/tvweb/config.json` to open the native setup flow in demo mode. The browser setup demo is available at `/assets/google-tv/pages/setup/index.html?demo=1` on the server's address.
+> **Testing the setup wizard**: Set `"emulateSetup": true` in `/var/lib/cleantv/config.json` to open the native setup flow in demo mode. The browser setup demo is available at `/assets/google-tv/pages/setup/index.html?demo=1` on the server's address.
 
 ### The admin PIN prompt
 

@@ -2,7 +2,7 @@
 """Runs the TV client through fixed scenarios against the Home fixture and reports frame times,
 input-to-swap latency, CPU, resident memory and context switches, each as the median over runs.
 
-  perf_bench.py BUILD/nativetv-tv [--runs 3] [--scenario NAME ...] [--json out.json]
+  perf_bench.py BUILD/cleantv-tv [--runs 3] [--scenario NAME ...] [--json out.json]
 
 Host only (it needs python3 and the fixture). CPU, memory and context switches come from the
 kernel's per-child accounting (wait4), so they are the client's own, not the fixture's. A run is

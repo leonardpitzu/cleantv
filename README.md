@@ -117,7 +117,7 @@ Native Tv installs from a release package, with no build, or from a computer on 
 ### Install a release (no build)
 
 1. Root the TV and install the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel). Native Tv does not root the TV.
-2. Download `io.github.ihtisham1211.nativetv_<version>_all.ipk` (about 12 MB) from the [latest release](https://github.com/ihtisham1211/native-tv/releases/latest).
+2. Download `io.github.leonardpitzu.cleantv_<version>_all.ipk` (about 12 MB) from the [latest release](https://github.com/ihtisham1211/native-tv/releases/latest).
 3. Install it on the TV with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop) or `ares-install`.
 4. Open Native Tv on the TV. The package sets up the server and opens the native TV app, which starts with the setup wizard on a first run. On webOS 11, Homebrew Channel 0.7.3 refuses that first setup (`Denied method call "exec"`), so the setup has to run once over SSH: the launcher shows the command, and the [installation guide](https://ihtisham1211.github.io/native-tv/getting-started/install/#troubleshooting) has it.
 
@@ -180,13 +180,13 @@ An AI coding assistant with a shell on a computer on the TV's network (Claude Co
    native-tv/lifecycle/deploy.sh <tv-ip>
    ```
 
-6. When SSH works, `ssh root@<tv-ip> /var/lib/tvweb/tvwebctl status` shows whether the server is running, and `/var/lib/tvweb/tvweb.log` on the TV says why it is not.
+6. When SSH works, `ssh root@<tv-ip> /var/lib/cleantv/cleantvctl status` shows whether the server is running, and `/var/lib/cleantv/cleantv.log` on the TV says why it is not.
 7. Give the owner the dashboard address. The Admin PIN, who can reach the dashboard and Home Assistant are the owner's to choose, in the TV app's Settings or the dashboard. Say that the dashboard has no login by default ([Security](#security)), and that the two optional [API keys](#api-keys) are theirs to get: do not create accounts for them.
 
 Rules for the assistant:
 
 * Do only what is listed here. Do not reboot the TV, change its settings or switch on anything labelled experimental unless the owner asks.
-* Never print or commit the access token, the MQTT password or an API key in `/var/lib/tvweb/config.json` on the TV.
+* Never print or commit the access token, the MQTT password or an API key in `/var/lib/cleantv/config.json` on the TV.
 * Never forward port 8080 to the internet.
 * If a step fails twice, stop and show the owner the output. Do not edit `deploy.sh` or try another install route.
 * To undo the install, follow [updating and uninstalling](https://ihtisham1211.github.io/native-tv/getting-started/managing/) exactly.
@@ -214,7 +214,7 @@ The TV app has no field for either key. The Native Tv Home tab (`http://<tv-ip>:
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project or pick one.
 2. Under APIs & Services, Library, enable **YouTube Data API v3**.
 3. Under APIs & Services, Credentials, choose Create credentials, then API key. Restricting the key to the YouTube Data API v3 is optional.
-4. Paste the key into **Trending on YouTube** on the dashboard's Native Tv Home tab, below **Films and series**, and save it. Or add `"youtubeKey": "<the key>"` to `/var/lib/tvweb/config.json` on the TV, or to `native-tv/lifecycle/config.json` before the first deploy: the server reads the file again when it changes, so no restart is needed.
+4. Paste the key into **Trending on YouTube** on the dashboard's Native Tv Home tab, below **Films and series**, and save it. Or add `"youtubeKey": "<the key>"` to `/var/lib/cleantv/config.json` on the TV, or to `native-tv/lifecycle/config.json` before the first deploy: the server reads the file again when it changes, so no restart is needed.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. [Native Tv Home](https://ihtisham1211.github.io/native-tv/dashboard/home/) has the details of what is fetched and when.
 
