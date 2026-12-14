@@ -9,11 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "contract/routes.json"
 POLICY = ROOT / "src/daemon/http_csrf.cpp"
 EXCEPTIONS = {
-    "/mqtt": "native listener validates its local code; Node keeps the legacy fallback",
-    "/api/setup": "native setup dispatcher preserves the loopback-only no-Origin-comparison contract",
-    "/api/setup/handoff": "TV-only setup action preserves the no-Origin-comparison contract",
-    "/api/setup/handoff-stop": "TV-only setup action preserves the no-Origin-comparison contract",
-    "/api/history": "native history POST validates JSON, loopback and same-origin when Origin is present; legacy fallback is unchanged",
+    "/api/history": "native history POST validates JSON, loopback and same-origin when Origin is present",
 }
 
 
@@ -25,9 +21,7 @@ def expected_policy(routes):
         csrf = route["csrf"]
         if csrf == "not applicable" or "no explicit CSRF/content-type guard" in csrf:
             continue
-        if "/mqtt" in route["paths"]:
-            kind = "JsonPrefix"
-        elif "Exact application/octet-stream" in csrf:
+        if "Exact application/octet-stream" in csrf:
             kind = "OctetStreamExact"
         elif "Exact image/jpeg" in csrf:
             kind = "JpegExact"

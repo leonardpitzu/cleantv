@@ -112,35 +112,6 @@ def app_install_ipk(app_id="com.example.app", version="1.2.3", with_service=True
             ar_member("control.tar.gz", control) + ar_member("data.tar.gz", data))
 
 
-def probe_stand_in(folder, exit_code=0):
-    """A stand-in for `cleantv-tv`: --probe prints the probe's JSON line and exits as `probe-exit` says."""
-    folder = Path(folder)
-    exit_file = folder / "probe-exit"
-    exit_file.write_text("%d\n" % exit_code)
-    client = folder / "cleantv-tv"
-    client.write_text(
-        "#!/bin/sh\n"
-        "echo \"$@\" >> \"%s\"\n"
-        "echo '{\"ok\":true,\"renderer\":\"Stand-in GPU\",\"maxTextureSize\":8192}'\n"
-        "exit $(cat \"%s\")\n" % (folder / "probe-calls", exit_file))
-    client.chmod(0o755)
-    return client
-
-
-def stage_client_stand_in(folder):
-    """The dashboard app as a package stages it: the shipped manifest, installer and icons, with
-    stand-ins for the client and a library, font and licence, as runtime_payload.py adds them."""
-    folder = Path(folder)
-    shutil.copytree(Path(__file__).resolve().parent.parent / "assets/dashboard-app", folder)
-    for name, text in (("cleantv-tv", "#!/bin/sh\nexit 0\n"), ("libcurl.so.4", "curl"),
-                       ("LICENSE-json-c.txt", "json-c"), ("runtime.json", "{}"),
-                       ("assets/fonts/GoogleSansFlex-Regular.ttf", "font")):
-        (folder / name).parent.mkdir(parents=True, exist_ok=True)
-        (folder / name).write_text(text)
-    (folder / "cleantv-tv").chmod(0o644)  # a Homebrew package's copies come out without the bit
-    return folder
-
-
 class DaemonRuntimeTests(unittest.TestCase):
     def test_help_and_runtime_lifecycle(self):
         binary = Path(sys.argv[1]).resolve()
@@ -3025,10 +2996,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 assertRejectedPost("/api/control", "text/plain", "http://evil.example", 415)
                 assertRejectedPost("/api/control", "application/json; charset=utf-8",
                                    "http://evil.example", 403)
-                assertRejectedPost("/api/apps/install/upload",
-                                   "application/octet-stream; charset=binary",
-                                   "http://127.0.0.1:%d" % port, 415)
-                assertRejectedPost("/api/home/wallpapers/upload", "image/jpeg; charset=utf-8",
+                assertRejectedPost("/api/updates", "text/plain",
                                    "http://127.0.0.1:%d" % port, 415)
                 self.assertEqual(len(observed), 1, "rejected CSRF requests must not reach Node")
 
@@ -3635,6 +3603,11 @@ class DaemonRuntimeTests(unittest.TestCase):
                     output, _ = process.communicate(timeout=6)
                     self.fail("native daemon did not start:\n" + output[-4000:])
 
+                # The start applies the saved choice, here allowed: no rule.
+                self.assertFalse(ruleState.exists(), "an allowed debugger must not be closed at start")
+                if ruleCalls.exists():
+                    ruleCalls.unlink()
+
                 status, body = request(False, withSecret=False)
                 self.assertEqual(status, 403, body.decode("utf-8", "replace"))
                 self.assertFalse(ruleState.exists(), "missing secret must not change firewall state")
@@ -3707,167 +3680,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 node.shutdown()
                 node.server_close()
                 nodeThread.join(timeout=3)
-    def _home_world(self, root, publicPort, token, secret, mode, probeExit=0, nativeClient=None):
-        """The files and scripts of a TV that can take LG's Home's place (webOS 11.2, as the lifecycle test has it),
-        and the daemon's environment against the stand-in luna-send."""
-        from types import SimpleNamespace
-        binary = Path(sys.argv[1]).resolve()
-        world = SimpleNamespace(root=root, binary=binary, port=publicPort, token=token, secret=secret)
-        world.data = root / "data"
-        world.data.mkdir()
-        world.assets = root / "assets"
-        world.system = root / "system"
-        world.proc = root / "proc"
-        world.proc.mkdir()
-        # The dashboard app's payload as a package stages it, which the daemon stages over LG's Home.
-        stage_client_stand_in(world.assets / "dashboard-app")
-        systemBin = world.system / "bin"
-        systemBin.mkdir(parents=True)
-        (systemBin / "sh").symlink_to("/bin/sh")
-        world.earlyFlag = world.system / "var/lib/cleantv/early-home"
-        world.earlyFlag.parent.mkdir(parents=True)
-        earlyManifest = world.system / "var/luna-service2-dev/manifests.d/com.webos.cleantv.boot.json"
-        earlyServiceDir = world.assets / "early-service"
-        earlyServiceDir.mkdir(parents=True)
-        (earlyServiceDir / "install.sh").write_text(
-            "#!/bin/sh\n"
-            "if [ \"$1\" = install ]; then\n"
-            "  mkdir -p \"" + str(earlyManifest.parent) + "\"\n"
-            "  : > \"" + str(earlyManifest) + "\"\n"
-            "else\n"
-            "  rm -f \"" + str(earlyManifest) + "\"\n"
-            "fi\n")
-        originalHome = root / "lg-home"
-        originalHome.mkdir()
-        (originalHome / "appinfo.json").write_text('{"id":"com.webos.app.home","type":"native"}\n')
-        layoutDir = world.system / "mnt/lg/cmn_data/manifest"
-        layoutDir.mkdir(parents=True)
-        etc = world.system / "etc"
-        etc.mkdir()
-        (etc / "issue").write_text("webOS TV 11.2.0\n")
-        samSchema = etc / "palm/schemas/sam/applicationManager.blockSystemApp.schema"
-        samSchema.parent.mkdir(parents=True)
-        samSchema.write_text('{"properties":{"forceBlockSystemApp":{"type":"boolean"}}}\n')
-        original = '<home><!-- original LG layout --></home>\n'
-        (layoutDir / "home_layoutShelfView.xml").write_text(original)
-        (layoutDir / "home_layout.xml").write_text(original)
-        fakeProcHome = world.proc / "2000000000"
-        fakeProcHome.mkdir()
-        (fakeProcHome / "cmdline").write_bytes(b"/usr/bin/com.webos.app.home\0")
-        world.appDirectory = world.system / "usr/palm/applications/com.webos.app.home"
-        world.appDirectory.parent.mkdir(parents=True)
-        world.appDirectory.symlink_to(originalHome, target_is_directory=True)
-        world.originalHome = originalHome
-        world.mountLog = root / "mount.log"
-        world.mounted = root / "home-mounted"
-        world.samType = root / "sam-home-type"
-        world.samType.write_text("native\n")
-        mount = systemBin / "mount"
-        mount.write_text(
-            "#!/bin/sh\n"
-            "printf '%s\\n' \"$*\" >> \"" + str(world.mountLog) + "\"\n"
-            "[ \"$1\" = \"--bind\" ] || exit 2\n"
-            "rm -f \"$3\" && ln -s \"$2\" \"$3\" && touch \"" + str(world.mounted) + "\"\n")
-        mount.chmod(0o755)
-        umount = systemBin / "umount"
-        umount.write_text(
-            "#!/bin/sh\n"
-            "target=\"$1\"\n"
-            "[ \"$1\" != \"-l\" ] || target=\"$2\"\n"
-            "rm -f \"$target\" && ln -s \"" + str(originalHome) + "\" \"$target\" && rm -f \"" +
-            str(world.mounted) + "\"\n")
-        umount.chmod(0o755)
-        world.client = probe_stand_in(root, probeExit)
-        world.clientCalls = root / "probe-calls"
-        world.clientExit = root / "probe-exit"
-        world.unregistered = root / "unregistered"   # while it exists, sam does not know the client app
-        world.foreground = root / "foreground.json"
-        world.running = root / "running.json"
-        world.running.write_text(json.dumps({"running": []}))
-        world.details = root / "luna-details.jsonl"
-        world.config = root / "config.json"
-        client = {"path": str(world.client)}
-        client.update(nativeClient or {})
-        world.config.write_text(json.dumps({
-            "host": "127.0.0.1", "port": publicPort, "token": token, "allowControl": True,
-            "allowExperimentalHome": True, "nativeClient": client}))
-        world.environment = os.environ.copy()
-        world.environment.update({
-            "TVWEB_LUNA_SEND": str(binary.parent / "native-fake-luna-send"),
-            "CLEANTV_FAKE_LUNA_MODE": mode,
-            "CLEANTV_FAKE_HOME_TAKEOVER_TYPE": str(world.samType),
-            "CLEANTV_FAKE_HOME_TAKEOVER_MOUNTED": str(world.mounted),
-            "CLEANTV_FAKE_HOME_TAKEOVER_APPINFO": str(world.appDirectory / "appinfo.json"),
-            "CLEANTV_FAKE_HOME_TAKEOVER_REFUSE": str(root / "sam-refuse"),
-            "CLEANTV_FAKE_LUNA_DETAILS": str(world.details),
-            "CLEANTV_FAKE_LUNA_FOREGROUND_FILE": str(world.foreground),
-            "CLEANTV_FAKE_LUNA_RUNNING_FILE": str(world.running),
-            "CLEANTV_FAKE_LUNA_UNREGISTERED": str(root / "unregistered"),
-            "TVWEB_DATA_DIR": str(world.data),
-            "TVWEB_PROXY_SECRET": secret,
-        })
-        world.command = lambda *extra: [
-            str(binary), "--config", str(world.config), "--assets-root", str(world.assets),
-            "--proc-root", str(world.proc), "--system-root", str(world.system)] + list(extra)
-        return world
-
-    def _home_api(self, world, path, post=False):
-        request = Request("http://127.0.0.1:%d%s" % (world.port, path),
-                          data=b"{}" if post else None, method="POST" if post else "GET",
-                          headers={"Authorization": "Bearer " + world.token,
-                                   "Content-Type": "application/json"})
-        try:
-            with urlopen(request, timeout=15) as response:
-                return response.status, json.loads(response.read())
-        except HTTPError as error:
-            return error.code, json.loads(error.read())
-
-    def _forget_probe(self, world):
-        for name in ("native-probe.json", "native-probe.json.last-good"):
-            (world.data / name).unlink(missing_ok=True)
-
-    def _wait_until(self, condition, seconds, message):
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if condition():
-                return
-            time.sleep(0.05)
-        self.fail(message)
-
-    def _stop_daemon(self, process):
-        if process.poll() is None:
-            process.send_signal(signal.SIGTERM)
-            try:
-                return process.communicate(timeout=6)[0]
-            except subprocess.TimeoutExpired:
-                process.kill()
-                return process.communicate(timeout=3)[0]
-        return ""
-
-    def _start_home_daemon(self, world, nodeFree=False, orchestrator=False):
-        nodePort = unused_port_pair((world.port, world.port + 1))
-        environment = dict(world.environment)
-        if orchestrator:
-            environment["TVWEB_NATIVE_STATE"] = "1"
-            environment["TVWEB_NATIVE_HOME_ORCH"] = "1"
-        process = subprocess.Popen(
-            [str(world.binary), "--config", str(world.config), "--heartbeat", str(world.root / "cleantv.beat"),
-             "--workers", "12", "--listen", "--node-port", str(nodePort), "--assets-root", str(world.assets),
-             "--proc-root", str(world.proc), "--system-root", str(world.system)],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
-
-        def answers():
-            try:
-                req = Request("http://127.0.0.1:%d/api/caps" % world.port,
-                              headers={"Authorization": "Bearer " + world.token})
-                with urlopen(req, timeout=2):
-                    return True
-            except (OSError, URLError):
-                return False
-        self._wait_until(lambda: process.poll() is not None or answers(), 10, "the daemon did not answer")
-        if process.poll() is not None:
-            self.fail("daemon exited early:\n" + process.stdout.read())
-        return process
     def test_native_node_free_start_serves_without_node(self):
         # TVWEB_NODE_FREE=1 (cleantvctl, from native.env): the daemon is the whole server.
         # Nothing listens on the Node port, no proxy secret is given, and a control,

@@ -102,7 +102,6 @@ class HttpFrontDoor {
     void setMqttForget(std::function<size_t()> forget) { mqttForget_ = std::move(forget); }
     // Switching and triggering the screen saver; null until the managers it
     // needs are present.
-    void handleLanIcon(HttpExchange &exchange) const;
     Json collectMqttLgSettings() const;
     Json executeMqttControl(const Json &payload) const;
 
@@ -111,7 +110,6 @@ class HttpFrontDoor {
     void handleLastApp(HttpExchange &exchange) const;
     void handleMqttForget(HttpExchange &exchange) const;
     void handleInstalledApps(HttpExchange &exchange) const;
-    void sendAppIcon(HttpExchange &exchange) const;
     std::string collectCpuMetrics() const;
     Json withStatsWindows(const Json &system, const std::string &reader) const;
     void sendLogs(HttpExchange &exchange) const;

@@ -14,7 +14,7 @@ runs:
         curl -fsSL https://github.com/webosbrew/native-toolchain/releases/download/webos-d7ed7ee.6/arm-webos-linux-gnueabi_sdk-buildroot_linux-aarch64.tar.bz2 | tar -xj -C "$RUNNER_TEMP"
         "$RUNNER_TEMP/arm-webos-linux-gnueabi_sdk-buildroot/relocate-sdk.sh"
 
-    - name: build the ARM runtime and the TV client
+    - name: build the ARM runtime
       shell: bash
       run: python3 cleantv/build.py --sdk "$RUNNER_TEMP/arm-webos-linux-gnueabi_sdk-buildroot"
 

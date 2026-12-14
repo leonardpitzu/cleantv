@@ -1,0 +1,24 @@
+cleanTV
+Copyright (c) 2026 cleanTV contributors
+
+cleanTV is made from Native Tv, cut down to a lean server, with the firmware
+update blocking of FW Block built in. Both are under the MIT License; their
+copyright notices are kept in LICENSE, under the same permission notice.
+
+Native Tv
+  https://github.com/ihtisham1211/native-tv
+  Copyright (c) 2026 Native Tv contributors
+  Copyright (c) 2026 Rory Gallagher (Glasshouse, which Native Tv grew from:
+  https://github.com/rorygallagher2024/glasshouse)
+  MIT License
+
+FW Block (WEBOS-FW-BLOCK)
+  https://github.com/ohmybahgosh/WEBOS-FW-BLOCK
+  Copyright (c) 2026 OhMyBahGosh
+  The update checks switched off, found updates deleted, update and Remote
+  Support servers blocked by name and address, the phone apps' update
+  interface replaced, and downloads cancelled, as cleantv/src/daemon/
+  update_blocker.cpp does them, follow FW Block.
+  MIT License
+
+Other components and their licences are listed in THIRD-PARTY-NOTICES.md.

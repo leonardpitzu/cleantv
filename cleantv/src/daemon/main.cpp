@@ -621,12 +621,6 @@ int main(int argc, char **argv) {
         for (const std::string &warning : loaded.warnings)
             logger.warning(warning);
 
-        // The dashboard's dictionaries, beside its scripts, each read when a
-        // dashboard first uses its language; with none, every message goes out
-        // in English.
-        if (const size_t languages = cleantv::say::loadTranslations(assetsRoot + "/i18n"))
-            logger.info("strings: " + std::to_string(languages) + " dashboard language(s) available");
-
         const bool nativeMqttShadowRequested =
             environmentEnabled("TVWEB_NATIVE_MQTT_SHADOW");
         const bool nativeMqttProductionRequested =
@@ -1216,6 +1210,15 @@ int main(int argc, char **argv) {
                 };
                 (void)loop.scheduleAfter(std::chrono::milliseconds(30000), enforce);
                 (void)loop.scheduleEvery(std::chrono::minutes(5), enforce);
+            }
+            // Developer Mode opens WebAppMgr's DevTools on port 9998 to the
+            // whole network; the rule that closes it is lost at every reboot.
+            if (devtoolsFirewall) {
+                const bool debuggerAllowed = loaded.config.document["allowNetworkDebugger"].isBoolean() &&
+                                             loaded.config.document["allowNetworkDebugger"].boolean();
+                (void)loop.submitBlocking([&devtoolsFirewall, debuggerAllowed]() {
+                    (void)devtoolsFirewall->setNetworkAllowed(debuggerAllowed);
+                });
             }
             // FW Block's layers against firmware updates: the full check at
             // start and every 10 minutes, the look for a download every 30 s.

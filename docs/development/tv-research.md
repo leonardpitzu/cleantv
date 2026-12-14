@@ -2,7 +2,7 @@
 
 Findings about how LG's webOS works, kept so the same ground is not covered
 twice. Each entry names the TV and webOS version it was found on. For how
-cleanTV itself works, see [IMPLEMENTATION.md](implementation.md).
+cleanTV itself works, see [What cleanTV changes on the TV](../administration/tv-changes.md).
 
 ## HDMI CEC devices (G3, webOS 9.2.2)
 

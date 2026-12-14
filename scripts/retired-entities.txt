@@ -7,3 +7,4 @@ update.server_update  cleanTV self-updater removed in native migration Phase 1
 update.lg_tv_server_update  cleanTV self-updater removed in native migration Phase 1
 button.power_on  replaced by switch.power_switch, one entity that shows and sets the TV's power (#83)
 button.power_off  replaced by switch.power_switch, one entity that shows and sets the TV's power (#83)
+select.screensaver_mode  chose among the server's own screen savers, which cleanTV does not ship

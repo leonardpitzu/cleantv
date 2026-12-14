@@ -14,22 +14,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-# libfreetype.so.6 is the TV's own, the one its SDL2_ttf needs: libtool 6.18.1 on a
-# B3 (webOS 10.3.2) against the SDK's 6.18.3, the same soname series. Bundling the
-# SDK's build would also pull in its bzip2/brotli/png, which have no licence notice
-# here. webOS 4 and 5 are not checked: their FreeType is unverified.
 SYSTEM_LIBRARIES = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2",
-                    "librt.so.1", "ld-linux.so.3", "libz.so.1",
-                    "libGLESv2.so.2", "libSDL2-2.0.so.0",
-                    "libSDL2_image-2.0.so.0", "libSDL2_ttf-2.0.so.0",
-                    "libfreetype.so.6"}
-# What the client opens below assets/ beside its executable, as paths under
-# cleantv/assets: the legacy renderer's Roboto, the Google Sans Flex cuts, the
-# icon SVGs (icons/material/ and its licence included) and the carousel scrim.
-# The one list for the SSH deploy, the Homebrew package and the IPK; every entry
-# must match a file, so a rename here or in assets/ cannot ship half an install.
-CLIENT_ASSETS = ("Roboto-Regular.woff", "Roboto-Medium.woff", "carousel-scrim.svg",
-                 "fonts/GoogleSansFlex-*.ttf", "fonts/LICENSE-*.txt", "icons/**/*")
+                    "librt.so.1", "ld-linux.so.3", "libz.so.1"}
 PINNED_LICENSES = {
     "curl": {
         "7.87.0": (
@@ -60,19 +46,6 @@ def json_notice():
 
 def civetweb_notice():
     return (ROOT / "third_party/civetweb/LICENSE.md").read_bytes()
-
-
-def client_assets():
-    """The client's asset files as sorted paths under cleantv/assets."""
-    assets = ROOT / "assets"
-    found = set()
-    for pattern in CLIENT_ASSETS:
-        matches = {path.relative_to(assets).as_posix()
-                   for path in assets.glob(pattern) if path.is_file()}
-        if not matches:
-            raise ValueError("No client asset matches assets/" + pattern)
-        found |= matches
-    return sorted(found)
 
 
 def inspect_binary(data, allow_external=False, shared=False):
@@ -368,16 +341,13 @@ def stage(build, destination, sysroot=None):
     sysroot = Path(sysroot) if sysroot else _configured_sysroot(build)
     binaries = {}
     files = {"LICENSE-json-c.txt": (json_notice(), 0o644),
-             "LICENSE-civetweb.txt": (civetweb_notice(), 0o644),
-             "remotekeys-filter.js": ((ROOT / "assets/remotekeys-filter.js").read_bytes(),
-                                      0o644)}
+             "LICENSE-civetweb.txt": (civetweb_notice(), 0o644)}
     pendingLibraries = []
     for name in ("cleantv-daemon", "cleantv-service"):
         binary = build / name
         if not binary.is_file():
             raise ValueError("Build cleantv-service and cleantv-daemon first with "
-                             "cleantv/build.py --sdk SDK (without --service-only, "
-                             "which leaves out the TV app that an install also needs)")
+                             "cleantv/build.py --sdk SDK")
         if binary.stat().st_size > 32 * 1024 * 1024:
             raise ValueError("The " + name + " binary exceeds the runtime size limit")
         data = binary.read_bytes()
@@ -394,30 +364,6 @@ def stage(build, destination, sysroot=None):
     return _write_payload(destination, files, binaries, bundled)
 
 
-def stage_client(build, destination, sysroot=None):
-    """Stage the native app, its assets and non-system SDK libraries for an app folder."""
-    build = Path(build)
-    sysroot = Path(sysroot) if sysroot else _configured_sysroot(build)
-    binary = build / "cleantv-tv"
-    if not binary.is_file():
-        raise ValueError("Build the native webOS client first with cleantv/build.py --sdk SDK "
-                         "(without --service-only)")
-    if binary.stat().st_size > 32 * 1024 * 1024:
-        raise ValueError("The cleantv-tv binary exceeds the runtime size limit")
-    data = binary.read_bytes()
-    info = inspect_binary(data, allow_external=True)
-    external = set(info["needed"]) - SYSTEM_LIBRARIES
-    if external and "$ORIGIN" not in info["runpath"].split(":"):
-        raise ValueError("cleantv-tv must have $ORIGIN in its runtime library path")
-    files = {"cleantv-tv": (data, 0o755), "LICENSE-json-c.txt": (json_notice(), 0o644)}
-    for relative in client_assets():
-        files["assets/" + relative] = ((ROOT / "assets" / relative).read_bytes(), 0o644)
-    bundled, library_files = _collect_sdk_libraries(
-        sysroot, sorted(external), build / ".runtime-license-cache")
-    files.update(library_files)
-    return _write_payload(destination, files, {"cleantv-tv": info}, bundled)
-
-
 def archive_runtime(directory, output):
     """Reproducible runtime archive rooted at native/, ready for a server payload."""
     directory = Path(directory)
@@ -430,8 +376,7 @@ def archive_runtime(directory, output):
                     content = (directory / name).read_bytes()
                     info = tarfile.TarInfo("native/" + name)
                     info.size = len(content)
-                    info.mode = 0o755 if name in (
-                        "cleantv-daemon", "cleantv-service", "cleantv-tv") else 0o644
+                    info.mode = 0o755 if name in ("cleantv-daemon", "cleantv-service") else 0o644
                     archive.addfile(info, io.BytesIO(content))
 
 
@@ -442,20 +387,15 @@ def main():
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--sysroot", type=Path,
                         help="webOS SDK sysroot (inferred from CMakeCache when omitted)")
-    parser.add_argument("--client", action="store_true",
-                        help="stage cleantv-tv and its non-system SDK libraries")
     args = parser.parse_args()
     try:
-        manifest = (stage_client if args.client else stage)(
-            args.build, args.out, args.sysroot)
+        manifest = stage(args.build, args.out, args.sysroot)
         if args.archive:
             archive_runtime(args.out, args.archive)
     except (ValueError, OSError) as error:
         parser.error(str(error))
-    binary_name = "cleantv-tv" if args.client else "cleantv-daemon"
-    label = "native client" if args.client else "daemon runtime"
-    print("ARM " + label + ": " + str(args.out) + " (" + ", ".join(
-        manifest["abi"]["binaries"][binary_name]["needed"]) + ")")
+    print("ARM daemon runtime: " + str(args.out) + " (" + ", ".join(
+        manifest["abi"]["binaries"]["cleantv-daemon"]["needed"]) + ")")
 
 
 if __name__ == "__main__":

@@ -8,8 +8,8 @@
 # rather than over SSH. Installs made either way share /var/lib/cleantv, so one
 # made with deploy.sh is upgraded in place, config and all.
 #
-# Prints one JSON line last, which the launch page reads. The server's update passes
-# `update` as its argument.
+# Prints one JSON line last, which the launch page reads. `update` as the
+# argument retries an update that was put back.
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC="$HERE/cleantv"
@@ -28,8 +28,6 @@ SETTLE=${TVWEB_UPDATE_SETTLE_SECONDS:-12}
 version_of() { tr -d '[:space:]' < "$1" 2>/dev/null; }
 # The version the last update, which was put back, was for.
 failed_version() { sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$D/.update-failed" 2>/dev/null; }
-# An install from before the daemon was the whole server kept its version in tvweb.js.
-old_version_of() { sed -n "s/^var TVWEB_VERSION = '\([^']*\)';.*/\1/p" "$1/tvweb.js" 2>/dev/null; }
 # Whether dotted version $1 is newer than $2. BusyBox sort has no -V.
 newer() {
   awk -v a="$1" -v b="$2" 'BEGIN {
@@ -38,23 +36,14 @@ newer() {
     exit 1 }'
 }
 running() { [ -x "$D/cleantvctl" ] && "$D/cleantvctl" status 2>/dev/null | grep -q '^running'; }
-web_off() {
-  [ -f "$D/config.json" ] && tr -d ' \t\r\n' < "$D/config.json" | grep -q '"web":{[^}]*"enabled":false'
-}
-result() {   # action; also whether the dashboard is off, and the old tile's fate
-  off=false; web_off && off=true
-  printf '{"ok":true,"action":"%s","version":"%s","webOff":%s}\n' \
-    "$1" "$(version_of "$D/VERSION")" "$off"
+result() {   # action
+  printf '{"ok":true,"action":"%s","version":"%s"}\n' "$1" "$(version_of "$D/VERSION")"
 }
 
-# Keep the packaged launcher as the update source and register the native app
-# it opens. A TV that refuses registration can still serve the web dashboard.
+# Records where the app lives, so the server can tell when it is uninstalled,
+# and that this app, not deploy.sh's copy, is the TV's tile.
 adopt() {
-  # Records where the app lives, so the server can tell when it is uninstalled.
   dirname "$HERE" > "$D/.from-homebrew-channel"
-  if ! web_off; then
-    sh "$D/assets/dashboard-app/install-app.sh" ensure >&2
-  fi
 }
 # A link into this app rather than a copy, as the Homebrew Channel asks: once
 # the app is removed the link leads nowhere and nothing runs at boot. Replaces
@@ -145,7 +134,7 @@ abandon() {
   fail "$1"
 }
 
-# Same-version app launches also repair a missing or outdated native component.
+# Same-version app launches also repair a missing or outdated runtime.
 # Newer server installs keep their own runtime when an older app is opened.
 runtime_has_file() {
   for listed in $files; do
@@ -154,7 +143,7 @@ runtime_has_file() {
   return 1
 }
 runtime_complete() {
-  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js runtime.json; do
+  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt runtime.json; do
     [ -f "$SRC/native/$f" ] || return 1
   done
   files=$(sed -n 's/^[[:space:]]*"path":[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC/native/runtime.json")
@@ -163,7 +152,7 @@ runtime_complete() {
     case "$f" in *[!A-Za-z0-9._+-]*|'') return 1 ;; esac
     [ -f "$SRC/native/$f" ] || return 1
   done
-  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt remotekeys-filter.js; do
+  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt; do
     runtime_has_file "$f" || return 1
   done
 }
@@ -182,8 +171,8 @@ sync_native() {
   chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || return 1
 }
 
-# One run at a time. The launch page can start this while the dashboard's update
-# is still waiting for its server or putting the old one back, and two runs would
+# One run at a time. The launch page can start this while a run over SSH is
+# still waiting for its server or putting the old one back, and two runs would
 # clear each other's stage and copy of the old files. The lock is a symlink, whose
 # creation is atomic and whose target says who holds it: the pid and the boot it
 # belongs to, so a lock left by a power cut, or by a pid something else has since
@@ -219,7 +208,6 @@ trap 'exit 1' HUP INT TERM
 acquire_lock || fail "an install is already running"
 want=$(version_of "$SRC/VERSION")
 have=$(version_of "$D/VERSION")
-[ -n "$have" ] || have=$(old_version_of "$D")
 
 # Already this version, or newer - never downgrade: only make sure it is up. At
 # a cold boot the launch page can get here before the boot hook has started it.
@@ -234,8 +222,8 @@ fi
 
 # An update that was put back is not tried again each time the app is opened, which
 # would cost the minute the new server is given every time: opening the app leaves
-# the old server running. The dashboard's Install passes `update`, and so tries again,
-# as does a package newer than the one that failed.
+# the old server running. Run with `update` (over SSH) it tries again, as does a
+# package newer than the one that failed.
 if [ "$1" != "update" ] && [ -n "$have" ] && [ "$(failed_version)" = "$want" ]; then
   running || "$D/cleantvctl" start >/dev/null 2>&1
   link_hook
@@ -260,8 +248,6 @@ fi
   mv -f "$S/$f" "$D/$f"
 done
 chmod +x "$D/cleantvctl" 2>/dev/null
-# The Node server of earlier releases: nothing runs it now.
-rm -rf "${D:?}/tvweb.js" "${D:?}/lib"
 if [ -f "$D/native/cleantv-service" ] && [ -f "$D/native/cleantv-daemon" ]; then
   chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || abandon "could not make native runtimes executable"
 fi
@@ -269,12 +255,10 @@ fi
 # else on the TV may be able to change its code.
 chmod -R go-w "$D" 2>/dev/null
 
-# A first install starts closed - answering only on the TV itself - and asks
-# the owner through the setup screens whether to open it to the network. One
-# that already has a config, from deploy.sh or before, keeps it as it is.
+# The server answers on the TV only, whatever the config says. One that
+# already has a config, from deploy.sh or before, keeps it as it is.
 if [ -z "$have" ] && [ ! -f "$D/config.json" ]; then
   printf '{\n  "host": "127.0.0.1"\n}\n' > "$D/config.json"
-  : > "$D/.setup-pending"
 fi
 chmod 600 "$D/config.json" 2>/dev/null
 
@@ -282,11 +266,10 @@ rm -rf "$S"
 
 [ "$(version_of "$D/VERSION")" = "$want" ] || abandon "the new files did not take"
 link_hook
-# Before the restart, so the server starting up finds nothing left to retire.
 adopt
 "$D/cleantvctl" restart >/dev/null 2>&1
-# An upgrade is reported once the new server is running: the launch page and the
-# dashboard's update both wait on this answer.
+# An upgrade is reported once the new server is running: the launch page waits
+# on this answer.
 if [ -n "$have" ]; then
   came_up || abandon "the new server did not start"
   rm -rf "$PREV"

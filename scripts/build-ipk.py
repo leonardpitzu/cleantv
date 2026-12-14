@@ -13,8 +13,7 @@ the manifest from what the packager produced.
 The files are exactly deploy.sh's FILES, read from deploy.sh so there is
 one list. Nothing else goes in - in particular no config.json,
 which can hold a broker password.
-The ARM daemon runtime and the native OpenGL client (the dashboard tile and the
-splash) are required; --native-build selects their shared build directory
+The ARM daemon runtime is required; --native-build selects its build directory
 (cleantv/build-webos by default).
 
     scripts/build-ipk.py            -> dist/<id>_<version>_all.ipk
@@ -40,14 +39,17 @@ WEB = os.path.join(NATIVE, 'web')
 HBC = os.path.join(ROOT, 'hbc')
 DIST = os.path.join(ROOT, 'dist')
 
-APP_ID = 'io.github.leonardpitzu.cleantv'
-TITLE = 'cleanTV'
-DESCRIPTION = 'Firmware update blocking and privacy controls for rooted LG TVs'
-REPO = 'https://github.com/ihtisham1211/native-tv'
+APPINFO = os.path.join(HBC, 'app', 'appinfo.json')
+REPO = 'https://github.com/leonardpitzu/cleantv'
 ICON_URI = (REPO.replace('github.com', 'raw.githubusercontent.com') +
-            '/main/cleantv/assets/dashboard-app/assets/icon130.png')
+            '/main/hbc/app/icon130.png')
 
 EXECUTABLE = re.compile(r'(\.sh$|/cleantvctl$|^cleantvctl$)')
+
+
+def appinfo():
+    with open(APPINFO, encoding='utf-8') as source:
+        return json.load(source)
 
 
 def version():
@@ -76,18 +78,16 @@ def read(path):
         return f.read()
 
 
-# The web dashboard's scripts, which ui.html names and the server puts back
-# inline when it serves the page (http_static_assets in the daemon). The package
-# carries them inline already: the Homebrew Channel's compatibility check reads
-# every .js file under the app as code for the TV's own browser, and these run
-# only in a phone's or computer's, so it would mark the app unable to run on
-# webOS 4 when it does.
+# The app's scripts, which ui.html names and the server puts back inline when it
+# serves the page (http_static_assets in the daemon). The package carries them
+# inline already: the Homebrew Channel's compatibility check reads every .js
+# file under the app, and one page in one file is all it needs to read.
 UI_SCRIPT = re.compile(r'^assets/ui/[\w-]+\.js$')
 UI_SCRIPTS_RUN = re.compile(r'(?:<script src="/assets/ui/[\w-]+\.js"></script>\n)+')
 
 
 def inline_ui_scripts(html):
-    """ui.html with its scripts in place, as inlineUI serves it."""
+    """ui.html with its scripts in place, as the daemon serves it."""
     def run(m):
         names = re.findall(r'ui/[\w-]+\.js', m.group(0))
         return '<script>\n' + ''.join(read(os.path.join(WEB, n)).decode('utf-8')
@@ -101,32 +101,22 @@ def inline_ui_scripts(html):
 def stage(app, ver, native_build=None):
     """Lay out the app directory ares-package is given."""
     native_build = native_build or os.path.join(ROOT, 'cleantv/build-webos')
-    if not os.path.isfile(os.path.join(native_build, 'cleantv-tv')):
-        raise ValueError('Build the native webOS client first with cleantv/build.py --sdk SDK '
-                         '(without --service-only)')
     spec = importlib.util.spec_from_file_location('runtime_payload', os.path.join(ROOT, 'cleantv/tools/runtime_payload.py'))
     runtime = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runtime)
     runtime.stage(native_build, os.path.join(app, 'payload/cleantv/native'))
-    # The whole client in each app that runs it, as deploy.sh stages them.
-    for client_app in ('dashboard-app', 'splash-app'):
-        runtime.stage_client(native_build, os.path.join(app, 'payload/cleantv/assets', client_app))
-    icons = os.path.join(NATIVE, 'assets', 'dashboard-app', 'assets')
-    appinfo = {
-        'id': APP_ID, 'version': ver, 'vendor': 'cleanTV', 'type': 'web',
-        'main': 'index.html', 'title': TITLE, 'appDescription': DESCRIPTION,
-        'icon': 'icon80.png', 'largeIcon': 'icon130.png',
-        'iconColor': '#000000', 'bgColor': '#000000', 'resolution': '1920x1080',
-        'disableBackHistoryAPI': True,
-    }
+    info = appinfo()
+    info['version'] = ver
     page = read(os.path.join(HBC, 'app', 'index.html')).decode('utf-8')
-    if '@VERSION@' not in page:
-        sys.exit('hbc/app/index.html has no @VERSION@ to fill in')
+    for mark in ('@VERSION@', '@PAYLOAD@'):
+        if mark not in page:
+            sys.exit('hbc/app/index.html has no %s to fill in' % mark)
+    page = page.replace('@VERSION@', ver).replace('@PAYLOAD@', 'yes')
 
-    put(os.path.join(app, 'appinfo.json'), json.dumps(appinfo, indent=2).encode(), 0o644)
-    put(os.path.join(app, 'index.html'), page.replace('@VERSION@', ver).encode('utf-8'), 0o644)
-    for icon in ('icon80.png', 'icon130.png'):
-        put(os.path.join(app, icon), read(os.path.join(icons, icon)), 0o644)
+    put(os.path.join(app, 'appinfo.json'), json.dumps(info, indent=2).encode(), 0o644)
+    put(os.path.join(app, 'index.html'), page.encode('utf-8'), 0o644)
+    for icon in (info['icon'], info['largeIcon']):
+        put(os.path.join(app, icon), read(os.path.join(HBC, 'app', icon)), 0o644)
     put(os.path.join(app, 'payload', 'install.sh'), read(os.path.join(HBC, 'install.sh')), 0o755)
 
     payload = [rel for rel in deploy_files() + ['50-cleantv.sh'] if not UI_SCRIPT.match(rel)]
@@ -152,22 +142,24 @@ def stage(app, ver, native_build=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--native-build', default=os.path.join(ROOT, 'cleantv/build-webos'),
-                        help='Required ARM daemon/client build directory (default: cleantv/build-webos)')
+                        help='The ARM daemon build directory (default: cleantv/build-webos)')
     args = parser.parse_args()
     ver = version()
+    info = appinfo()
+    app_id = info['id']
     ares = os.environ.get('ARES_PACKAGE') or shutil.which('ares-package')
     packager = [ares] if ares else ['npx', '--yes', '--package=@webos-tools/cli@3.2.6', '--', 'ares-package']
 
     work = os.path.join(DIST, 'stage')
     shutil.rmtree(work, ignore_errors=True)
-    app = os.path.join(work, APP_ID)
+    app = os.path.join(work, app_id)
     try:
         count = stage(app, ver, args.native_build)
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
     os.makedirs(DIST, exist_ok=True)
-    ipk_name = '%s_%s_all.ipk' % (APP_ID, ver)
+    ipk_name = '%s_%s_all.ipk' % (app_id, ver)
     ipk_path = os.path.join(DIST, ipk_name)
     if os.path.exists(ipk_path):
         os.remove(ipk_path)
@@ -183,12 +175,12 @@ def main():
     # ipkUrl is relative, as the Homebrew Channel's own manifest has it: it is
     # resolved against the manifest's URL, so both sit in the same release.
     manifest = {
-        'id': APP_ID, 'version': ver, 'type': 'web', 'title': TITLE,
-        'appDescription': DESCRIPTION, 'iconUri': ICON_URI, 'sourceUrl': REPO,
+        'id': app_id, 'version': ver, 'type': 'web', 'title': info['title'],
+        'appDescription': info['appDescription'], 'iconUri': ICON_URI, 'sourceUrl': REPO,
         'rootRequired': True, 'ipkUrl': ipk_name,
         'ipkHash': {'sha256': hashlib.sha256(ipk).hexdigest()},
     }
-    with open(os.path.join(DIST, APP_ID + '.manifest.json'), 'w') as f:
+    with open(os.path.join(DIST, app_id + '.manifest.json'), 'w') as f:
         json.dump(manifest, f, indent=2)
         f.write('\n')
 

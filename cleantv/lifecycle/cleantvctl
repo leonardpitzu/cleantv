@@ -7,7 +7,7 @@
 # that very command (its argv contains the path), so the shell kills itself
 # before starting anything. Inside a script, the shell's argv is just this file.
 #
-# Usage: cleantvctl {start|stop|restart|status|watch|restore-home|restore-keys|restore-cleantv-home}
+# Usage: cleantvctl {start|stop|restart|status|watch}
 
 # Each can be moved by a TVWEB_ variable of the same name, which only
 # cleantv/tests/cleantvctl_test.sh and cleantvctl_scope_test.sh set: they run this
@@ -53,10 +53,6 @@ STARTUP_STALE=${TVWEB_STARTUP_STALE:-45}
 # Rotating at 256k keeps at most 512k on disk across the two generations.
 LOG_MAX=262144
 
-# What an earlier release ran in the daemon's place; a start over such an
-# install must still find and stop it.
-LEGACY_APP=/var/lib/cleantv/tvweb.js
-
 app_running() {
   pid=$(cat "$PIDFILE" 2>/dev/null)
   case "$pid" in ''|*[!0-9]*) return 1 ;; esac
@@ -73,13 +69,6 @@ daemon_pids() {
 
 stop_app() {
   start-stop-daemon -K -q -p "$PIDFILE" 2>/dev/null
-  # The Node server and key reader of the release before this one, on an
-  # install not yet restarted since the update.
-  # shellcheck disable=SC2009  # busybox pgrep has no -f, so ps is the only way
-  for p in $(ps -eo pid,args 2>/dev/null | grep -E "$LEGACY_APP|remotebuttons" | grep -v grep | awk '{print $1}'); do
-    [ "$p" = "$$" ] && continue
-    kill -9 "$p" 2>/dev/null
-  done
   # A new daemon cannot bind the public ports while the old one holds them:
   # wait for it to be gone.
   for p in $(daemon_pids); do
@@ -182,8 +171,6 @@ stuck_children() {
     read -r cpid _ _ ppid _ < "$st" 2>/dev/null || continue
     [ "$ppid" = "$1" ] || continue
     [ "$(readlink "/proc/$cpid/exe" 2>/dev/null)" = "$parent_exe" ] || continue
-    cmd=$(tr '\0' ' ' < "/proc/$cpid/cmdline" 2>/dev/null)
-    case "$cmd" in *remotebuttons*) continue ;; esac
     printf "%s " "$cpid"
   done
 }
@@ -239,52 +226,6 @@ free_stuck_children() {
   free_stuck_children_compat "$1"
 }
 
-restore_cleantv_home() {
-  [ -x "$DAEMON" ] || return 1
-  "$DAEMON" --restore-cleantv-home --config "$CONFIG"
-}
-
-# LG's Home back in its place, where cleanTV Home has it. home.json is left
-# as it is, so the server takes the place again when it next starts.
-release_home() {
-  [ -x "$DAEMON" ] || return 0
-  LD_LIBRARY_PATH="$(dirname "$DAEMON")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    "$DAEMON" --release-home --config "$CONFIG" --assets-root "$ASSETS" >/dev/null 2>&1
-}
-
-restore_home_screen() {
-  [ -x "$DAEMON" ] || return 1
-  LD_LIBRARY_PATH="$(dirname "$DAEMON")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    "$DAEMON" --restore-home-screen --config "$CONFIG" --assets-root "$ASSETS" >/dev/null 2>&1
-}
-
-restore_remote_keys() {
-  [ -x "$DAEMON" ] || return 1
-  LD_LIBRARY_PATH="$(dirname "$DAEMON")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    "$DAEMON" --restore-remote-keys --config "$CONFIG" --assets-root "$ASSETS" >/dev/null 2>&1
-}
-
-# A daemon restarted this many times in RESTART_WINDOW seconds is not coming
-# back soon: cleanTV Home's page would wait on black, so LG's Home gets its
-# place back until a daemon stays up.
-RESTART_LIMIT=${TVWEB_RESTART_LIMIT:-3}
-RESTART_WINDOW=${TVWEB_RESTART_WINDOW:-600}
-restarts_since=0
-restarts=0
-counted_restart() {
-  now=$(date +%s)
-  if [ $(( now - restarts_since )) -gt "$RESTART_WINDOW" ]; then
-    restarts_since=$now
-    restarts=0
-  fi
-  restarts=$(( restarts + 1 ))
-  [ "$restarts" -lt "$RESTART_LIMIT" ] && return
-  # Each restart past the limit too: a server that started has taken it again.
-  [ "$restarts" -eq "$RESTART_LIMIT" ] &&
-    echo "$(date): $restarts restarts in ${RESTART_WINDOW}s - LG's Home given back its place" >> "$RESTARTS"
-  release_home
-}
-
 # The watchdog loop. Runs as its own detached process; restarts only the app,
 # never itself, so a restart cannot orphan the watchdog.
 #
@@ -326,7 +267,6 @@ watch_loop() {
     free_stuck_children "$(cat "$PIDFILE" 2>/dev/null)"
     if ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
       echo "$(date): process gone - starting" >> "$RESTARTS"
-      counted_restart
       # A child the server left stuck before exec outlives it, still holding
       # the port: each new server then died on EADDRINUSE, restarted every
       # round for ten minutes on a B8. stop_app clears every copy first.
@@ -359,7 +299,6 @@ watch_loop() {
     stale=$(( stale + 1 ))
     [ "$stale" -lt 2 ] && continue
     echo "$(date): heartbeat ${age}s old on two checks - event loop wedged, restarting" >> "$RESTARTS"
-    counted_restart
     stop_app; sleep 1; start_app
     stale=0
   done
@@ -388,17 +327,9 @@ esac
 
 case "$1" in
   start)   start_app; start_watch ;;
-  # cleanTV Home's page is only a wait for the server, so a server stopped
-  # on purpose gives LG's Home its place back; its next start takes it again.
-  stop)    stop_watch; stop_app; release_home ;;
+  stop)    stop_watch; stop_app ;;
   restart) stop_watch; stop_app; sleep 1; start_app; start_watch ;;
   watch)   watch_loop ;;
-  # Before uninstalling: LG's Home screen layout back, and the input tiles added here off it.
-  restore-home) restore_home_screen ;;
-  # Before uninstalling: the remote's keys as LG has them.
-  restore-keys) restore_remote_keys ;;
-  # LG's Home as the TV's Home again, and cleanTV Home switched off.
-  restore-cleantv-home) restore_cleantv_home ;;
   status)
     if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
       echo "running (pid $(cat "$PIDFILE"))"
@@ -415,5 +346,5 @@ case "$1" in
       echo "watchdog not running"
     fi
     [ -s "$RESTARTS" ] && echo "last restart: $(tail -1 "$RESTARTS")" ;;
-  *) echo "usage: $0 {start|stop|restart|status|watch|restore-home|restore-keys|restore-cleantv-home}"; exit 2 ;;
+  *) echo "usage: $0 {start|stop|restart|status|watch}"; exit 2 ;;
 esac

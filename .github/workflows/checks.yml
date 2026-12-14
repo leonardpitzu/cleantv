@@ -16,18 +16,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: dashboard reaches for no missing element
+      - name: the TV app reaches for no missing element
         run: ./scripts/check-ui-ids.py
 
-      # webOS 4's browser runs the TV pages.
-      - name: the TV pages are ES5
+      # webOS 4's browser runs the TV app and its launcher.
+      - name: the TV app is ES5
         run: ./scripts/check-es5.py
-
-      - name: strings keyed and translations current
-        run: ./scripts/check-strings.py
-
-      - name: screen saver QML matches its declared QtQuick version
-        run: ./scripts/check-screensavers.py
 
       - name: documented entity list and deploy list match the code
         run: ./scripts/check-drift.py
@@ -38,14 +32,10 @@ jobs:
 
       # Preinstalled on ubuntu-latest.
       - name: shell scripts
-        run: shellcheck cleantv/lifecycle/deploy.sh cleantv/lifecycle/cleantvctl cleantv/lifecycle/50-cleantv.sh hbc/install.sh scripts/tvstats.sh
+        run: shellcheck cleantv/lifecycle/deploy.sh cleantv/lifecycle/cleantvctl cleantv/lifecycle/50-cleantv.sh cleantv/lifecycle/install-app.sh hbc/install.sh scripts/tvstats.sh
 
       - name: entity templates resolve against fixture
         run: ./scripts/check-entities.py --stats cleantv/tests/fixtures/tv/stats-b8-webos4.json
-
-      # An install of the last Node release is cleaned at the first start.
-      - name: every file the last Node release installed is shipped or retired
-        run: ./scripts/check-retired-files.py
 
   # Its own job, so it builds alongside the rest. On an Arm runner: the SDK that
   # cross-compiles the TV's runtime has no x86_64 Linux build.

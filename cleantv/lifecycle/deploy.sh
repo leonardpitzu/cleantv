@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Install cleantv on the TV, or update it, and start it.
+# Install cleanTV on the TV, or update it, and start it.
 #
 # The files go over as one bundle and are unpacked on the TV by the same few
 # lines whichever way they get there:
@@ -12,20 +12,17 @@
 #           and decoded on the TV.
 #
 # Deployment needs bash, Python 3, tar, base64 and fold, and the ARM build of the
-# server and TV app (cleantv/build.py --sdk ...) on the host; ssh, nc and curl
-# are used when present (without ssh it uses telnet, without nc it probes the
-# telnet port with bash alone, without curl it skips the final check). The TV
-# needs no internet connection.
+# server (cleantv/build.py --sdk ...) on the host; ssh and nc are used when
+# present (without ssh it uses telnet, without nc it probes the telnet port with
+# bash alone). The TV needs no internet connection.
 #
-# Usage: ./deploy.sh <tv-ip> [--no-persist] [--telnet] [--app|--no-app] [--native-build=DIR]
+# Usage: ./deploy.sh <tv-ip> [--no-persist] [--telnet] [--no-app] [--native-build=DIR]
 #   --no-persist  skip the boot hook, so the server does not come back after
 #                 the TV restarts
 #   --telnet      use telnet even when SSH works
-#   --app         add the dashboard app to the TV's home screen
-#   --no-app      leave the home screen alone
-#   --native-build=DIR  select the required ARM runtime (defaults to cleantv/build-webos)
-# By default a first install adds the app and an update leaves the home screen
-# as it is, so re-deploying never puts back an app removed from the Server tab.
+#   --no-app      leave the home screen alone (by default the cleanTV app is
+#                 added, or brought up to date)
+#   --native-build=DIR  the ARM build to install (defaults to cleantv/build-webos)
 
 set -e
 
@@ -40,22 +37,21 @@ if [ -z "$BASH_VERSION" ]; then
 fi
 
 FORCE_TELNET=""
-APP_MODE=auto     # auto: add on a first install, leave an update alone
+APP=1
 NATIVE_BUILD=""
 for a in "$@"; do
   case "$a" in
     --persist)    PERSIST=1 ;;          # the default; still accepted
     --no-persist) PERSIST="" ;;
     --telnet)     FORCE_TELNET=1 ;;
-    --app)        APP_MODE=yes ;;
-    --no-app)     APP_MODE=no ;;
+    --no-app)     APP="" ;;
     --native-build=*) NATIVE_BUILD="${a#*=}" ;;
     -*)           echo "unknown option: $a" >&2; exit 2 ;;
     *)            TV="$a" ;;
   esac
 done
 if [ -z "$TV" ]; then
-  echo "usage: $0 <tv-ip> [--no-persist] [--telnet] [--app|--no-app] [--native-build=DIR]" >&2
+  echo "usage: $0 <tv-ip> [--no-persist] [--telnet] [--no-app] [--native-build=DIR]" >&2
   echo "  <tv-ip> is the TV's address, from Settings > Network on the TV." >&2
   exit 2
 fi
@@ -76,29 +72,10 @@ SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-n
 [ -n "${CLEANTV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$CLEANTV_KNOWN_HOSTS")
 STAGE=/var/lib/cleantv/.deploy     # on the TV; beside the install so moves are renames
 
-FILES="cleantvctl assets/ui.html assets/favicon.svg \
-assets/pwa/manifest.webmanifest assets/pwa/sw.js assets/pwa/icon-192.png assets/pwa/icon-512.png assets/pwa/icon-maskable-512.png \
-assets/ui/app.css assets/ui/app.js \
-assets/dashboard-app/appinfo.json assets/dashboard-app/packageinfo.json \
-assets/dashboard-app/install-app.sh \
-assets/dashboard-app/assets/icon80.png assets/dashboard-app/assets/icon130.png \
-assets/splash-app/appinfo.json assets/splash-app/packageinfo.json \
-assets/splash-app/assets/icon80.png assets/splash-app/assets/icon130.png \
-assets/early-service/install.sh assets/early-service/early-start.sh \
-assets/i18n/ar.json assets/i18n/es.json assets/i18n/fr.json assets/i18n/hu.json assets/i18n/it.json \
-assets/i18n/pl.json assets/i18n/pt.json assets/i18n/pt-br.json assets/i18n/ru.json \
-assets/fonts/Roboto-Regular.woff assets/fonts/Roboto-Medium.woff assets/fonts/LICENSE-Roboto.txt \
-assets/fonts/GoogleSansFlex-Display.ttf assets/fonts/GoogleSansFlex-Regular.ttf assets/fonts/GoogleSansFlex-Medium.ttf assets/fonts/LICENSE-GoogleSansFlex-OFL.txt \
-assets/app-icons/app-icons.pack assets/app-icons/LICENSE-DashboardIcons.txt \
-assets/screensavers/clock.qml assets/screensavers/fireworks.qml \
-assets/screensavers/starfield.qml assets/screensavers/vitals.qml assets/screensavers/star.png \
-assets/screensavers/bokeh.qml assets/screensavers/bokeh.png \
-assets/screensavers/harmonograph.qml assets/screensavers/black.qml \
-assets/screensavers/clock-date.qml assets/screensavers/filament.qml \
-assets/screensavers/currents.qml assets/screensavers/veils.qml \
-assets/screensavers/incense.qml assets/screensavers/murmuration.qml \
-assets/screensavers/vortex.qml assets/screensavers/neo.qml \
-assets/screensavers/tesseract.qml assets/screensavers/tesseract.js"
+# Every file the TV needs besides the runtime (native/), the boot hook and the
+# app's launcher (app/), which are added below. scripts/build-ipk.py reads this
+# list too.
+FILES="cleantvctl install-app.sh assets/ui.html assets/ui/app.css assets/ui/app.js"
 
 for t in tar base64 fold; do
   command -v "$t" >/dev/null 2>&1 && continue
@@ -129,21 +106,32 @@ done
 cp "$DIR/50-cleantv.sh" "$WORK/b/50-cleantv.sh"
 cp "$ROOT/VERSION" "$WORK/b/VERSION"   # what the Homebrew Channel installer compares with its own
 python3 "$ROOT/tools/runtime_payload.py" --build "$NATIVE_BUILD" --out "$WORK/b/native"
-# The native client, whole (executable, libraries, fonts, icons, licences and a
-# manifest of their hashes), in each app that runs it: the dashboard tile and
-# the boot splash. The files of FILES above join them in the same folders.
-for app in dashboard-app splash-app; do
-  python3 "$ROOT/tools/runtime_payload.py" --client --build "$NATIVE_BUILD" --out "$WORK/b/assets/$app"
-done
+# The app's launcher, which install-app.sh puts on the home screen: the
+# Homebrew package's page without the server inside it ('@PAYLOAD@' left as
+# it is), so it only opens the server's page.
+python3 - "$ROOT/../hbc/app" "$WORK/b/app" "$(tr -d '[:space:]' < "$ROOT/VERSION")" <<'PY'
+import json, os, shutil, sys
+source, target, version = sys.argv[1:]
+os.makedirs(target)
+info = json.load(open(os.path.join(source, 'appinfo.json')))
+info['version'] = version
+json.dump(info, open(os.path.join(target, 'appinfo.json'), 'w'), indent=2)
+json.dump({'id': info['id'], 'version': '1.0.0', 'app': info['id'], 'vendor': info['vendor'],
+           'loc_name': info['title']}, open(os.path.join(target, 'packageinfo.json'), 'w'))
+page = open(os.path.join(source, 'index.html'), encoding='utf-8').read()
+open(os.path.join(target, 'index.html'), 'w', encoding='utf-8').write(page.replace('@VERSION@', version))
+for icon in (info['icon'], info['largeIcon']):
+    shutil.copyfile(os.path.join(source, icon), os.path.join(target, icon))
+PY
 # From a git clone, the commit the server is built from, which it shows after
-# its version as 0.80.1+55e51e5. Dirty means uncommitted changes under server/
-# and the native runtime sources when included. With the version it was made for, so
+# its version as 0.80.1+55e51e5. Dirty means uncommitted changes to the files
+# that go into the install. With the version it was made for, so
 # a release installed over this later shows as itself. The TV has no git, so
 # this can only be worked out here.
 if commit=$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null); then
   dirty=false
   [ -n "$(git -C "$DIR" status --porcelain -- . 2>/dev/null)" ] && dirty=true
-  if [ -n "$NATIVE_BUILD" ] && [ -n "$(git -C "$DIR/.." status --porcelain -- cleantv/src/core cleantv/src/service cleantv/src/daemon cleantv/web cleantv/assets cleantv/CMakeLists.txt cleantv/build.py cleantv/deploy.py cleantv/tools/runtime_payload.py cleantv/third_party/json-c 2>/dev/null)" ]; then
+  if [ -n "$NATIVE_BUILD" ] && [ -n "$(git -C "$DIR/.." status --porcelain -- cleantv/src/core cleantv/src/service cleantv/src/daemon cleantv/web cleantv/CMakeLists.txt cleantv/build.py cleantv/tools/runtime_payload.py cleantv/third_party/json-c hbc/app 2>/dev/null)" ]; then
     dirty=true
   fi
   version=$(tr -d '[:space:]' < "$ROOT/VERSION")
@@ -186,9 +174,6 @@ S=$STAGE
 D=/var/lib/cleantv
 fail() { echo "TVWEB_FAIL \$1"; cd /; rm -rf "\$S"; exit 1; }
 cd "\$S" || fail "the files did not arrive"
-# Before anything is unpacked, so it records whether cleantv was already here.
-FRESH=""
-[ -f "\$D/cleantvctl" ] || FRESH=1
 if [ -n "$SUM" ] && [ "\$(md5sum < bundle.tar | cut -d' ' -f1)" != "$SUM" ]; then
   fail "the files arrived damaged"
 fi
@@ -206,14 +191,9 @@ for f in \$(find . -type f); do
 done
 if [ ! -f "\$D/config.json" ] && [ -f config.seed.json ]; then
   mv config.seed.json "\$D/config.json" && echo "config set up from this computer's copy"
-  # A first install shows the setup screens on the TV, as the Homebrew Channel install does.
-  : > "\$D/.setup-pending"
 fi
 chmod 600 "\$D/config.json" 2>/dev/null
 chmod +x "\$D/cleantvctl"
-# The Node server of earlier releases: nothing runs it now (the daemon also retires
-# these at start, which covers a Homebrew Channel install).
-rm -rf "\$D/tvweb.js" "\$D/lib"
 if [ -f "\$D/native/cleantv-service" ] && [ -f "\$D/native/cleantv-daemon" ]; then
   chmod 755 "\$D/native/cleantv-daemon" "\$D/native/cleantv-service" || fail "could not make native runtimes executable"
 fi
@@ -231,33 +211,12 @@ cd / && rm -rf "\$S"
 sleep 4
 "\$D/cleantvctl" status
 tail -6 "\$D/cleantv.log"
-# How this TV's own config exposes the dashboard, so the check at the end asks
-# for it only where it can answer. The TV keeps its own config.json, which is
-# the one that counts, not the copy on this computer.
-# Read as JSON: a loopback mqtt.host is not the dashboard's host.
-exposure=\$(/usr/bin/node -e '
-try {
-  var c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-  if (c.web && c.web.enabled === false) console.log("TVWEB_WEB_OFF");
-  else if (/^(127\\.[0-9.]*|localhost|::1)\$/.test(String(c.host || ""))) console.log("TVWEB_WEB_LOCAL");
-} catch (e) {}' "\$D/config.json" 2>/dev/null)
-[ -n "\$exposure" ] && echo "\$exposure"
-# The port the dashboard is on, which the Server tab can change.
-port=\$("\$D/native/cleantv-service" port --data-root "\$D" 2>/dev/null) || port=8080
-case "\$port" in ''|*[!0-9]*) port=8080 ;; esac
-echo "TVWEB_PORT \$port"
-# Added on a first install, left alone on an update, so removing it from the
-# Server tab sticks. Never fails the install: the dashboard is served to
-# browsers whether or not the TV has a tile for it.
-case "$APP_MODE" in
-  yes) doapp=1 ;;
-  no)  doapp="" ;;
-  *)   doapp="\$FRESH" ;;
-esac
-[ -n "\$doapp" ] && { sh "\$D/assets/dashboard-app/install-app.sh" install 2>&1 || true; }
-# The native OpenGL splash the boot key filter opens; it has no home-screen tile.
-# (The dashboard's tile above is the same client, opened on the dashboard screen.)
-[ -n "\$doapp" ] && { sh "\$D/assets/dashboard-app/install-app.sh" install "\$D/assets/splash-app" 2>&1 || true; }
+# The server answers on 127.0.0.1 only, so it is checked on the TV: it writes
+# its heartbeat once it is up. A start takes a few seconds; it has a minute.
+n=0
+while [ "\$n" -lt 30 ] && [ ! -s /var/run/cleantv.beat ]; do sleep 2; n=\$((n + 1)); done
+[ -s /var/run/cleantv.beat ] && echo "TVWEB_UP"
+[ -n "$APP" ] && { sh "\$D/install-app.sh" install 2>&1 || true; }
 EOF
 }
 
@@ -342,7 +301,7 @@ EOF
     printf 'sh %s/install.sh; echo __TVWEB_DONE__; exit\n' "$STAGE"
   } >&3
 
-  for _ in $(seq 1 90); do
+  for _ in $(seq 1 150); do
     grep -q '__TVWEB_DONE__' "$WORK/raw" 2>/dev/null && break
     sleep 1
   done
@@ -375,42 +334,12 @@ EOF
 fi
 
 echo
-# Where the TV will not answer on the network by design, skip the check rather
-# than report a false failure.
-if grep -q '^TVWEB_WEB_OFF' "$WORK/out"; then
-  echo "installed; the dashboard is switched off in the TV's config.json, so there is nothing to open."
-  exit 0
-fi
-if grep -q '^TVWEB_WEB_LOCAL' "$WORK/out"; then
-  echo "installed; the dashboard answers only on the TV itself (\"host\" is loopback in its config.json)."
-  exit 0
-fi
-
-PORT=$(sed -n 's/^TVWEB_PORT //p' "$WORK/out" | head -1)
-case "$PORT" in ''|*[!0-9]*) PORT=8080 ;; esac
-
-echo "checking the dashboard answers ..."
-if ! command -v curl >/dev/null 2>&1; then
-  echo "(skipped: this computer has no curl to ask it with)"
-  echo "open  http://$TV:$PORT/"
-  exit 0
-fi
-# A restart takes a few seconds, so try for up to a minute before calling it a
-# failure. Any reply counts: with a token set, the 401 is the server answering.
-# curl fails while the server is still starting, and under set -e a failed
-# command substitution would end the script on the first try, hence || true.
-answered=""
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 "http://$TV:$PORT/api/caps") || true
-  if [ -n "$code" ] && [ "$code" != 000 ]; then answered=1; break; fi
-  sleep 2
-done
-if [ -z "$answered" ]; then
+if ! grep -q '^TVWEB_UP' "$WORK/out"; then
   cat >&2 <<EOF
 
-The files were installed, but the dashboard at http://$TV:$PORT/ didn't answer
-within a minute. Check that the TV is on, then run this again.
+The files were installed, but the server did not start within a minute.
+Its log is /var/lib/cleantv/cleantv.log on the TV.
 EOF
   exit 1
 fi
-echo "done - open http://$TV:$PORT/"
+echo "done - open cleanTV from the TV's apps"

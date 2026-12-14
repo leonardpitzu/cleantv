@@ -282,33 +282,6 @@ bool queryParameter(const std::string &query, const std::string &wanted,
     return found;
 }
 
-bool uniqueQueryParameter(const std::string &query, const std::string &wanted,
-                          std::string &value) {
-    unsigned matches = 0;
-    bool valid = true;
-    size_t start = 0;
-    while (start <= query.size()) {
-        const size_t end = query.find('&', start);
-        const size_t pairEnd = end == std::string::npos ? query.size() : end;
-        const size_t equals = query.find('=', start);
-        const size_t keyEnd = equals == std::string::npos || equals > pairEnd ? pairEnd : equals;
-        const size_t valueStart = keyEnd < pairEnd ? keyEnd + 1 : pairEnd;
-        std::string key;
-        std::string decoded;
-        if (decodeQueryValue(query.substr(start, keyEnd - start), key) && key == wanted) {
-            ++matches;
-            if (!decodeQueryValue(query.substr(valueStart, pairEnd - valueStart), decoded))
-                valid = false;
-            else
-                value = decoded;
-        }
-        if (end == std::string::npos)
-            break;
-        start = end + 1;
-    }
-    return valid && matches == 1;
-}
-
 std::vector<std::string> splitCommaSeparated(const std::string &value) {
     std::vector<std::string> result;
     size_t start = 0;
@@ -2625,25 +2598,6 @@ bool HttpFrontDoor::applyBackgroundServiceState(
         result.set("running", Json::flag(false));
     }
 
-    const std::string script = assetsRoot_ + "/early-service/install.sh";
-    const std::string manifest = rootedSystemPath(
-        systemRoot_, "/var/luna-service2-dev/manifests.d/com.webos.cleantv.boot.json");
-    const std::string homeFlag = rootedSystemPath(
-        systemRoot_, "/var/lib/cleantv/early-home");
-    if (access(script.c_str(), R_OK) == 0) {
-        const std::string shell = findSystemExecutable(
-            systemRoot_, {"/bin/sh", "/usr/bin/sh"});
-        const size_t slash = script.find_last_of('/');
-        const std::string assetsDirectory = slash == std::string::npos
-            ? std::string(".") : script.substr(0, slash);
-        if (!disabledServices.empty() && access(manifest.c_str(), F_OK) != 0)
-            (void)run(shell, {script, "install", assetsDirectory},
-                      std::chrono::milliseconds(30000));
-        else if (disabledServices.empty() && access(homeFlag.c_str(), F_OK) != 0 &&
-                 access(manifest.c_str(), F_OK) == 0)
-            (void)run(shell, {script, "remove"},
-                      std::chrono::milliseconds(30000));
-    }
     result.set("ok", Json::flag(true));
     result.set("id", Json::text(id));
     result.set("disabled", Json::flag(disabled));
@@ -5333,92 +5287,8 @@ void HttpFrontDoor::handleInstalledApps(HttpExchange &exchange) const {
                            response.dump());
 }
 
-void HttpFrontDoor::sendAppIcon(HttpExchange &exchange) const {
-    const HttpRequest &request = exchange.request();
-    std::string appId;
-    if (!uniqueQueryParameter(request.query, "id", appId)) {
-        (void)exchange.respond(404, {{"Content-Type", "application/json"}},
-                              "{\"ok\":false,\"error\":\"icon not found\"}");
-        return;
-    }
-    // own=1 is the app's own art, as it ships, for a screen that composes it on the app's colour
-    // (the Apps tab); without it the themed icon from the pack, where the pack has one.
-    std::string own;
-    const bool ownArt = uniqueQueryParameter(request.query, "own", own) && own == "1";
-    const service::AppIconFile icon =
-        service::readAppIcon(appId, systemRoot_, ownArt ? std::string() : assetsRoot_);
-    if (!icon.found) {
-        (void)exchange.respond(404, {{"Content-Type", "application/json"}},
-                              "{\"ok\":false,\"error\":\"icon not found\"}");
-        return;
-    }
-
-    const std::string cacheControl = "public, max-age=86400";
-    if (request.header("if-none-match") == icon.etag) {
-        (void)exchange.respond(304, {{"ETag", icon.etag},
-                                     {"Cache-Control", cacheControl}}, "");
-        return;
-    }
-    const std::vector<HttpHeader> headers = {
-        {"Content-Type", "image/png"},
-        {"Cache-Control", cacheControl},
-        {"ETag", icon.etag}
-    };
-    if (!exchange.beginResponse(200, headers, static_cast<long long>(icon.bytes.size())))
-        return;
-    if (request.method == "GET" && !icon.bytes.empty())
-        (void)exchange.writeBody(icon.bytes.data(), icon.bytes.size());
-    (void)exchange.finishResponse();
-}
-
-/*
- * Opens a Home tile or a feed result using the native catalogue, metadata and
- * launch services. A device opens its HDMI input; nothing is sent to the
- * device or a receiver. Managed LG Home escape releases the native takeover
- * and launches LG Home; standalone mode remains with Node.
- */
-void HttpFrontDoor::handleLanIcon(HttpExchange &exchange) const {
-    const HttpRequest &request = exchange.request();
-    const std::string prefix = "/icons/";
-    const std::string suffix = ".png";
-    if ((request.method != "GET" && request.method != "HEAD") ||
-        request.uri.compare(0, prefix.size(), prefix) != 0 ||
-        request.uri.size() <= prefix.size() + suffix.size() ||
-        request.uri.compare(request.uri.size() - suffix.size(), suffix.size(), suffix) != 0) {
-        (void)exchange.respond(404, {{"Content-Type", "text/plain"}}, "not found");
-        return;
-    }
-    const std::string appId = request.uri.substr(
-        prefix.size(), request.uri.size() - prefix.size() - suffix.size());
-    const service::AppIconFile icon = service::readAppIcon(appId, systemRoot_, assetsRoot_);
-    if (!icon.found) {
-        (void)exchange.respond(404, {{"Content-Type", "text/plain"}}, "not found");
-        return;
-    }
-    const std::string cacheControl = "public, max-age=86400";
-    if (request.header("if-none-match") == icon.etag) {
-        (void)exchange.respond(304, {{"ETag", icon.etag},
-                                     {"Cache-Control", cacheControl}}, "");
-        return;
-    }
-    const std::vector<HttpHeader> headers = {
-        {"Content-Type", "image/png"},
-        {"Cache-Control", cacheControl},
-        {"ETag", icon.etag}
-    };
-    if (!exchange.beginResponse(200, headers, static_cast<long long>(icon.bytes.size())))
-        return;
-    if (request.method == "GET" && !icon.bytes.empty())
-        (void)exchange.writeBody(icon.bytes.data(), icon.bytes.size());
-    (void)exchange.finishResponse();
-}
-
 void HttpFrontDoor::handle(HttpExchange &exchange) const {
     const HttpRequest &request = exchange.request();
-    // A dashboard in another language says so on its requests (ui/i18n.js), and
-    // the JSON it gets back has its messages translated. The logs stay English.
-    if (request.uri.compare(0, 5, "/api/") == 0 && request.uri != "/api/logs")
-        exchange.setResponseLanguage(say::requestedLanguage(request.header("x-cleantv-lang")));
     dispatch(exchange);
     // A write the TV accepted makes the next stats read fresh and drops every
     // cached Luna read, as controls.js does after each control; a forwarded

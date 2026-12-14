@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>cleanTV</title>
 <style>
-/* Opened from the app's package before the server may be up, so the
-   google-tv/ kit's values are inline: the dark scheme, its spinner and pill. */
+/* Opened before the server may be up, so its look is inline: the dark
+   scheme, a spinner and a pill button. */
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%;background:#000;color:#E3E3E3;overflow:hidden;font-family:Roboto,'Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:center;justify-content:center;-webkit-justify-content:center;flex-direction:column;-webkit-flex-direction:column;cursor:none}
@@ -31,14 +31,16 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
 
 <script>
 /*
- * The app as the Homebrew Channel installs it. The dashboard is served by a
- * small server on the TV, and this app carries that server with it: when the
- * server does not answer with the version this app was built with - never
- * installed, older, or not started yet - the page asks the Homebrew Channel,
- * which runs as root, to put it in place, then opens the server's page.
+ * The app's launcher. The app's page is served by a small server on the TV.
+ * As the Homebrew Channel installs it, this app carries that server with it:
+ * when the server does not answer with the version this app was built with -
+ * never installed, older, or not started yet - the page asks the Homebrew
+ * Channel, which runs as root, to put it in place, then opens the server's
+ * page. The copy deploy.sh installs carries no server and only opens it.
  */
 (function () {
   var APP_VERSION = '@VERSION@';                // filled in when the app is built
+  var CARRIES_SERVER = '@PAYLOAD@' === 'yes';   // 'yes' in the Homebrew package
   var PORT = 8080;                              // cleantv:port, rewritten by the server to match config.json
   // The server listens on 127.0.0.1 only; localhost may resolve to ::1 first.
   var BASE = 'http://127.0.0.1:' + PORT;
@@ -102,7 +104,7 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
   }
 
   function install() {
-    say('Setting up the dashboard…');
+    say('Setting up cleanTV…');
     var bridge;
     try { bridge = new PalmServiceBridge(); } catch (e) { bridge = null; }
     if (!bridge) return setupError('This TV cannot run the setup. The Homebrew Channel is needed.');
@@ -134,13 +136,10 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
       if (!result || !result.ok) {
         return setupError('Setup failed' + (result && result.error ? ': ' + result.error : '') + '.');
       }
-      if (result.webOff) {
-        return setupError('The dashboard is switched off on this TV.');
-      }
       say('Starting…');
       // A fresh start takes a few seconds; allow a generous minute.
       waitFor(60, function (caps) {
-        if (caps === null) return setupError('The dashboard did not start.');
+        if (caps === null) return setupError('The cleanTV server did not start.');
         openApp();
       });
     };
@@ -157,6 +156,14 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
     if (busy) return;
     busy = true;
     say('Starting…');
+    if (!CARRIES_SERVER) {
+      // At a cold boot the app can open before the boot hook has started the server.
+      waitFor(30, function (caps) {
+        if (caps === null) return setupError('The cleanTV server is not running.');
+        openApp();
+      });
+      return;
+    }
     // A running server of this version or newer opens straight away. Anything
     // else - an older one, or nothing answering after a few seconds - goes to the
     // setup step, which only starts the server when it is already up to date.

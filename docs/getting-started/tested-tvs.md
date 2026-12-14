@@ -1,21 +1,24 @@
 ---
 title: Tested LG webOS TVs and webOS versions
-description: "LG OLED and LCD TVs cleanTV has run on, with webOS versions from 2.2 to 11, and what the native server supports."
+description: "LG OLED and LCD TVs the cleanTV server has run on, with webOS versions from 4 to 11."
 ---
 
 # Tested TVs
 
-Reports from 48 TVs across 33 series, on webOS 2.2 through 11 (LG's webOS 26), come from the earlier Node release; the native server is verified on one TV (below). Other rooted models running webOS 4 or later should work. The oldest, webOS 2 and 3, have fewer of LG's services, so some readings and controls did not appear there.
+cleanTV's server is the C++ daemon of the project it was made from
+([credits](../index.md#credits)) with that project's own screens removed and
+the firmware update block added, and it supports webOS 4 and later. No TV
+report of cleanTV itself is in yet. The table below is of the TVs the upstream
+server ran on, from 48 reports across 33 series on webOS 2.2 to 11 (LG's
+webOS 26); webOS 2 and 3 were only ever run by its earlier Node release.
+A [TV report](https://github.com/leonardpitzu/cleantv/issues/new?template=tv_report.md)
+with the model and webOS version adds a TV.
 
-On webOS 2 (tested on a 55UH600V and a 49LF632V), PicCap is withheld because its native service stalls webOS 2 and triggers a watchdog reboot (`cpuAbnormal`). Both TVs run cleanTV without trouble.
-
-The reports from webOS 2.2 and 3.x are of the earlier Node release. The native server, which is the only one now, supports webOS 4 and later and has been run on one TV: an OLED65B3PUA on webOS 10.3.2 (firmware 33.31.75), where the dashboard, stats, Home Assistant publication, installs, backup restore and a reboot were checked. Other models and webOS versions are untried with the native server. A [TV report](https://github.com/ihtisham1211/native-tv/issues/new?template=tv_report.md) with the model and webOS version adds a TV to the table.
-
-Versions here are the ones the TV reports itself, as the dashboard shows them; [webOS version numbers](#webos-version-numbers) below gives LG's names for them.
-
-Sizes and regional variants of one series run the same software, so the table below has one row per series. Years are LG's model years; many TVs have since been updated to a later webOS.
-
-The Luna service names and `/proc/lg` paths this relies on may differ across webOS versions and panel types.
+Versions are the ones the TV reports itself (`/etc/issue`);
+[webOS version numbers](#webos-version-numbers) below gives LG's names for
+them. Sizes and regional variants of one series run the same software, so the
+table has one row per series. Years are LG's model years; many TVs have since
+been updated to a later webOS.
 
 | Series        | Year | Panel | webOS seen        | Reports |
 | :------------ | :--- | :---- | :---------------- | :------ |
@@ -53,66 +56,9 @@ The Luna service names and `/proc/lg` paths this relies on may differ across web
 | C6            | 2026 | OLED  | 11.2              | 1       |
 | NU80          | 2026 | LCD   | 11                | 1       |
 
-<details markdown="1">
-<summary>All reports</summary>
-
-| Model       | webOS        | Firmware | Panel | Notes                                                          |
-| :---------- | :----------- | :------- | :---- | :------------------------------------------------------------- |
-| 49LF632V-ZC | 2.2.3        | —        | LCD   | Settings service under its older name; earlier Node release (Node 0.10) |
-| 55UH600V-ZA | 2.2.3        | 04.26.35 | LCD   | PicCap withheld on webOS 2 to prevent watchdog reboot; runs cleanly |
-| 43UH610V-ZB | 3.4.3        | 05.70.50 | LCD   | No SoC temp, eMMC wear, or OLED metrics by hardware design     |
-| 55UH6030-UC | 3.4.3        | —        | LCD   |                                                                |
-| 58UH635V    | 3.x          | 05.70.40 | LCD   | no eMMC wear reported                                          |
-| OLED65B7V-Z | 3.9.3        | 06.10.65 | OLED  | No SoC temperature or eMMC wear readings                       |
-| OLED65C8PUA | 4.4.0        | 05.50.15 | OLED  | No `getAdid` on this firmware                                  |
-| OLED65B8SLC | 4.4.3        | 05.50.70 | OLED  | Everything works. Misses a few metrics found on newer versions |
-| 43LM5760PTC | 4.5          | —        | LCD   | Configured with panel: lcd; service and web UI confirmed       |
-| OLED55C9PLA | 4.9.0        | 05.30.40 | OLED  | Working fine                                                   |
-| OLED65C9AUA | 4.9.x (4.5+) | 05.50.00 | OLED  |                                                                |
-| OLED65C9PLA | 4.10.2       | —        | OLED  | Working fine                                                   |
-| 50UM7300AUE | 4.10.0       | —        | LCD   | Working; hiding system apps did not work                       |
-| OLED77CX6LA | 5.5.0        | 04.50.90 | OLED  | OLED Care, telemetry and MQTT bridge confirmed                 |
-| OLED77CXAUA | 5.6.0        | 04.60.65 | OLED  | Rooted with faultmanager; SSH install; dashboard and telemetry |
-| OLED48CXPUB | 5.6.2        | 04.64.00 | OLED  | Rooted with slopbro; dashboard, telemetry and API .ipk installs |
-| OLED65CXPUA | 5.6.2        | 04.64.00 | OLED  | Rooted with slopbro; dashboard, telemetry and API .ipk installs |
-| OLED55GX6LA | 5.6.2        | 04.64.00 | OLED  | MQTT bridge and screen savers confirmed                        |
-| OLED55C17LB | 6.x          | —        | OLED  | HDMI 2.1 diagnostics and remote battery reporting              |
-| OLED55C1PUB | 6.x (6.3+)   | 03.53.45 | OLED  | SSH install and MQTT bridge confirmed                          |
-| 50UP81006LR | 6.5.0        | 03.51.16 | LCD   | Installed over telnet; in-app update confirmed                 |
-| 43UP80006LA | 6.5.3        | 03.53.45 | LCD   | MQTT bridge confirmed                                          |
-| OLED65G29LA | 7.4.0        | 04.40.90 | OLED  | Confirmed working                                              |
-| 55QNED826QB | 7.6.0        | 04.60.90 | LCD   | Installed over SSH; MQTT bridge confirmed                      |
-| OLED42C24LA | 9.2.2        | 23.25.55 | OLED  | Rooted with jsbro-autoroot                                     |
-| OLED55C4PUA | 9.2.0        | 23.20.35 | OLED  | Rooted with faultmanager; SSH install; no internet access      |
-| OLED55B46LA | 9.24.8       | 23.23.30 | OLED  | Installed over telnet                                          |
-| OLED55G42LW | 10           | 33.31.68 | OLED  | Rooted with slopbro, not the Homebrew Channel                  |
-| 50UT81006LA | 10.2.1       | 33.22.56 | LCD   | Partial: blocking works; some settings reported not to apply   |
-| OLED55C31LA | 10.2.2       | 33.22.80 | OLED  | Installed over SSH; in-app updates confirmed                   |
-| OLED65CSPSA | 10.3.0       | 33.31.20 | OLED  | Reported working                                               |
-| OLED65C41LA | 10.3.0       | 33.31.24 | OLED  | Rooted with Dangbro; installed with webOS Dev Manager          |
-| OLED65C3PUA | 10.3.1       | 33.31.68 | OLED  | MQTT and volume control confirmed                              |
-| OLED55C25LB | 10.3.1       | 33.31.68 | OLED  | Reported working; screen saver confirmed                       |
-| OLED65C4PSA | 10.3.1       | 33.31.6  | OLED  |                                                                |
-| OLED65G45LW | 10.3.1       | —        | OLED  | Rooted with Dangbro                                            |
-| OLED77C4PSA | 10.3.1       | 33.31.68 | OLED  | Rooted with Dangbro; resolution reported stuck at 1920x1081    |
-| OLED48C55LA | 10.3.1       | 33.31.68 | OLED  | Installed over telnet; in-app update to 0.37.2 confirmed       |
-| OLED77C57LA | 10.3.1       | 33.31.68 | OLED  | MQTT, privacy, screen saver and web dashboard confirmed        |
-| OLED48C5PUA | 10.3.1       | 33.31.69 | OLED  | Rooted with slopbro; dashboard, telemetry and API .ipk installs |
-| 55UA73006LA | 10.3.1       | 33.31.61 | LCD   | Homebrew Channel; SSH install; dashboard and telemetry confirmed |
-| OLED65G5WUA | 10           | 33.30.69 | OLED  | No screen saver tab; volume stuck at +10 on optical output     |
-| 42LX3Q6LA   | —            | 33.31.68 | OLED  | Flex; model number has no OLED prefix                          |
-| 43UT73006LA | —            | —        | LCD   | Reported working                                               |
-| 43NU800BPSC | 11.0.0       | 43.02.50 | LCD   | Rooted with slopbro; privacy controls confirmed                |
-| OLED65G36LA | 11.2.0       | 43.21.71 | OLED  | Rooted with DualBro; privacy, app installs and custom screen savers confirmed |
-| OLED83G5WUA | 11.2.0       | 43.21.71 | OLED  | Rooted with DualBro; runs with internet access blocked         |
-| OLED42C35LA | 11.2.0       | 43.21.71 | OLED  | Working                                                        |
-| OLED55C61LA | 11.2.0       | 43.21.79 | OLED  | Rooted with Dualbro; screen saver and remote keys confirmed    |
-
-</details>
-
 ## webOS version numbers
 
-LG names webOS versions two ways. The TV itself, and this project, use the version it reports (`/etc/issue`, or the dashboard's Metrics tab): 3.4, 4.4, 9.2 and so on. From 2022 LG markets them by year instead, so the same software is also called webOS 22, 23, 24 and so on: always the reported major version plus 15.
+LG names webOS versions two ways. The TV itself, and this project, use the version it reports (`/etc/issue`): 3.4, 4.4, 9.2 and so on. From 2022 LG markets them by year instead, so the same software is also called webOS 22, 23, 24 and so on: always the reported major version plus 15.
 
 | The TV reports | LG calls it    | First shipped on |
 | :------------- | :------------- | :--------------- |
@@ -130,4 +76,4 @@ LG names webOS versions two ways. The TV itself, and this project, use the versi
 
 LG's updates have moved some TVs to a later version than they shipped with, so a TV's model year does not give its webOS: a 2022 C2 updated to webOS 24 reports 9.2.
 
-**Tested on another model?** Please [open an issue](https://github.com/ihtisham1211/native-tv/issues/new) with the TV model, webOS version, and the contents of `/var/lib/cleantv/cleantv.log` - whether everything worked or something broke - and we will add a row.
+A [TV report](https://github.com/leonardpitzu/cleantv/issues/new?template=tv_report.md) with the model, the webOS version and `/var/lib/cleantv/cleantv.log`, whether everything worked or something broke, adds a row.

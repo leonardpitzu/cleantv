@@ -84,37 +84,24 @@ class RuntimeTests(unittest.TestCase):
                 package.stage(str(app), "9.1.0", build)
             self.assertFalse(app.exists(), "A worker without its daemon must fail before web payload staging")
             (build / "cleantv-daemon").write_bytes(binary)
-            with self.assertRaises(ValueError):
-                package.stage(str(app), "9.1.0", build)
-            self.assertFalse(app.exists(), "The native splash payload requires the client build")
-            # The client links FreeType, SDL and GLES directly; all are the TV's own.
-            (build / "cleantv-tv").write_bytes(elf(
-                libraries=("libc.so.6", "libfreetype.so.6", "libSDL2_ttf-2.0.so.0",
-                           "libGLESv2.so.2"), runpath="$ORIGIN"))
             package.stage(str(app), "9.1.0", build)
             self.assertEqual((app / "payload/cleantv/native/cleantv-service").read_bytes(), binary)
             self.assertEqual((app / "payload/cleantv/native/cleantv-daemon").read_bytes(), binary)
-            self.assertTrue((app / "payload/cleantv/native/remotekeys-filter.js").is_file())
             self.assertTrue((app / "payload/cleantv/native/runtime.json").is_file())
-            # The dashboard tile and the splash are each the whole client.
-            for name, identifier in (("splash-app", "io.github.leonardpitzu.cleantv.splash"),
-                                     ("dashboard-app", "io.github.leonardpitzu.cleantv.dashboard")):
-                folder = app / "payload/cleantv/assets" / name
-                self.assertEqual((folder / "cleantv-tv").read_bytes(),
-                                 (build / "cleantv-tv").read_bytes())
-                info = json.loads((ROOT / "assets" / name / "appinfo.json").read_text())
-                self.assertEqual((info["id"], info["type"], info["main"]),
-                                 (identifier, "native", "cleantv-tv"))
-                self.assertFalse((folder / "main.qml").exists())
-                self.assertTrue((folder / "assets/icons/splash-mark.svg").is_file())
-                self.assertTrue((folder / "assets/icons/material/LICENSE-MaterialDesignIcons.txt").is_file())
-                self.assertTrue((folder / "assets/fonts/GoogleSansFlex-Regular.ttf").is_file())
-                self.assertTrue((folder / "assets/fonts/LICENSE-GoogleSansFlex-OFL.txt").is_file())
-                self.assertTrue((folder / "assets/Roboto-Regular.woff").is_file())
-                self.assertTrue((folder / "LICENSE-json-c.txt").is_file())
-                self.assertTrue((folder / "runtime.json").is_file())
-            # The tile's web page is gone; the old Home app keeps its own.
-            self.assertFalse((app / "payload/cleantv/assets/dashboard-app/index.html").exists())
+            # The launcher: version and payload filled in, the app's id and icons.
+            page = (app / "index.html").read_text()
+            self.assertIn("'9.1.0'", page)
+            self.assertIn("'yes' === 'yes'", page)
+            info = json.loads((app / "appinfo.json").read_text())
+            self.assertEqual((info["id"], info["version"], info["type"]),
+                             ("io.github.leonardpitzu.cleantv", "9.1.0", "web"))
+            self.assertTrue((app / "icon80.png").is_file() and (app / "icon130.png").is_file())
+            # The app's page, its scripts inline, and nothing of the old dashboard.
+            ui = (app / "payload/cleantv/assets/ui.html").read_text()
+            self.assertNotIn('<script src="/assets/ui/', ui)
+            self.assertFalse((app / "payload/cleantv/assets/ui/app.js").exists())
+            self.assertTrue((app / "payload/cleantv/assets/ui/app.css").is_file())
+            self.assertFalse((app / "payload/cleantv/assets/dashboard-app").exists())
             # A missing build must fail locally, before SSH or telnet to the supplied address.
             deploy = subprocess.run(["bash", str(ROOT / "lifecycle/deploy.sh"),
                                      "invalid.invalid", "--native-build=" + str(root / "missing")],
@@ -340,90 +327,6 @@ class RuntimeTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "no license notice"):
                         runtime._sdk_license_notice(sysroot, "curl", root / "unknown-cache")
 
-    def test_native_client_runtime_bundles_curl_but_uses_tv_sdl_and_gles(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            build = root / "build"
-            sysroot = root / "sdk/sysroot"
-            library_directory = sysroot / "usr/lib"
-            license_directory = sysroot / "usr/share/licenses"
-            build.mkdir()
-            library_directory.mkdir(parents=True)
-            client = elf(libraries=("libc.so.6", "libcurl.so.4",
-                                    "libSDL2-2.0.so.0",
-                                    "libSDL2_image-2.0.so.0",
-                                    "libSDL2_ttf-2.0.so.0", "libGLESv2.so.2",
-                                    "libfreetype.so.6"),
-                         runpath="$ORIGIN")
-            (build / "cleantv-tv").write_bytes(client)
-            curl = elf(libraries=("libssl.so.1.1", "libcrypto.so.1.1",
-                                  "libatomic.so.1", "libc.so.6"),
-                       shared=True, soname="libcurl.so.4")
-            ssl = elf(libraries=("libcrypto.so.1.1", "libatomic.so.1",
-                                 "libc.so.6"), shared=True,
-                      soname="libssl.so.1.1")
-            crypto = elf(libraries=("libatomic.so.1", "libc.so.6"),
-                         shared=True, soname="libcrypto.so.1.1")
-            atomic = elf(libraries=("libc.so.6",), shared=True,
-                         soname="libatomic.so.1")
-            for soname, data in (("libcurl.so.4", curl),
-                                 ("libssl.so.1.1", ssl),
-                                 ("libcrypto.so.1.1", crypto),
-                                 ("libatomic.so.1", atomic)):
-                (library_directory / soname).write_bytes(data)
-            for package in ("curl", "openssl", "gcc-runtime"):
-                directory = license_directory / package
-                directory.mkdir(parents=True)
-                (directory / "LICENSE").write_text(package + " notice")
-
-            output = root / "app"
-            manifest = runtime.stage_client(build, output, sysroot)
-            self.assertEqual(sorted(manifest["libraries"]), [
-                "libatomic.so.1", "libcrypto.so.1.1", "libcurl.so.4",
-                "libssl.so.1.1"])
-            self.assertEqual(manifest["abi"]["binaries"]["cleantv-tv"]["runpath"],
-                             "$ORIGIN")
-            self.assertTrue((output / "libcurl.so.4").is_file())
-            self.assertTrue((output / "libssl.so.1.1").is_file())
-            self.assertTrue((output / "libcrypto.so.1.1").is_file())
-            self.assertTrue((output / "libatomic.so.1").is_file())
-            self.assertFalse((output / "libSDL2-2.0.so.0").exists())
-            self.assertFalse((output / "libGLESv2.so.2").exists())
-            self.assertFalse((output / "libfreetype.so.6").exists())
-            self.assertNotIn("libfreetype.so.6", manifest["libraries"])
-            self.assertIn("libfreetype.so.6",
-                          manifest["abi"]["binaries"]["cleantv-tv"]["needed"])
-            self.assertTrue((output / "LICENSE-curl.txt").is_file())
-
-            # The fonts, icons and licences the client opens are staged beside it
-            # and listed, with their hashes, in the manifest the install checks.
-            assets = runtime.client_assets()
-            listed = {item["path"]: item for item in manifest["files"]}
-            for relative in assets:
-                staged = output / "assets" / relative
-                self.assertEqual(staged.read_bytes(), (ROOT / "assets" / relative).read_bytes())
-                self.assertEqual(listed["assets/" + relative]["sha256"],
-                                 hashlib.sha256(staged.read_bytes()).hexdigest())
-                self.assertEqual(listed["assets/" + relative]["mode"], "0644")
-            for required in ("fonts/GoogleSansFlex-Display.ttf", "fonts/GoogleSansFlex-Regular.ttf",
-                             "fonts/GoogleSansFlex-Medium.ttf", "fonts/LICENSE-GoogleSansFlex-OFL.txt",
-                             "icons/material/LICENSE-MaterialDesignIcons.txt",
-                             "icons/splash-mark.svg", "icons/logo.svg", "carousel-scrim.svg",
-                             "Roboto-Regular.woff"):
-                self.assertIn(required, assets)
-            self.assertEqual(listed["cleantv-tv"]["mode"], "0755")
-            self.assertTrue((output / "LICENSE-json-c.txt").is_file())
-            self.assertIn("LICENSE-json-c.txt", listed)
-            self.assertTrue((output / "LICENSE-openssl.txt").is_file())
-            self.assertTrue((output / "LICENSE-gcc-runtime.txt").is_file())
-
-            missing_rpath = root / "missing-rpath"
-            missing_rpath.mkdir()
-            (missing_rpath / "cleantv-tv").write_bytes(
-                elf(libraries=("libc.so.6", "libcurl.so.4")))
-            with self.assertRaisesRegex(ValueError, r"must have \$ORIGIN"):
-                runtime.stage_client(missing_rpath, root / "bad-app", sysroot)
-
     def test_sysroot_symlinks_cannot_escape_the_root(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -450,19 +353,13 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(manifest["abi"]["binaries"]["cleantv-daemon"]["architecture"], "arm")
             service = next(item for item in manifest["files"] if item["path"] == "cleantv-service")
             self.assertEqual(service["sha256"], hashlib.sha256(binary).hexdigest())
-            keyFilter = next(item for item in manifest["files"]
-                             if item["path"] == "remotekeys-filter.js")
-            self.assertEqual(keyFilter["sha256"], hashlib.sha256(
-                (ROOT / "assets/remotekeys-filter.js").read_bytes()).hexdigest())
-            self.assertEqual(stat.S_IMODE(
-                (output / "remotekeys-filter.js").stat().st_mode), 0o644)
             self.assertEqual(stat.S_IMODE((output / "cleantv-service").stat().st_mode), 0o755)
             self.assertEqual(stat.S_IMODE((output / "cleantv-daemon").stat().st_mode), 0o755)
             for name in ("one.tar.gz", "two.tar.gz"):
                 runtime.archive_runtime(output, root / name)
             self.assertEqual((root / "one.tar.gz").read_bytes(), (root / "two.tar.gz").read_bytes())
             with tarfile.open(root / "one.tar.gz") as archive:
-                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/cleantv-daemon", "native/cleantv-service", "native/remotekeys-filter.js", "native/runtime.json"])
+                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/cleantv-daemon", "native/cleantv-service", "native/runtime.json"])
                 self.assertEqual(archive.getmember("native/cleantv-service").mode, 0o755)
                 self.assertEqual(archive.getmember("native/cleantv-daemon").mode, 0o755)
             (build / "cleantv-service").write_bytes(b"invalid replacement")
@@ -508,17 +405,14 @@ class InstallerTests(unittest.TestCase):
                  '  *) echo "$1" >> "$here/commands" ;;\n'
                  'esac\n', 0o755)
         self.put(self.source / "50-cleantv.sh", "#!/bin/sh\n", 0o755)
-        self.put(self.source / "assets/dashboard-app/install-app.sh", '#!/bin/sh\necho null\n', 0o755)
         self.put(self.source / "native/cleantv-service", "new runtime", 0o666)
         self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         self.put(self.source / "native/LICENSE-json-c.txt", "notice", 0o666)
         self.put(self.source / "native/LICENSE-civetweb.txt", "civetweb notice", 0o666)
         self.put(self.source / "native/LICENSE-curl.txt", "curl notice", 0o666)
         self.put(self.source / "native/libcurl.so.4", "curl runtime", 0o666)
-        self.put(self.source / "native/remotekeys-filter.js", "filter source", 0o666)
         runtime_files = ["cleantv-daemon", "cleantv-service", "LICENSE-json-c.txt",
-                         "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4",
-                         "remotekeys-filter.js"]
+                         "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4"]
         manifest = json.dumps({"protocol": 1,
                                "files": [{"path": name} for name in runtime_files]}, indent=2)
         self.put(self.source / "native/runtime.json", manifest + "\n", 0o666)
@@ -556,7 +450,6 @@ class InstallerTests(unittest.TestCase):
         self.put(self.install / "home.json", '{"profile":"kept"}\n')
         self.put(self.install / "native/cleantv-service", "previous runtime", 0o755)
         self.put(self.install / "native/cleantv-daemon", "previous daemon", 0o755)
-        self.put(self.install / "assets/dashboard-app/install-app.sh", '#!/bin/sh\necho null\n', 0o755)
 
     def run_script(self, *arguments):
         result = subprocess.run(["sh", str(self.script), *arguments], capture_output=True, text=True, check=True,
@@ -575,10 +468,6 @@ class InstallerTests(unittest.TestCase):
         daemon = self.install / "native/cleantv-daemon"
         self.assertEqual(daemon.read_text(), "new daemon")
         self.assertEqual(stat.S_IMODE(daemon.stat().st_mode), 0o755)
-        self.assertEqual((self.install / "native/remotekeys-filter.js").read_text(),
-                         "filter source")
-        self.assertEqual(stat.S_IMODE(
-            (self.install / "native/remotekeys-filter.js").stat().st_mode), 0o644)
         self.assertEqual((self.install / "native/libcurl.so.4").read_text(), "curl runtime")
         self.assertEqual((self.install / "native/LICENSE-curl.txt").read_text(), "curl notice")
         self.assertEqual(stat.S_IMODE(
@@ -839,19 +728,6 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(answer["action"], "upgraded")
         self.assertFalse((self.install / ".update-failed").exists())
 
-    def test_upgrade_from_the_node_server_clears_its_files(self):
-        # An install from before the daemon was the whole server: its version is in
-        # tvweb.js, and its lib/ goes.
-        self.existing("9.0.0")
-        (self.install / "VERSION").unlink()
-        self.put(self.install / "tvweb.js", "var TVWEB_VERSION = '9.0.0';\n")
-        self.put(self.install / "lib/ha.js", "old module")
-        self.assertEqual(self.run_install()["action"], "upgraded")
-        self.assertFalse((self.install / "tvweb.js").exists())
-        self.assertFalse((self.install / "lib").exists())
-        self.assertEqual((self.install / "VERSION").read_text().strip(), "9.1.0")
-        self.assert_runtime()
-
     def test_same_version_repairs_worker_without_restart(self):
         self.existing("9.1.0")
         self.assertEqual(self.run_install()["action"], "started")
@@ -867,7 +743,7 @@ class InstallerTests(unittest.TestCase):
     def test_incomplete_runtime_does_not_touch_existing_install(self):
         self.existing("9.0.0")
         before = (self.install / "VERSION").read_bytes()
-        for missing in ("runtime.json", "cleantv-service", "cleantv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "remotekeys-filter.js", "LICENSE-curl.txt", "libcurl.so.4"):
+        for missing in ("runtime.json", "cleantv-service", "cleantv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4"):
             with self.subTest(missing=missing):
                 source = self.source / "native" / missing
                 content = source.read_bytes()

@@ -5,63 +5,20 @@
 namespace cleantv {
 namespace daemon {
 namespace {
-enum class ContentTypeRule { JsonPrefix, OctetStreamExact, JpegExact };
+enum class ContentTypeRule { JsonPrefix };
 
 struct GuardedRoute {
     const char *path;
     ContentTypeRule contentType;
 };
 
+// The POST routes the daemon serves that change something; all take JSON.
 const GuardedRoute kGuardedRoutes[] = {
-    {"/api/ssh", ContentTypeRule::JsonPrefix},
-    {"/api/screentime", ContentTypeRule::JsonPrefix},
-    {"/api/volumelimit", ContentTypeRule::JsonPrefix},
-    {"/api/keyboard", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/fetch", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/url", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/confirm", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/cancel", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/repos", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/sideload", ContentTypeRule::JsonPrefix},
-    {"/api/apps/install/upload", ContentTypeRule::OctetStreamExact},
-    {"/api/apps/add-page", ContentTypeRule::JsonPrefix},
-    {"/api/apps/remove-page", ContentTypeRule::JsonPrefix},
-    {"/api/apps/edit-page", ContentTypeRule::JsonPrefix},
-    {"/api/apps/rename", ContentTypeRule::JsonPrefix},
-    {"/api/apps/uninstall", ContentTypeRule::JsonPrefix},
-    {"/api/apps/hide", ContentTypeRule::JsonPrefix},
-    {"/api/apps/unhide", ContentTypeRule::JsonPrefix},
-    {"/api/apps/unhide-all", ContentTypeRule::JsonPrefix},
-    {"/api/apps/tile-hiding", ContentTypeRule::JsonPrefix},
     {"/api/services/toggle", ContentTypeRule::JsonPrefix},
-    {"/api/homescreen", ContentTypeRule::JsonPrefix},
-    {"/api/home/layout", ContentTypeRule::JsonPrefix},
-    {"/api/home/profile", ContentTypeRule::JsonPrefix},
-    {"/api/home/start-layout", ContentTypeRule::JsonPrefix},
-    {"/api/home/startup", ContentTypeRule::JsonPrefix},
-    {"/api/home/wallpapers", ContentTypeRule::JsonPrefix},
-    {"/api/home/enable", ContentTypeRule::JsonPrefix},
-    {"/api/home/disable", ContentTypeRule::JsonPrefix},
-    {"/api/home/open", ContentTypeRule::JsonPrefix},
-    {"/api/home/recents", ContentTypeRule::JsonPrefix},
-    {"/api/home/beat", ContentTypeRule::JsonPrefix},
-    {"/api/home/wallpapers/upload", ContentTypeRule::JpegExact},
-    {"/api/quickaccess", ContentTypeRule::JsonPrefix},
-    {"/api/remotekeys", ContentTypeRule::JsonPrefix},
-    {"/api/preload/toggle", ContentTypeRule::JsonPrefix},
     {"/api/settings", ContentTypeRule::JsonPrefix},
-    {"/api/backup", ContentTypeRule::JsonPrefix},
-    {"/api/backup/apps/clear", ContentTypeRule::JsonPrefix},
     {"/api/control", ContentTypeRule::JsonPrefix},
     {"/api/adblock/custom", ContentTypeRule::JsonPrefix},
     {"/api/updates", ContentTypeRule::JsonPrefix},
-    {"/api/admin/unlock", ContentTypeRule::JsonPrefix},
-    {"/api/admin/login", ContentTypeRule::JsonPrefix},
-    {"/api/admin/lock", ContentTypeRule::JsonPrefix},
-    {"/api/admin/pin", ContentTypeRule::JsonPrefix},
-    {"/api/setup/network", ContentTypeRule::JsonPrefix},
-    {"/api/setup/done", ContentTypeRule::JsonPrefix},
-    {"/api/setup/always-ready", ContentTypeRule::JsonPrefix},
 };
 
 const GuardedRoute *guardedRoute(const std::string &path) {
@@ -81,16 +38,8 @@ std::string lower(std::string value) {
 }
 
 bool validContentType(ContentTypeRule rule, const std::string &header) {
-    const std::string contentType = lower(header);
-    switch (rule) {
-    case ContentTypeRule::JsonPrefix:
-        return contentType.compare(0, 16, "application/json") == 0;
-    case ContentTypeRule::OctetStreamExact:
-        return contentType == "application/octet-stream";
-    case ContentTypeRule::JpegExact:
-        return contentType == "image/jpeg";
-    }
-    return false;
+    (void)rule;
+    return lower(header).compare(0, 16, "application/json") == 0;
 }
 
 bool sameOrigin(const HttpRequest &request) {
@@ -124,15 +73,8 @@ bool rejectCrossSitePost(HttpExchange &exchange) {
     if (!route)
         return false;
 
-    std::string requiredType;
-    if (route->contentType == ContentTypeRule::JsonPrefix)
-        requiredType = "application/json";
-    else if (route->contentType == ContentTypeRule::OctetStreamExact)
-        requiredType = "application/octet-stream";
-    else if (route->contentType == ContentTypeRule::JpegExact)
-        requiredType = "image/jpeg";
     if (!validContentType(route->contentType, request.header("content-type"))) {
-        (void)sendRefusal(exchange, 415, "Content-Type must be " + requiredType);
+        (void)sendRefusal(exchange, 415, "Content-Type must be application/json");
         return true;
     }
     if (!sameOrigin(request)) {

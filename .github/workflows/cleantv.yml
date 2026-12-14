@@ -21,7 +21,7 @@ jobs:
       - name: Native build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build g++ pkg-config libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libjson-c-dev libcurl4-openssl-dev zlib1g-dev libgles2-mesa-dev
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build g++ pkg-config libjson-c-dev libcurl4-openssl-dev zlib1g-dev
       - uses: actions/cache@v6
         with:
           path: .ccache
@@ -34,5 +34,5 @@ jobs:
       - name: ccache statistics
         if: always()
         run: ccache --show-stats
-      - name: Route manifest and test matrix
-        run: node cleantv/tests/contract/check-route-manifest.js && node cleantv/tests/contract/check-test-matrix.js
+      - name: Route manifest
+        run: node cleantv/tests/contract/check-route-manifest.js

@@ -1,9 +1,9 @@
 site_name: cleanTV
-site_description: "Open-source dashboard, privacy controls and Home Assistant MQTT bridge for rooted LG webOS TVs: turn off ACR and ads, debloat apps, protect OLED panels."
-site_url: https://ihtisham1211.github.io/native-tv/
+site_description: "Blocks LG firmware updates and LG's ad and tracking servers on rooted LG webOS TVs, with a TV app and a Home Assistant MQTT bridge."
+site_url: https://leonardpitzu.github.io/cleantv/
 site_author: cleanTV contributors
-repo_url: https://github.com/ihtisham1211/native-tv
-repo_name: ihtisham1211/native-tv
+repo_url: https://github.com/leonardpitzu/cleantv
+repo_name: leonardpitzu/cleantv
 edit_uri: edit/main/docs/
 copyright: MIT licence. cleanTV is not affiliated with or endorsed by LG Electronics.
 strict: true
@@ -41,40 +41,21 @@ nav:
       - Installing: getting-started/install.md
       - Tested TVs: getting-started/tested-tvs.md
       - Updating and uninstalling: getting-started/managing.md
-  - The dashboard:
-      - dashboard/index.md
-      - Control: dashboard/control.md
-      - Metrics: dashboard/metrics.md
-      - Apps: dashboard/apps.md
-      - Home: dashboard/home.md
-      - Privacy: dashboard/privacy.md
-      - OLED Care: dashboard/oled-care.md
-      - Game: dashboard/game.md
-      - Screen savers: dashboard/screen-savers.md
-      - Advanced Controls: dashboard/advanced.md
-      - Service menu: dashboard/service-menu.md
-      - Server: dashboard/server.md
-      - Tools: dashboard/tools.md
   - The TV app: apps/tv-app.md
   - Integrations:
       - Home Assistant:
           - Overview: integrations/home-assistant.md
           - Entities: integrations/home-assistant-entities.md
           - Remote button events: integrations/home-assistant-remote-buttons.md
-      - Prometheus metrics: integrations/prometheus.md
       - Log forwarding (syslog): integrations/syslog.md
   - Privacy and administration:
       - Security: administration/security.md
       - What LG's ACR does: administration/acr.md
       - What it changes on the TV: administration/tv-changes.md
       - Network time (NTP): administration/ntp.md
-      - Experimental features: administration/experimental.md
-  - Support and donate: support.md
   - Development:
       - Contributing: development/contributing.md
-      - Internals: development/implementation.md
       - Testing and CI: development/testing.md
-      - Roadmap: development/roadmap.md
       - TV research: development/tv-research.md
       - TV hardware specifications:
           - development/tv-specs/index.md
@@ -86,13 +67,6 @@ nav:
           - LG C5 (OLED48C5PUA): development/tv-specs/c5.md
           - LG UA73 (55UA73006LA): development/tv-specs/ua73.md
           - LG NU80 (43NU800BPSC): development/tv-specs/nu80.md
-      - Strings: development/strings.md
-      - Material 3 Expressive: development/material-3-expressive.md
-      - Performance:
-          - Audit: development/performance-audit.md
-          - Baseline: development/performance-baseline.md
-          - Optimizations: development/performance-optimizations.md
-          - Benchmarks: development/performance-benchmarks.md
 
 # Template overrides are not pages.
 exclude_docs: |
@@ -104,11 +78,8 @@ extra_css:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/ihtisham1211/native-tv
+      link: https://github.com/leonardpitzu/cleantv
       name: cleanTV on GitHub
-    - icon: fontawesome/solid/mug-hot
-      link: https://buymeacoffee.com/ihtisham12z
-      name: Buy me a coffee
 
 markdown_extensions:
   - github-callouts

@@ -1,18 +1,7 @@
 {
-  "web": {
-    "enabled": true
-  },
   "port": 8080,
-  "host": "0.0.0.0",
   "allowControl": true,
   "allowPower": true,
-  "token": "",
-  "allowOnWebos10": false,
-  "allowTileHiding": false,
-  "iconServer": false,
-  "piccap": {
-    "pollIntervalMs": 30000
-  },
   "mqtt": {
     "enabled": false,
     "host": "",
@@ -23,7 +12,7 @@
     "password": "",
     "topicPrefix": "lgtv",
     "discoveryPrefix": "homeassistant",
-    "telemetryIntervalMs": 10000,
+    "telemetryIntervalMs": 30000,
     "entities": {
       "controls": true,
       "oled": true,
@@ -36,8 +25,10 @@
   "logging": {
     "level": "info"
   },
-  "prometheus": {
-    "enabled": false
+  "ntp": {
+    "enabled": false,
+    "server": "",
+    "port": 123
   },
   "syslog": {
     "server": "",
@@ -46,15 +37,11 @@
     "sources": ["system", "cleantv"],
     "redact": true
   },
+  "allowNetworkDebugger": false,
   "device": {
     "id": "lg_tv",
     "name": "LG webOS TV",
     "model": "",
     "manufacturer": "LG"
-  },
-  "update": {
-    "check": false,
-    "intervalHours": 24,
-    "client": ""
   }
 }

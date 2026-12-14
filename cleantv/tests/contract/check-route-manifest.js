@@ -57,13 +57,10 @@ Object.keys(knownPaths).forEach(function (routePath) {
   if (/^\/api\//.test(routePath) && !inSource[routePath]) fail('manifest API path is not in the daemon: ' + routePath);
 });
 
-// Moved pages and the optional icon route have a literal in the daemon too.
+// Moved pages have a literal in the daemon too.
 (manifest.redirects || []).forEach(function (redirect) {
   if (source.indexOf('"' + redirect.path + '"') === -1) fail('redirect is not in the daemon: ' + redirect.path);
 });
-if (!knownPaths['/icons/{appId}.png'] || source.indexOf('/icons/') === -1) {
-  fail('optional /icons/{appId}.png route is missing from the manifest or the daemon');
-}
 
 if (errors.length) {
   errors.forEach(function (error) { console.error('route manifest: ' + error); });

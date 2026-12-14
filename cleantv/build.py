@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Build the native TV client for the host or a relocated webOSbrew SDK."""
+"""Build cleanTV's daemon and metrics worker for the host or a relocated webOSbrew SDK."""
 import argparse
 import os
 from pathlib import Path
-import platform
 import shutil
 import subprocess
 
@@ -14,11 +13,6 @@ ROOT = Path(__file__).resolve().parent
 # of the system on that platform.
 SERVICE_LIBRARIES = [("json-c", "json-c", "libjson-c-dev"),
                      ("libcurl", None, "libcurl4-openssl-dev")]
-CLIENT_LIBRARIES = [("sdl2", "sdl2", "libsdl2-dev"),
-                    ("SDL2_image", "sdl2_image", "libsdl2-image-dev"),
-                    ("SDL2_ttf", "sdl2_ttf", "libsdl2-ttf-dev"),
-                    ("freetype2", "freetype", "libfreetype6-dev")]
-GLES_LIBRARY = ("glesv2", None, "libgles2-mesa-dev")  # the client links it on Linux; macOS has OpenGL
 # Tools a build is faster or more complete with, as (command, what it gives,
 # Homebrew package, Debian/Ubuntu package). Only --check mentions them.
 OPTIONAL_TOOLS = [("ccache", "faster rebuilds", "ccache", "ccache"),
@@ -52,10 +46,7 @@ def missing_prerequisites(args):
         return missing, unchecked  # the SDK brings its own compiler and libraries
     need(os.environ.get("CXX") or any(shutil.which(c) for c in ("c++", "g++", "clang++")),
          "a C++ compiler", None, "g++")
-    libraries = SERVICE_LIBRARIES if args.service_only else SERVICE_LIBRARIES + CLIENT_LIBRARIES
-    if not args.service_only and platform.system() != "Darwin":
-        libraries = libraries + [GLES_LIBRARY]
-    for module, brew, apt in libraries:
+    for module, brew, apt in SERVICE_LIBRARIES:
         if shutil.which("pkg-config"):
             need(has_library(module), module, brew, apt)
         else:
@@ -91,9 +82,8 @@ def check_sdk(parser, sdk):
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="A host build needs cmake, pkg-config, a C++14 compiler, json-c and libcurl (the "
-               "client adds SDL2, SDL2_image, SDL2_ttf and FreeType); an SDK build needs cmake "
-               "and pkg-config. --check says what is missing and how to install it.")
+        epilog="A host build needs cmake, pkg-config, a C++14 compiler, json-c and libcurl; an SDK "
+               "build needs cmake and pkg-config. --check says what is missing and how to install it.")
     parser.add_argument("--sdk", type=Path, help="Relocated webOSbrew native SDK")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--check", action="store_true",
@@ -120,7 +110,8 @@ def main():
                         help="Maximum concurrent build jobs (default: available CPUs, capped at 8)")
     parser.add_argument("--no-ccache", action="store_true",
                         help="Do not use ccache even when it is installed")
-    parser.add_argument("--service-only", action="store_true", help="Build the daemon and metrics worker without SDL/OpenGL dependencies")
+    # Every build is the daemon and the worker; the flag is accepted so older commands still run.
+    parser.add_argument("--service-only", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.test_jobs < 1 or args.test_jobs > 32:
         parser.error("--test-jobs must be between 1 and 32")
@@ -133,7 +124,7 @@ def main():
     missing, unchecked = missing_prerequisites(args)
     if missing:
         mac, debian = install_commands(missing, unchecked)
-        library_modules = [module for module, _, _ in SERVICE_LIBRARIES + CLIENT_LIBRARIES + [GLES_LIBRARY]]
+        library_modules = [module for module, _, _ in SERVICE_LIBRARIES]
         pkg_config_hint = ("\nA library installed where pkg-config does not look is found by setting "
                            "PKG_CONFIG_PATH." if any(name in library_modules for name, _, _ in missing) else "")
         parser.exit(2, "Cannot build yet. Missing: " + ", ".join(name for name, _, _ in missing)
@@ -161,7 +152,6 @@ def main():
     output = output.resolve()
     env = os.environ.copy()
     command = ["cmake", "-S", str(ROOT), "-B", str(output), "-DCMAKE_BUILD_TYPE=Debug" if args.sanitize else "-DCMAKE_BUILD_TYPE=Release"]
-    command += ["-DCLEANTV_BUILD_CLIENT=" + ("OFF" if args.service_only else "ON")]
     # CMake rejects a different generator for an existing build directory, so
     # only a fresh one switches; older ones keep the generator they were made with.
     if shutil.which("ninja") and not (output / "CMakeCache.txt").exists():
@@ -198,7 +188,7 @@ def main():
     if args.target:
         print("Built targets: " + ", ".join(args.target))
     else:
-        print(output / ("cleantv-daemon" if args.service_only else "cleantv-tv"))
+        print(output / "cleantv-daemon")
 
 
 if __name__ == "__main__":

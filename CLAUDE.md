@@ -8,8 +8,8 @@ pushed:
 - CI, tests or `scripts/`: docs/development/testing.md. Its links into
   `.github/workflows/*.yml` name line ranges, so check them whenever a
   workflow changes.
-- Something the dashboards show or do: docs/dashboard/ for that tab, and its
-  screenshot once released.
+- A TV app tab, a setting label or default, or the webOS versions a feature
+  needs: docs/apps/tv-app.md.
 - A new feature, an integration, or support for a new TV or webOS version:
   README.md (a bullet under Features that links its docs page, the
   Compatibility table, and the FAQ if people would search for it) and
@@ -20,26 +20,12 @@ pushed:
 - What contributors must do differently: docs/development/contributing.md.
 - A finding about how LG's software works: docs/development/tv-research.md.
 - Build, install, update or deploy steps (`build.py` flags, `deploy.sh`,
-  `cleantvctl`, the Homebrew package): the install steps in README.md, and
-  docs/getting-started/install.md and managing.md. Readers copy these
+  `cleantvctl`, the Homebrew package) or a `config.json` key: the install
+  steps in README.md, docs/getting-started/install.md (its Configuration
+  table) and managing.md, and `config.example.json`. Readers copy these
   commands, so they must work as written.
-- A dashboard section, tab, setting label or default, the webOS versions a
-  feature needs, or an experimental switch: docs/dashboard/index.md (the
-  sections and tabs), the tab's page, and docs/administration/experimental.md.
-- A Home Assistant entity, MQTT topic, config key or Prometheus metric:
-  docs/integrations/ (entity names as discovery publishes them, when each is
-  published, and the metrics table).
-- Dashboard text, a daemon message the dashboard shows (`say::msg`), or a
-  language: docs/development/strings.md, and the Language setting in
-  docs/dashboard/server.md.
-- A TV app screen or a setup wizard step: docs/apps/tv-app.md and the wizard
-  summary in docs/getting-started/install.md.
-- The look of a TV screen (type, colour, shape, spacing, focus, motion, icons):
-  docs/development/material-3-expressive.md. Its tables hold the token values,
-  so a change to `cleantv/design/` updates them. Its screenshots in
-  `docs/screenshots/` and README.md come from a real TV
-  (`scripts/tv-screenshot.sh`, docs/development/contributing.md#screenshots), not
-  from the host's renderer: `tests/golden/` holds test fixtures, not documentation.
+- A Home Assistant entity or MQTT topic: docs/integrations/ (entity names as
+  discovery publishes them and when each is published).
 
 Write what the code does, not what a feature was meant to do: check a flag, a
 default, a label or a version against the source before it goes in a page. A
@@ -54,110 +40,64 @@ inherits that.
 
 # Code map
 
-The server is one C++14 daemon, `cleantv-daemon`, that runs on the TV
-beside a small metrics worker, `cleantv-service`. No Node runs on the TV.
-The pages the TV's own browser shows are strict ES5 (webOS 4's browser);
-`cleantv/web/ui.html` and `cleantv/web/ui/` run in a phone or computer's
-browser and may use modern JavaScript.
+The server is one C++14 daemon, `cleantv-daemon`, that runs on the TV as root
+beside a small metrics worker, `cleantv-service`. It listens on 127.0.0.1
+only. No Node runs on the TV. The TV app is a web page the TV's own browser
+shows, so it is strict ES5 (webOS 4's browser).
 
 - `cleantv/src/daemon/main.cpp` - entry point: config, wiring the modules
-  together, the MQTT bridge, the state subscriptions and the heartbeat.
-- `cleantv/src/daemon/http_frontdoor.cpp` - every HTTP route, auth, first-run
-  setup and serving the dashboard; `http_static_assets.cpp` puts
-  `cleantv/web/ui/` and the TV pages' parts back inline.
-- `cleantv/src/daemon/` otherwise, one concern each: `luna` and
+  together, the MQTT bridge, the state subscriptions, the update blocker's
+  timers and the heartbeat.
+- `cleantv/src/daemon/http_frontdoor.cpp` - every HTTP route and the loopback
+  check; `http_static_assets.cpp` puts `cleantv/web/ui/` back inline into
+  `ui.html`.
+- `cleantv/src/daemon/` otherwise, one concern each: `update_blocker` (FW
+  Block's layers), `adblock_manager` (the hosts table), `services_keeper`
+  (background services held off), `devtools_firewall`, `luna` and
   `child_process` (luna-send calls, subscriptions and the spacing of child
   starts), `state_subscriptions` (live state), `stats_collector`
   (`/api/stats`), `mqtt_*` and `ha_*` (the MQTT client, topics, Home Assistant
-  discovery and telemetry), `install_jobs` (installing .ipk packages),
-  `backup_restore`, `home_orchestrator`, `home_crash_breaker`, `home_probe_gate` and `home_*_manager` (cleanTV Home
-  and LG's Home screen), `screensaver_*`, `sam_rescan_manager`,
-  `remote_keys_reconciler` and `remote_button_log_watcher` (the remote's
-  keys), `services_keeper`, `devtools_firewall`, `retired_files` (files earlier
-  releases installed, deleted at start).
+  discovery and telemetry), `ntp_client`, `syslog_forwarder`.
 - `cleantv/src/service/` - the logic the daemon calls, testable without a
-  TV: `lg_settings`, `oled_care`, `privacy_*`, `adblock*`, `app_*`,
-  `background_services`, `backup`, `history*`, `screen_time`, `piccap`,
-  `prometheus`, `system_metrics`, and the process/system metrics worker.
-- `cleantv/src/domain/` - `names` (raw TV values as display strings and
-  Prometheus labels), `say` (server-side strings), the dashboard and Home
-  models; `cleantv/src/core/` - JSON and small shared helpers.
-- `cleantv/src/{ui,graphics,platform}` - `cleantv-tv`, the client that draws the
-  TV's screens in OpenGL ES 2 on SDL2: `ui/motion` (springs, tweens, one clock),
-  `ui/scene` (a frame's nodes), `ui/kit` (the components after Google TV's design;
-  `tokens.hpp` and `palette.cpp` are generated by `tools/gen_tokens.py` from `cleantv/design/`:
-  `tokens.json` is the `n-google-tv` theme and `design/themes/` holds the others),
-  `graphics` (batched renderer, glyph and icon atlases, image loader) and
-  `platform` (window, `--probe`, `--time`, `--perf`, the frame loop).
-  `tests/golden/` compares rendered screens.
-- `cleantv/web/ui.html` - the phone/browser dashboard's markup; its CSS and
-  scripts are in `cleantv/web/ui/`, one script per tab or concern. `ui/i18n.js`
-  is the string loader (`t()`, the language choice); the dictionaries it reads are
-  `cleantv/assets/i18n/<lang>.json`, which the daemon also reads to translate
-  its messages (`domain/say.cpp`, applied in `HttpExchange::respond`).
-- `cleantv/assets/google-tv/` - the design system of the few web pages that
-  remain, after Google's TV Design Kit: `shared/common.css` (named sections
-  for literal tokens, fonts, themes and the components those pages use) and
-  `shared/common.js` (text helpers). The daemon inlines the sections selected
-  by each page's `data-sections`, so a page arrives in one response.
-- `cleantv/assets/google-tv/pages/` - `dashboard/` and `setup/`, which the
-  Homebrew Channel app opens in the TV's browser, and `setup-phone/` (served to
-  the phone by the one-time link). The TV's own screens, Home included, are the
-  native client's (`src/ui`); there is no web Home page. English only
-  (`shared/common.js`). `cleantv/assets/dashboard-app/` is the TV app
-  itself (a native app: the C++ client opened on the dashboard screen, with
-  `install-app.sh` for it and the other apps; cleanTV Home stages a copy of it
-  under LG's Home's id, `home_takeover_stager`), `cleantv/assets/splash-app/`
-  the splash the boot key filter opens.
-- `cleantv/assets/screensavers/` - QML.
+  TV: `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
+  `config_settings`, `piccap`, `system_metrics`, and the process/system
+  metrics worker.
+- `cleantv/src/domain/` - `names` (raw TV values as display strings) and
+  `say` (server-side messages); `cleantv/src/core/` - JSON and small shared
+  helpers.
+- `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: four
+  tabs (Updates, Privacy, Services, MQTT) on a left rail, driven by the
+  remote. `hbc/app/index.html` is the Homebrew Channel app that sets up the
+  server and opens it.
 - `cleantv/lifecycle/` - `cleantvctl` (start, stop and watchdog on the TV),
-  `50-cleantv.sh` (the boot hook) and `deploy.sh` (installs over ssh; its
-  `FILES` list must name every file the TV needs).
+  `50-cleantv.sh` (the boot hook), `install-app.sh` and `deploy.sh` (installs
+  over ssh; its `FILES` list must name every file the TV needs).
 - `hbc/` and `scripts/build-ipk.py` - the Homebrew Channel package.
-- `cleantv/` otherwise - `ARCHITECTURE.md` defines module boundaries and
-  `tools/runtime_payload.py` stages the managed
-  runtime and its ABI/hash manifest for SSH and Homebrew packages;
-  `contract/routes.json` lists every route and its owner.
+- `cleantv/` otherwise - `ARCHITECTURE.md` defines module boundaries,
+  `tools/runtime_payload.py` stages the runtime and its ABI/hash manifest
+  for SSH and Homebrew packages, and `contract/routes.json` lists every route
+  and its owner.
 - `cleantv/tests/` - C++ unit tests, `daemon_runtime.py` (the daemon against
-  a stand-in `luna-send`), `contract/` (route manifest, CSRF policy, test
-  matrix, goldens), `ui/` (the dashboard scripts run on the host), `e2e/` (the
-  cases that need a real TV, skipped unless `CLEANTV_TV_HOST` is set) and
-  `fixtures/tv/`, real stats from a B8 (webOS 4), a CX (webOS 5), a G4 and a C4
-  (webOS 9).
+  a stand-in `luna-send`), `contract/` (route manifest, CSRF policy), `ui/`
+  (the TV app's script run on the host) and `fixtures/tv/`, real stats from a
+  B8 (webOS 4), a CX (webOS 5), a G4 and a C4 (webOS 9).
 
-Before pushing, run what CI runs: `python3 cleantv/build.py --service-only
---test` and the same with `--sanitize --out cleantv/build-host-ninja-asan`;
-the ARM build (`build.py --sdk ... --target cleantv-daemon`) when daemon
-code changed; the contract checks in `cleantv/tests/contract/`
-(`check-route-manifest.js`, `check-csrf-policy.py`, `check-test-matrix.js`);
-the UI suites in `cleantv/tests/ui/`; `mkdocs build --strict` when `docs/`
-or `mkdocs.yml` changed; and `scripts/check-ui-ids.py`,
-`check-strings.py`, `check-screensavers.py`, `check-drift.py`,
-`check-entity-stability.py`, `check-es5.py` (the TV pages), `check-retired-files.py` and
+Before pushing, run what CI runs: `python3 cleantv/build.py --test` and the
+same with `--sanitize --out cleantv/build-host-ninja-asan`; the ARM build
+(`build.py --sdk ... --target cleantv-daemon`) when daemon code changed;
+`node cleantv/tests/contract/check-route-manifest.js`; `mkdocs build
+--strict` when `docs/` or `mkdocs.yml` changed; and `scripts/check-ui-ids.py`,
+`check-es5.py`, `check-drift.py`, `check-entity-stability.py` and
 `check-entities.py --stats cleantv/tests/fixtures/tv/stats-b8-webos4.json`.
-Hardware rendering changes also need a TV build and capture review.
 
 For background, open the doc for the area rather than README.md:
-docs/development/implementation.md (platform quirks and how each subsystem works),
-docs/integrations/home-assistant.md (setup) and docs/integrations/home-assistant-entities.md (entities), docs/administration/tv-changes.md (what the server changes
-on the TV), docs/development/tv-specs/index.md (hardware of the tested TVs),
-docs/development/tv-research.md (how LG's software was found to work, to
-read before investigating it again and to add findings to), docs/administration/acr.md,
-docs/administration/security.md and docs/development/strings.md.
-
-# TV design language
-
-The TV client follows Google's TV Design Kit (Material 3), and Material 3
-Expressive is the reference for new TV screens and restyles. Read
-docs/development/material-3-expressive.md before adding or restyling one: it
-holds what Expressive specifies for type, colour, shape, spacing, focus,
-motion and icons, what the client uses today, and the differences.
-
-Take values from `cleantv/design/tokens.json` (`tools/gen_tokens.py`
-generates `tokens.hpp`), never literals in a screen's code. A value that
-departs from that page is a decision: record it there with its reason. A
-rendered change gets a check on a real TV, and the screens it touches are
-looked at in `tests/golden/` before the goldens are updated.
+docs/administration/tv-changes.md (what the server changes on the TV),
+docs/integrations/home-assistant.md (setup) and
+docs/integrations/home-assistant-entities.md (entities),
+docs/development/tv-specs/index.md (hardware of the tested TVs),
+docs/development/tv-research.md (how LG's software was found to work, to read
+before investigating it again and to add findings to),
+docs/administration/acr.md and docs/administration/security.md.
 
 # Writing conventions
 
@@ -219,7 +159,7 @@ a threshold). Drop the story around them.
 
 ## webOS versions
 
-Name a webOS version as the TV reports it (`/etc/issue`, the dashboard): webOS
+Name a webOS version as the TV reports it (`/etc/issue`): webOS
 4.4, webOS 9, webOS 10. LG's year names (webOS 22 to 26) are the reported major
 version plus 15; give one only in brackets, as "LG's webOS 25", where an owner
 would look for it. A TV's model year is not its webOS: the C2 runs 9.2.
@@ -231,18 +171,4 @@ Name a function, or anything used beyond a few lines, for what it does:
 `readTrimmed`, `sendCommand`, not `rd` or `c`. A name read away from its
 definition has to carry the meaning, and an abbreviation is hard to search
 for. Short names are fine for locals used within a few lines, and for the
-dashboards' `q()` and `t()`, which every script uses.
-
-# Strings on the dashboards
-
-Text shown on the phone/browser dashboard is keyed: `data-t` in markup,
-`t('key', 'English', {vars})` in script, and the daemon's messages it shows
-`say::msg("srv.key", "English", vars)`. The dashboard is in English and Spanish:
-a translation is an entry in `cleantv/assets/i18n/es.json` that records the English
-it was made from, and English that has changed since is shown as English until the
-entry is redone, so editing English never waits on a translation. Removing or
-renaming a key takes its entries with it, or the check fails. The Spanish is partly
-machine-translated; say so wherever it is described. The TV pages and the native TV
-client are English only. docs/development/strings.md has the rules, and
-`scripts/check-strings.py` checks them. The parts already converted are listed in
-`CONVERTED` in that script, and new text in one of them needs a key.
+TV app's `q()`.

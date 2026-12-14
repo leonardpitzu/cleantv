@@ -1,9 +1,8 @@
 #!/bin/sh
 # lifecycle/cleantvctl against a stand-in daemon: the watchdog restarts a wedged
-# daemon, frees a stuck child and clears a dead daemon's leftovers, gives LG's
-# Home its place back after repeated restarts and leaves a healthy daemon alone;
-# the restores report the daemon's status and are never replayed through anything
-# else. Needs Linux's /proc and start-stop-daemon; skipped (77) elsewhere.
+# daemon, frees a stuck child and clears a dead daemon's leftovers, and leaves a
+# healthy daemon alone. Needs Linux's /proc and start-stop-daemon; skipped (77)
+# elsewhere.
 #
 # Usage: cleantvctl_test.sh [path to cleantvctl]
 
@@ -15,10 +14,8 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 CTL=$(readlink -f "${1:-$HERE/../lifecycle/cleantvctl}")
 DIR=$(mktemp -d)
-LEGACY=
 cleanup() {
   sh "$CTL" stop >/dev/null 2>&1
-  [ -n "$LEGACY" ] && kill -9 "$LEGACY" 2>/dev/null
   rm -rf "$DIR"
 }
 trap cleanup EXIT
@@ -36,8 +33,7 @@ mode() { printf '%s\n' "$1" > "$MODEFILE"; }
 
 # The stand-in daemon. Started with --listen it records how it was started,
 # what native.env gave it, and keeps the heartbeat the way MODEFILE says; any
-# other call is a one-shot (a restore, release-home) that is recorded and exits
-# with TVWEB_TEST_EXIT.
+# other call is a one-shot that is recorded and exits with TVWEB_TEST_EXIT.
 DAEMON=$DIR/cleantv-daemon
 cat > "$DAEMON" <<'EOF'
 #!/bin/sh
@@ -78,17 +74,6 @@ echo '{}' > "$TVWEB_CONFIG"
 printf 'TVWEB_PROBE=yes\n' > "$TVWEB_NATIVE_ENV"
 
 ctl() { sh "$CTL" "$@"; }
-
-# --- the restores: the daemon's status, and no replay
-env TVWEB_TEST_EXIT=1 sh "$CTL" restore-keys; [ $? -eq 1 ] || fail "a failed key restore did not report the daemon's status"
-grep -q -- '--restore-remote-keys' "$CALLS" || fail "restore-keys did not call the daemon"
-rm -f "$CALLS"
-ctl restore-cleantv-home || fail "restore-cleantv-home failed with a daemon that succeeded"
-grep -q -- "--restore-cleantv-home --config $TVWEB_CONFIG" "$CALLS" || fail "restore-cleantv-home called the daemon with: $(cat "$CALLS")"
-env TVWEB_TEST_EXIT=5 sh "$CTL" restore-cleantv-home; [ $? -eq 5 ] || fail "the daemon's status 5 was not passed on"
-env TVWEB_DAEMON="$DIR/missing" sh "$CTL" restore-keys; [ $? -eq 1 ] || fail "restore-keys without a daemon did not fail"
-env TVWEB_DAEMON="$DIR/missing" sh "$CTL" restore-cleantv-home; [ $? -eq 1 ] || fail "restore-cleantv-home without a daemon did not fail"
-ok "restores pass the daemon's status on and are never replayed"
 
 # --- the native stuck-child scan, and the shell scan without the service
 SERVICE_STUB=$DIR/service
@@ -178,14 +163,6 @@ sleep 1
 alive "$leftover" && fail "the leftover copy is still running"
 ok "a dead daemon's leftover copy is cleared before a new one starts"
 
-# --- a third restart inside ten minutes gives LG's Home its place back
-third=$(pid)
-rm -f "$CALLS"
-kill -9 "$third"
-wait_for "LG's Home given back" 'grep -q "3 restarts in 600s - LG.s Home given back" "$RESTARTS" 2>/dev/null && [ "$(pid)" != "$third" ] && alive "$(pid)"' 30
-grep -q -- '--release-home' "$CALLS" || fail "LG's Home was not released through the daemon"
-ok "a third restart in ten minutes gives LG's Home its place back, and the daemon still starts"
-
 # --- one watchdog: a restart clears an extra one, a start adds none
 watchers() { ps -eo args | grep -F "$CTL watch" | grep -v grep | wc -l; }
 sh "$CTL" watch >/dev/null 2>&1 &
@@ -198,17 +175,6 @@ alive "$extra" && fail "a restart left the extra watchdog running"
 ctl start >/dev/null
 [ "$(watchers)" -eq 1 ] || fail "a start beside a watchdog left $(watchers)"
 ok "a restart clears an extra watchdog, and a start adds none"
-
-# --- the Node server of the release before this one is stopped too
-# Its sleep outlives the shell that cleantvctl kills: no inherited stdio, or CTest waits on the pipe.
-sh -c 'sleep 60; : /var/lib/cleantv/tvweb.js' >/dev/null 2>&1 </dev/null &
-LEGACY=$!
-wait_for "the stand-in for the old server" 'ps -eo args | grep -F /var/lib/cleantv/tvweb.js | grep -v grep | grep -q .' 5
-ctl restart >/dev/null
-sleep 1
-alive "$LEGACY" && fail "a restart left the old Node server running"
-LEGACY=
-ok "a restart stops the Node server an earlier release left running"
 
 # --- stop leaves nothing
 daemon=$(pid)

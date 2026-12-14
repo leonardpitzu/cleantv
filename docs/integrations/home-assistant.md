@@ -11,7 +11,7 @@ cleanTV bridges your rooted LG webOS TV directly into Home Assistant, transformi
 
 * **Comprehensive Telemetry & Readings**: Exposes real-time system metrics (SoC temperature, CPU and memory load), HDMI link and video signal diagnostics (resolution, frame rate, HDR/Dolby Vision, VRR, ALLM), OLED panel health (cumulative hours, pixel refresher countdowns, cycle history), and active apps.
 * **Bi-directional Control**: Provides complete local control from your Home Assistant dashboard and automations — power states, input switching, volume and mute, playback controls, picture presets, screen blanking, and launching apps.
-* **Remote & Cloud Control**: With [Home Assistant Cloud](https://www.nabucasa.com/) (Nabu Casa) or your own secure remote connection (WireGuard, Cloudflare Tunnel), you can securely monitor and control your TV from anywhere in the world, without exposing the TV's web dashboard or root shell directly to the internet.
+* **Remote & Cloud Control**: With [Home Assistant Cloud](https://www.nabucasa.com/) (Nabu Casa) or your own secure remote connection (WireGuard, Cloudflare Tunnel), you can securely monitor and control your TV from anywhere in the world, without exposing the TV's root shell to the internet.
 
 Every entity published by the bridge is detailed in [Entities](home-assistant-entities.md), and triggering automations from Magic Remote button presses is covered in [Remote Button Events](home-assistant-remote-buttons.md).
 
@@ -23,7 +23,7 @@ Home Assistant connects to local devices and bridges using standard communicatio
 
 In this setup:
 
-1. **The TV as Publisher & Subscriber**: The TV publishes state updates (such as power state, active input, or volume) whenever they change, and subscribes to command topics to receive actions from Home Assistant. Readings that drift rather than change, such as CPU load, network rate and temperature, are published every 30 seconds by default; the **Telemetry interval** on the Home Assistant tab sets it, and an interval saved earlier stays as it was.
+1. **The TV as Publisher & Subscriber**: The TV publishes state updates (such as power state, active input, or volume) whenever they change, and subscribes to command topics to receive actions from Home Assistant. Readings that drift rather than change, such as CPU load, network rate and temperature, are published every 30 seconds by default; `mqtt.telemetryIntervalMs` in `config.json` sets it.
 2. **The MQTT Broker**: Communication flows through an **MQTT broker** — a lightweight server on your local network that relays messages between devices. The standard choice for Home Assistant is the official [Mosquitto broker add-on](https://github.com/home-assistant/addons/tree/master/mosquitto), which can be installed with a single click.
 3. **Automatic MQTT Discovery**: cleanTV follows Home Assistant's **MQTT Discovery** standard. As soon as the TV connects to the broker, it publishes configuration payloads that automatically register the TV and all its sensors, switches, buttons, and select menus. No manual YAML configuration is required.
 
@@ -42,15 +42,13 @@ Connecting cleanTV to Home Assistant takes only a few minutes.
    - Navigate to **Settings** → **Devices & Services** and ensure the **MQTT** integration is configured (Home Assistant prompts to set it up automatically once Mosquitto is running).
 3. Dedicated MQTT credentials for the TV (recommended; see [Hardening the MQTT bridge](../administration/security.md#hardening-the-mqtt-bridge)).
 
-### Setting it up from the dashboard
+### Setting it up from the TV app
 
-1. Open the dashboard in a browser, then navigate to the **Home Assistant** tab (`/?tab=mqtt`).
-2. Fill in the broker address (a host name or IP address, without `mqtt://`, a path or spaces), port (`1883`), and credentials.
-3. Switch **MQTT bridge** to **On** and save.
+1. Open the cleanTV app on the TV and go to the **MQTT** tab.
+2. Fill in the broker address (a host name or IP address, without `mqtt://`, a path or spaces), the port (empty for `1883`, or `8883` with TLS) and the credentials.
+3. Switch **Publish to an MQTT broker** on and press **Save and restart**.
 
-The server saves `config.json` on the TV and restarts itself; the dashboard reconnects automatically after a few seconds. Home Assistant discovers the TV within seconds of the bridge connecting under **Settings** → **Devices & Services** → **MQTT**.
-
-The MQTT panel displays a live connection visual between the TV and MQTT server, animating telemetry publishes, tracking reachability and round-trip ping latency automatically, and surfacing rejected credentials or unreachable hosts immediately.
+The server saves `config.json` on the TV and restarts itself. Home Assistant discovers the TV within seconds of the bridge connecting, under **Settings** → **Devices & Services** → **MQTT**.
 
 ### Setting it up from a config file
 
@@ -64,38 +62,24 @@ cp config.example.json cleantv/lifecycle/config.json
 
 Set the broker details under `mqtt` and set `enabled` to `true`, then run `cleantv/lifecycle/deploy.sh <tv-ip>`. Leaving `device.name` and `device.model` empty lets the TV report its own model and firmware at runtime.
 
-`deploy.sh` only installs this file if the TV does not already have one, preventing settings saved from the dashboard from being overwritten. To replace an existing configuration, edit it through the dashboard or remove `/var/lib/cleantv/config.json` first.
+`deploy.sh` only installs this file if the TV does not already have one, so settings saved on the TV are not overwritten. To replace an existing configuration, set it on the MQTT tab or remove `/var/lib/cleantv/config.json` first.
 
 ### Multiple TVs on the same broker
 
-Each TV on the same broker needs a unique `topicPrefix` and `device.id`, otherwise they overwrite each other's state and disconnect each other. Both are editable from each TV's own dashboard.
+Each TV on the same broker needs a unique `topicPrefix` and `device.id`, otherwise they overwrite each other's state and disconnect each other. Both are on each TV's MQTT tab.
 
 For config-file deployments, `deploy.sh` checks for `cleantv/lifecycle/config.<tv-ip>.json` before falling back to `cleantv/lifecycle/config.json`, keeping per-TV settings from being overwritten by a shared file.
 
 ### Which settings live where?
 
-The dashboard can change the broker, credentials, topic prefix and device identity — the settings that decide *where* telemetry goes.
-
-`host`, `allowControl`, `allowPower` and `token` are file-only, apart from `host` also being set by the network choice in the TV's first-run setup. They decide *who can reach the server at all*, and a web UI able to widen its own exposure would defeat the point of setting them. `port` can also be changed under **Server and backup** → **Advanced** → **Dashboard port**. `syslog` is file-only too. `allowTileHiding`, `allowExperimentalScreensavers`, `allowNetworkDebugger`, `prometheus.enabled` and `ntp` can be set in `config.json` or from the Server tab, and `iconServer` from the Home Assistant tab ([App icons](#app-icons-for-launchers)).
-
-Edit those in `config.json` and redeploy, or edit `/var/lib/cleantv/config.json` on the TV and restart.
-
-`apps.hosts` is file-only as well. `apps.hosts` lists the hostnames, beyond IP addresses and `localhost`, that may be used to reach the dashboard when installing apps (e.g. `"apps": { "hosts": ["lgtv.local"] }`). `apps.repos` lists further catalogs served over HTTPS in Homebrew Channel format, which the Apps tab's **Other app catalogs** also adds to and removes from. `apps.sideload: true` allows installing from a URL or an uploaded file without a token; with a token set or from the TV itself, it is allowed already.
-
-`fetch.ip` is file-only too: `"fetch": { "ip": "4" }` or `"6"` makes the TV's curl use that address family first. Without it, a connection that fails is retried with `-6`, then `-4`.
-
-`allowPower` defaults to true: who on the network can use controls is decided by network exposure and `token`. Setting `"allowPower": false` hides and refuses power off, power on, and reboot, both in the dashboard and in Home Assistant.
+The MQTT tab sets the broker, the credentials, the topic and discovery prefixes and the device identity. Everything else is set in `/var/lib/cleantv/config.json` on the TV, followed by a restart ([Configuration](../getting-started/install.md#configuration)). Setting `"allowPower": false` hides and refuses power off, power on and reboot in Home Assistant; `"allowControl": false` refuses every command.
 
 > [!NOTE]
 > Give the TV its own MQTT user with a restricted topic ACL rather than reusing the main Home Assistant credentials. See [Hardening the MQTT bridge](../administration/security.md#hardening-the-mqtt-bridge).
 
-### Running one half without the other
-
-The dashboard is always served: the server does not read `web.enabled`, so the file cannot switch it off. MQTT is switched separately by `mqtt.enabled`, which is off by default. For an install driven only from Home Assistant, set `host` to `127.0.0.1` so the dashboard's port is closed to the network; the TV app and MQTT keep working. A dashboard that is open on the network is an unauthenticated control endpoint unless `token` is set.
-
 ### PicCap ambient lighting
 
-[PicCap](https://github.com/TBSniller/piccap) captures the TV's screen for a Hyperion server, which drives an ambient light behind the TV. Where PicCap is installed, the Advanced tab has a **PicCap capture** switch that starts and stops capture, and Home Assistant receives a **PicCap Capture** switch under Controls & Media. Nothing is asked of PicCap on a TV without it. Its Home Assistant entity can be switched off like any other,.
+[PicCap](https://github.com/TBSniller/piccap) captures the TV's screen for a Hyperion server, which drives an ambient light behind the TV. Where PicCap is installed, Home Assistant receives a **PicCap Capture** switch under Controls & Media. Nothing is asked of PicCap on a TV without it. Its entity can be switched off like any other.
 
 The retained state topic `<topicPrefix>/state/piccap/power` carries `ON` or `OFF`, and the command topic `<topicPrefix>/command/piccap/power` accepts `ON` or `OFF` (commands require `allowControl`). Telemetry includes the boolean `piccap.power` while PicCap answers.
 
@@ -117,7 +101,7 @@ Once connected to the MQTT broker, Home Assistant discovers the TV as a single d
 
 ### Entity Selection
 
-You can choose which entity categories are published from the **Home Assistant** tab in the dashboard (`/?tab=mqtt`), or fine-tune individual entities. When a category or entity is disabled, `cleantv` publishes an empty discovery payload so Home Assistant unregisters the entity immediately, without leaving orphaned unavailable entities.
+The categories published are chosen under `mqtt.entities` in `config.json`: each category is `true` or `false`, and `disabled` lists single entity ids to leave out. When a category or entity is disabled, `cleantv` publishes an empty discovery payload so Home Assistant unregisters the entity immediately, without leaving orphaned unavailable entities.
 
 Categories:
 * **Controls & Media** (`controls`): Power, volume, mute, playback buttons, apps, and input sources.
@@ -138,74 +122,9 @@ Where PicCap is installed, a **PicCap Capture** switch is discovered while PicCa
 
 Each TV on the same broker needs a unique `topicPrefix` and `device.id` in its
 config, otherwise they overwrite each other's state and disconnect each other.
-See the README for a config example and the `deploy.sh` per-IP config lookup.
+[Configuration](../getting-started/install.md#configuration) has the keys, and `deploy.sh` picks a per-TV `config.<tv-ip>.json` when one exists.
 
 ---
-
-## App icons for launchers
-
-cleanTV can share the TV's app icons with other devices on the network, so a dashboard or a launcher elsewhere can show the TV's apps as tiles. Home Assistant does not draw them by itself: the **Launch App** entity keeps its one icon and lists apps by name. The icons' addresses arrive as attributes of that entity, for a dashboard card or another app to use.
-
-### Switching it on
-
-1. Open the dashboard's **Home Assistant** tab, set **Share app icons** to **Enabled**, and select **Save & restart**.
-2. The TV then serves each installed app's icon at `http://<tv-ip>:8082/icons/<appId>.png`: the dark-tile icon with the brand's logo where the [app icon set](../development/implementation.md#app-icons) has one, otherwise the icon the app ships with. Anyone on the network can fetch them, and so tell which apps are installed.
-
-### What Home Assistant receives
-
-Open **Launch App** (`select.lg_tv_app`) and expand **Attributes**, or find it under **Developer tools** → **States**:
-
-* **App ids** (`app_ids`): each app's name and its app id, which stays the same when an app's title changes.
-* **App icons** (`app_icons`): each app id and its icon's address, only while icons are shared.
-* **App colors** (`app_colors`): each app id and the background colour the app declares, as `#rrggbb`, where it declares one.
-
-### Adding the icons to a dashboard
-
-1. Open a dashboard, select the pencil (**Edit dashboard**), then **Add card**.
-2. Pick **Manual** at the bottom of the list, which takes the card as YAML.
-3. Paste one of the cards below, change `select.lg_tv_app` to the TV's own entity if its device id is not `lg_tv`, and select **Save**.
-
-Every installed app, with its icon and name:
-
-```yaml
-type: markdown
-title: TV apps
-content: >
-  {% set ids = state_attr('select.lg_tv_app', 'app_ids') or {} %}
-  {% set icons = state_attr('select.lg_tv_app', 'app_icons') or {} %}
-  {% for name, id in ids.items() if id in icons %}
-  <img src="{{ icons[id] }}" height="48" alt=""> {{ name }}
-  {% endfor %}
-```
-
-A row of tiles that each open an app. Each `option` is a name from the Launch App list, and each `image` the address from **App icons**:
-
-```yaml
-type: grid
-columns: 4
-square: true
-cards:
-  - type: picture
-    image: http://192.168.1.20:8082/icons/netflix.png
-    tap_action:
-      action: perform-action
-      perform_action: select.select_option
-      target:
-        entity_id: select.lg_tv_app
-      data:
-        option: Netflix
-  - type: picture
-    image: http://192.168.1.20:8082/icons/youtube.leanback.v4.png
-    tap_action:
-      action: perform-action
-      perform_action: select.select_option
-      target:
-        entity_id: select.lg_tv_app
-      data:
-        option: YouTube
-```
-
-The icons are plain `http`. A browser showing Home Assistant over `https`, as through Home Assistant Cloud, blocks them as mixed content, and the cards show no pictures there.
 
 ## Example automations
 
@@ -267,7 +186,7 @@ action:
 
 Home Assistant Core does not offer native MQTT discovery for `media_player` platforms. To group all the discovered volume, mute, power, playback, and source controls into a single native media player card:
 
-The **Home Assistant configuration** card at the bottom of the Home Assistant tab on the dashboard shows this configuration, and the power switch below, with the topic prefix, device id, name and MAC address of the TV filled in, and a **Copy** button. The text below is the same for a TV with the default device id and prefix.
+The configuration below is for a TV with the default device id and prefix.
 
 Add the following to `configuration.yaml`. Power uses the `LG TV` switch from [Switched off, and back on](#switched-off-and-back-on). The Universal Media Player reads the volume as 0 to 1 and the TV's **Volume** entity is 0 to 100, so a template sensor converts it (`volume_set` converts the other way).
 
@@ -347,11 +266,11 @@ media_player:
 
 ## Switched off, and back on
 
-When the TV is switched off, its entities stay available and show a switched-off TV: **Power** reads off, readings of what is on screen (active app, player state, video signal, HDMI details) read `Off`, and settings that still hold, such as picture mode and volume, keep theirs. While the TV is still up in Active Standby (with **Stay connected when off** on, or during panel compensation), live measurements such as SoC temperature keep reporting, once a minute rather than every 30 seconds, and controls keep working. With **Stay connected when off**, it still sleeps for five hours every night (01:00 to 06:00 unless moved under **Advanced &rarr; Nightly power-down**). Once it is asleep in standby, both are greyed out: a measurement would be stale, and nothing on the TV could act on a control. Everything goes unavailable only if the server stops while the TV is on.
+When the TV is switched off, its entities stay available and show a switched-off TV: **Power** reads off, readings of what is on screen (active app, player state, video signal, HDMI details) read `Off`, and settings that still hold, such as picture mode and volume, keep theirs. While the TV is still up in Active Standby (with LG's Always Ready or Quick Start+ keeping it up, or during panel compensation), live measurements such as SoC temperature keep reporting, once a minute rather than every 30 seconds, and controls keep working. Once it is asleep in standby, both are greyed out: a measurement would be stale, and nothing on the TV could act on a control. Everything goes unavailable only if the server stops while the TV is on.
 
 A TV in standby is asleep and cannot receive commands, so it is switched back on over the network with Wake-on-LAN.
 
-1. Turn on **Wake-on-LAN** on the TV: in the web dashboard under **Advanced &rarr; Power**, on the TV dashboard under **System &rarr; Power**, or in LG's menu under **Settings &rarr; General &rarr; Mobile TV On**. Wake-on-LAN works over Ethernet and, on most models, Wi-Fi.
+1. Turn on **Wake-on-LAN** on the TV, in LG's menu under **Settings &rarr; General &rarr; Mobile TV On**. Wake-on-LAN works over Ethernet and, on most models, Wi-Fi.
 2. In Home Assistant, add the **Wake on LAN** integration (**Settings &rarr; Devices &amp; services &rarr; Add integration &rarr; Wake on LAN**) with the TV's MAC address. The address is listed under **Connections** on the TV's device page in Home Assistant, and as the **MAC Address** sensor.
 
 This creates a button that wakes the TV from standby. To make one switch that shows whether the TV is on and turns it on or off, add a template switch to `configuration.yaml`, with the TV's MAC address:
