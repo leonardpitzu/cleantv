@@ -796,7 +796,6 @@ Json StatsCollector::collect(const Json &system) {
     out.set("signal", Json());
     out.set("signal_timing", Json());
     out.set("hdmi_diag", Json());
-    out.set("source_frame_rate", Json());
     out.set("signal_format", Json());
     out.set("hdmi_links", Json());
     out.set("hdmi_sources", Json());
@@ -893,11 +892,8 @@ Json StatsCollector::collect(const Json &system) {
         powerState.set("onTime", on.isObject() ? on["onTime"] : Json());
     }
     out.set("powerState", powerState);
-    const bool screenSaver = isScreenSaverState(powerState) ||
-                             (deps_.screensaverLaunched && deps_.screensaverLaunched());
+    const bool screenSaver = isScreenSaverState(powerState);
     out.set("screenSaver", Json::flag(screenSaver));
-    out.set("screensaverMode", Json::text(deps_.screensaverMode ? deps_.screensaverMode() : "stock"));
-    out.set("screensaverLevel", Json::text(deps_.screensaverLevel ? deps_.screensaverLevel() : "dim"));
 
     // The whole category, for the sleep timer and LG's On and Off Timers.
     {
@@ -1120,7 +1116,6 @@ Json StatsCollector::collect(const Json &system) {
     const bool screenOff = screenSaver || (powerState.isObject() &&
         ((powerState["screenOn"].isBoolean() && !powerState["screenOn"].boolean()) ||
          lowerText(powerState["raw"].string()) == "off"));
-    bool inputShown = false;
     if (app.isObject() && service::javascriptTruthy(app["appId"])) {
         const std::string appId = service::javascriptString(app["appId"]);
         const std::string shortApp = names::shortAppId(appId, inputAliases_);
@@ -1134,7 +1129,6 @@ Json StatsCollector::collect(const Json &system) {
         out.set("display_title", Json::text(isInput ? names::inputTitle(shortApp, mapped) : title));
         const Json port = names::hdmiPort(shortApp);
         if (port.isNumber() && !screenOff) {
-            inputShown = true;
             const int number = static_cast<int>(port.number());
             const Json receiverValue = receiverMap[std::to_string(number)];
             Json signal, timing, diag;
@@ -1181,10 +1175,6 @@ Json StatsCollector::collect(const Json &system) {
         out.set("signal", Json());
         out.set("signal_timing", Json());
         out.set("hdmi_diag", Json());
-    }
-    if (deps_.sourceFrameRate && app.isObject() && app["appId"].isString()) {
-        const Json rate = deps_.sourceFrameRate(inputShown ? app["appId"].string() : std::string());
-        out.set("source_frame_rate", rate.valid() ? rate : Json());
     }
     {
         Json video;

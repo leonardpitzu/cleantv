@@ -68,15 +68,17 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    check(haDiscoveryTemplates().size() == 114,
+    check(haDiscoveryTemplates().size() == 113,
           "discovery templates do not cover all current entities");
-    check(baseline.publish.size() == 114,
+    check(baseline.publish.size() == 113,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear.size() == 8,
+    check(baseline.clear.size() == 9,
           "baseline discovery batch did not clear every retired entity");
     check(baseline.clear[6] == "homeassistant/button/lg_tv/power_on/config" &&
               baseline.clear[7] == "homeassistant/button/lg_tv/power_off/config",
           "the Power On and Power Off buttons the power switch replaced were not cleared");
+    check(baseline.clear[8] == "homeassistant/select/lg_tv/screensaver_mode/config",
+          "the Screen Saver Mode select cleanTV dropped was not cleared");
     check(baseline.publish.front().topic ==
               "homeassistant/sensor/lg_tv/soc_temperature/config",
           "baseline discovery topic changed");
@@ -113,7 +115,7 @@ int main(int argc, char **argv) {
         "{\"name\":\"Living Room\",\"model\":\"OLED C2\","
         "\"manufacturer\":\"LG\",\"sw_version\":\"webOS 9\"}");
     const HaDiscoveryBatch filtered = buildHaDiscoveryBatch(custom);
-    check(filtered.publish.size() == 110,
+    check(filtered.publish.size() == 109,
           "capability and user configuration filters changed the entity set");
     check(filtered.publish.front().topic == "ha/sensor/living_room/soc_temperature/config",
           "custom discovery prefix or device id was not applied");
@@ -122,7 +124,7 @@ int main(int argc, char **argv) {
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 12,
+    check(filtered.clear.size() == 13,
           "withheld and retired discovery topics were not scheduled for cleanup");
     check(haDefaultEntityId("sensor", " Living Room!TV ", "cpu_load") ==
               "sensor.living_room_tv_cpu_load",

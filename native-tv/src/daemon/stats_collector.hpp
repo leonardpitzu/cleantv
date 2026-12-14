@@ -39,11 +39,6 @@ struct StatsDeps {
     std::function<Json()> liveMedia;
     std::function<Json()> adBlock; // {enabled, count}
     std::function<Json()> powerOn; // {onReason, onTime}
-    std::function<std::string()> screensaverMode;
-    std::function<std::string()> screensaverLevel;
-    std::function<bool()> screensaverLaunched;
-    // The frame rate of the HDMI source on screen, or invalid Json.
-    std::function<Json(const std::string &appId)> sourceFrameRate;
     // Whether the panel is OLED, settled once known (false while undecided).
     std::function<bool()> isOled;
     // The OLED panel's wear figures; only asked on an OLED.

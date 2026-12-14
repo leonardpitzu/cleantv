@@ -1891,52 +1891,6 @@ const Json &templates() {
     }
   },
   {
-    "type": "select",
-    "id": "screensaver_mode",
-    "conf": {
-      "name": "Screen Saver",
-      "command_topic": "tv/command/screensaverMode",
-      "state_topic": "tv/telemetry",
-      "options": [
-        "LG default",
-        "Clock",
-        "Clock with date",
-        "Black screen",
-        "Starfield",
-        "Fireworks",
-        "Bokeh",
-        "Harmonograph",
-        "Filament",
-        "Currents",
-        "Veils",
-        "Incense",
-        "Murmuration",
-        "Vortex",
-        "Neo",
-        "Tesseract",
-        "Panel vitals"
-      ],
-      "command_template": "{{ {\"LG default\":\"stock\",\"Clock\":\"clock\",\"Clock with date\":\"clock-date\",\"Black screen\":\"black\",\"Starfield\":\"starfield\",\"Fireworks\":\"fireworks\",\"Bokeh\":\"bokeh\",\"Harmonograph\":\"harmonograph\",\"Filament\":\"filament\",\"Currents\":\"currents\",\"Veils\":\"veils\",\"Incense\":\"incense\",\"Murmuration\":\"murmuration\",\"Vortex\":\"vortex\",\"Neo\":\"neo\",\"Tesseract\":\"tesseract\",\"Panel vitals\":\"vitals\"}[value] }}",
-      "value_template": "{{ {\"stock\":\"LG default\",\"clock\":\"Clock\",\"clock-date\":\"Clock with date\",\"black\":\"Black screen\",\"starfield\":\"Starfield\",\"fireworks\":\"Fireworks\",\"bokeh\":\"Bokeh\",\"harmonograph\":\"Harmonograph\",\"filament\":\"Filament\",\"currents\":\"Currents\",\"veils\":\"Veils\",\"incense\":\"Incense\",\"murmuration\":\"Murmuration\",\"vortex\":\"Vortex\",\"neo\":\"Neo\",\"tesseract\":\"Tesseract\",\"vitals\":\"Panel vitals\"}.get(value_json.get('screensaverMode'), \"LG default\") }}",
-      "icon": "mdi:television-shimmer",
-      "unique_id": "lg_tv_screensaver_mode",
-      "default_entity_id": "select.lg_tv_screensaver_mode",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
     "type": "switch",
     "id": "ad_blocker",
     "conf": {

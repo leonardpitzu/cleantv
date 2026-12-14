@@ -370,7 +370,8 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
         {"sensor", "oled_screen_shift"}, {"sensor", "oled_logo_dimming"},
         {"sensor", "oled_light"}, {"sensor", "hdmi_cable_errors"},
         {"sensor", "soc_current"}, {"binary_sensor", "standby_stuck"},
-        {"button", "power_on"}, {"button", "power_off"}
+        {"button", "power_on"}, {"button", "power_off"},
+        {"select", "screensaver_mode"}
     };
     for (const auto &entity : retired)
         batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));

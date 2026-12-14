@@ -196,12 +196,6 @@ const Json &catalogueData() {
     "cat": "controls"
   },
   {
-    "id": "screensaver_mode",
-    "type": "select",
-    "name": "Screen Saver Mode",
-    "cat": "controls"
-  },
-  {
     "id": "restart",
     "type": "button",
     "name": "Restart",

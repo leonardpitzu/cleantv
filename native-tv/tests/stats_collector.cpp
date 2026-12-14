@@ -86,7 +86,6 @@ struct Tv {
     std::string host;
     int hostAsked = 0;
     bool mediaSeen = false;
-    bool saverLaunched = false;
     int mediaSeenCalls = 0;
     std::vector<Json> hdmiSeen;
     std::unique_ptr<StatsCollector> collector;
@@ -135,7 +134,6 @@ struct Tv {
         d.noteHdmiSeen = [this](const Json &diag) { hdmiSeen.push_back(diag); };
         d.noteMediaSeen = [this]() { ++mediaSeenCalls; mediaSeen = true; };
         d.hasMediaState = [this]() { return mediaSeen; };
-        d.screensaverLaunched = [this]() { return saverLaunched; };
         d.nowMs = [this]() { return now; };
         d.isoTime = [](long long ms) { return std::to_string(ms); };
         collector.reset(new StatsCollector(d));
@@ -413,15 +411,13 @@ void alwaysReadyDisplayIsItsOwnPowerState() {
     check(second["powerState"]["raw"].string() == "Always Ready", "then the display reads as its own state");
 }
 
-void screenSaverFromPowerStateOrMarker() {
+void screenSaverFromPowerState() {
     Tv tv;
     tv.say(kPower, "{\"returnValue\":true,\"state\":\"Screen Saver\"}");
     check(tv.collect()["screenSaver"].boolean(), "the power state says so");
-    Tv marked;
-    marked.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
-    check(!marked.collect()["screenSaver"].boolean(), "not while the TV is simply on");
-    marked.saverLaunched = true;
-    check(marked.later()["screenSaver"].boolean(), "the launched marker says so");
+    Tv on;
+    on.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
+    check(!on.collect()["screenSaver"].boolean(), "not while the TV is simply on");
 }
 
 // ---- play state -------------------------------------------------------------
@@ -1009,7 +1005,7 @@ int main() {
         {"power: no answer is not off", noPowerAnswerIsNotOff},
         {"power: processing stands in for state", powerFallsBackToProcessing},
         {"power: Always Ready is its own state", alwaysReadyDisplayIsItsOwnPowerState},
-        {"power: screen saver from state or marker", screenSaverFromPowerStateOrMarker},
+        {"power: screen saver from the power state", screenSaverFromPowerState},
         {"play state: remembered, then idle", playStateRemembersAndReadsIdle},
         {"play state: stays after a restart", playStateStaysAfterRestart},
         {"play state: com.webos.media without acb", playStateFromMediaServiceWithoutAcb},
