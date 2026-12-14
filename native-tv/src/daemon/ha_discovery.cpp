@@ -306,8 +306,8 @@ bool explicitlyIncluded(const Json &entity, const HaDiscoveryOptions &options,
     const std::string id = entity["id"].string();
     if (options.applyCapabilities && !allowed.count(type + "." + id))
         return false;
-    if (!options.allowPower && type == "button" &&
-        (id == "restart" || id == "power_off" || id == "power_on"))
+    if (!options.allowPower &&
+        ((type == "button" && id == "restart") || (type == "switch" && id == "power_switch")))
         return false;
     if (!options.piccap && type == "switch" && id == "piccap")
         return false;
@@ -369,7 +369,8 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
     static const char *const retired[][2] = {
         {"sensor", "oled_screen_shift"}, {"sensor", "oled_logo_dimming"},
         {"sensor", "oled_light"}, {"sensor", "hdmi_cable_errors"},
-        {"sensor", "soc_current"}, {"binary_sensor", "standby_stuck"}
+        {"sensor", "soc_current"}, {"binary_sensor", "standby_stuck"},
+        {"button", "power_on"}, {"button", "power_off"}
     };
     for (const auto &entity : retired)
         batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));

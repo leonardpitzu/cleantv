@@ -160,6 +160,13 @@ OLED65G5WUA (webOS 10) on optical showed a level of 10 that no change moved.
 So when the TV refuses a volume or mute change with "Current Scenario doesn't
 support", the volume counts as not changeable until the sound goes elsewhere.
 
+A mute on a Bluetooth output (`bt_soundbar`, `tv_speaker_bluetooth`,
+`tv_speaker_bt_surround`, by the same service's `soundOutput`) is sent as the
+remote's mute key, 113 through `com.webos.service.networkinput/test/sendKeyCode`,
+because `com.webos.audio/setMuted` leaves the speaker playing. The key toggles,
+so it is pressed only when the service's `muteStatus` differs from the state
+asked for. Other outputs, a refused key, or no `muteStatus` keep `setMuted`.
+
 The TV's DNS name in the stats, `hostname`, is a reverse lookup of its IPv4
 address on the home network, `address`. It is looked up in the background and
 never on a request: the stats carry the cached answer, and the first after a

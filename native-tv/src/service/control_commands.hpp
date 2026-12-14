@@ -19,6 +19,12 @@ struct PowerTimerChange {
 int controlVolumeTarget(const Json &value);
 int controlVolumeStep(const Json &value);
 bool controlMuteTarget(const Json &value);
+// How a mute change is sent, from `com.webos.service.audio/master/getVolume`'s
+// volumeStatus. setMuted leaves a Bluetooth speaker playing (webOS 11.2, a G3);
+// the remote's mute key (113) silences it, but toggles, so it is pressed only when
+// the reported state differs from the target.
+enum class MuteRoute { SetMuted, AlreadySet, RemoteKey };
+MuteRoute controlMuteRoute(const Json &volumeStatus, bool target);
 // Matches the legacy notification toast's String(value || 'hello') and
 // 120 UTF-16-code-unit limit while keeping UTF-8 code points intact.
 std::string controlToastMessage(const Json &value);

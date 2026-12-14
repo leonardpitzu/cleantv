@@ -208,15 +208,9 @@ const Json &catalogueData() {
     "cat": "controls"
   },
   {
-    "id": "power_off",
-    "type": "button",
-    "name": "Power Off",
-    "cat": "controls"
-  },
-  {
-    "id": "power_on",
-    "type": "button",
-    "name": "Power On",
+    "id": "power_switch",
+    "type": "switch",
+    "name": "Power Switch",
     "cat": "controls"
   },
   {

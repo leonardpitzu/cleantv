@@ -1535,6 +1535,9 @@ Measured on 21 October 2026, seconds after power-on.
   playing and `com.webos.service.apiadapter/audio/getMute` stays false.
   `apiadapter/audio/setMute { mute }` mutes it and shows LG's mute icon.
   Switching on from standby, or a reboot, clears the mute.
+- On a G3 (webOS 11.2.0) with a Bluetooth speaker (`bt_soundbar`), `setMuted`
+  shows LG's mute icon and the stats report it muted, but the speaker keeps
+  playing. The remote's own mute key silences it.
 - With sound through an ARC soundbar (`external_arc`),
   `com.webos.audio/setVolume` left the volume as it was. Not looked into
   further.

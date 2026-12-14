@@ -54,6 +54,36 @@ int main() {
               !service::controlMuteTarget(Json::numeric(0)) &&
               !service::controlMuteTarget(Json::parse("null")),
           "mute preserves exact string matching and false defaults");
+    {
+        const auto status = [](const char *output, bool muted) {
+            Json value = Json::object();
+            value.set("soundOutput", Json::text(output));
+            value.set("muteStatus", Json::flag(muted));
+            return value;
+        };
+        using service::MuteRoute;
+        check(service::controlMuteRoute(status("bt_soundbar", false), true) ==
+                      MuteRoute::RemoteKey &&
+                  service::controlMuteRoute(status("tv_speaker_bluetooth", true), false) ==
+                      MuteRoute::RemoteKey &&
+                  service::controlMuteRoute(status("tv_speaker_bt_surround", false), true) ==
+                      MuteRoute::RemoteKey,
+              "a Bluetooth output is muted with the remote's key");
+        check(service::controlMuteRoute(status("bt_soundbar", true), true) ==
+                      MuteRoute::AlreadySet &&
+                  service::controlMuteRoute(status("bt_soundbar", false), false) ==
+                      MuteRoute::AlreadySet,
+              "the toggling key is not pressed when the state already matches");
+        Json unknownState = Json::object();
+        unknownState.set("soundOutput", Json::text("bt_soundbar"));
+        check(service::controlMuteRoute(status("tv_speaker", false), true) ==
+                      MuteRoute::SetMuted &&
+                  service::controlMuteRoute(status("external_arc", false), true) ==
+                      MuteRoute::SetMuted &&
+                  service::controlMuteRoute(unknownState, true) == MuteRoute::SetMuted &&
+                  service::controlMuteRoute(Json(), true) == MuteRoute::SetMuted,
+              "other outputs, or no mute state to compare, keep setMuted");
+    }
     check(service::controlToastMessage(Json::text("")) == "hello" &&
               service::controlToastMessage(Json::flag(false)) == "hello" &&
               service::controlToastMessage(Json::numeric(0)) == "hello" &&

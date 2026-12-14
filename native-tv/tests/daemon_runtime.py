@@ -5036,7 +5036,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     "controls", "oled", "video", "system", "diagnostics"])
                 self.assertEqual(categories[0]["name"], "Controls & Media")
                 catalogue = mqtt["entityCatalogue"]
-                self.assertEqual(len(catalogue), 115)
+                self.assertEqual(len(catalogue), 114)
                 self.assertEqual(catalogue[0], {
                     "id": "display_panel", "type": "switch",
                     "name": "Display Panel", "cat": "controls"})
@@ -10180,6 +10180,33 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(status, 200, body.decode("utf-8", "replace"))
                 self.assertEqual(json.loads(body)["volume_control"], "none",
                                  "a refusal for this output must stop offering volume")
+            finally:
+                self.stop_control_daemon(process)
+
+    def test_native_mute_presses_the_remote_key_for_bluetooth(self):
+        # setMuted leaves a Bluetooth speaker playing; the remote's mute key (113)
+        # silences it, and since it toggles it is pressed only for a change.
+        with tempfile.TemporaryDirectory(prefix="nativetv-native-bt-mute-") as folder:
+            process, request, details = self.start_control_daemon(
+                folder, {"NATIVETV_FAKE_LUNA_MODE": "bluetooth-mute"})
+            try:
+                def mute(value):
+                    status, body = request("/api/control", "POST",
+                                           {"action": "mute", "value": value})
+                    self.assertEqual(status, 200, body.decode("utf-8", "replace"))
+                    self.assertEqual(json.loads(body), {"ok": True})
+                    calls = [json.loads(line) for line in details.read_text().splitlines()]
+                    self.assertFalse([call for call in calls
+                                      if call["uri"] == "com.webos.audio/setMuted"],
+                                     "setMuted is not used for a Bluetooth output")
+                    return [call for call in calls if call["uri"] ==
+                            "com.webos.service.networkinput/test/sendKeyCode" and
+                            call["payload"] == {"keyCode": 113}]
+
+                self.assertEqual(len(mute("ON")), 1, "muting presses the key once")
+                self.assertEqual(len(mute("ON")), 1, "an unchanged state presses nothing")
+                self.assertEqual(len(mute("OFF")), 2, "unmuting presses it again")
+                self.assertEqual(len(mute("OFF")), 2, "an unchanged state presses nothing")
             finally:
                 self.stop_control_daemon(process)
 

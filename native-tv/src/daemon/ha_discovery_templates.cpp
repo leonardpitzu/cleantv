@@ -2420,38 +2420,18 @@ const Json &templates() {
     }
   },
   {
-    "type": "button",
-    "id": "power_off",
+    "type": "switch",
+    "id": "power_switch",
     "conf": {
-      "name": "Power Off TV",
-      "command_topic": "tv/command/powerOff",
+      "name": "TV Power",
+      "command_topic": "tv/command/power_switch",
+      "state_topic": "tv/telemetry",
+      "value_template": "{{ \"OFF\" if value_json.get('tvOff') else \"ON\" }}",
+      "payload_on": "ON",
+      "payload_off": "OFF",
       "icon": "mdi:power",
-      "unique_id": "lg_tv_power_off",
-      "default_entity_id": "button.lg_tv_power_off",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (tvweb)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "button",
-    "id": "power_on",
-    "conf": {
-      "name": "Power On TV",
-      "command_topic": "tv/command/powerOn",
-      "icon": "mdi:power",
-      "unique_id": "lg_tv_power_on",
-      "default_entity_id": "button.lg_tv_power_on",
+      "unique_id": "lg_tv_power_switch",
+      "default_entity_id": "switch.lg_tv_power_switch",
       "device": {
         "identifiers": [
           "lg_tv"

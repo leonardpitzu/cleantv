@@ -12934,9 +12934,33 @@ void HttpFrontDoor::setControl(HttpExchange &exchange, bool fromMqtt) const {
                           powerTimerAction
                     ? "system-settings"
                 : screenOffAction || screenOnAction ? "tv-screen" : "control";
-            answered = command(policyAction, uri, requestPayload, resource,
-                               powerOffAction || powerOnAction, reply);
-            succeeded = answered && reply.response["returnValue"].boolean();
+            service::MuteRoute muteRoute = service::MuteRoute::SetMuted;
+            if (muteAction) {
+                LunaReply current;
+                if (waitForLuna(luna_, "com.webos.service.audio/master/getVolume",
+                                Json::object(), current))
+                    muteRoute = service::controlMuteRoute(
+                        current.response["volumeStatus"], mute);
+                if (muteRoute == service::MuteRoute::AlreadySet) {
+                    reply = current;
+                    answered = true;
+                    succeeded = true;
+                } else if (muteRoute == service::MuteRoute::RemoteKey) {
+                    Json keyRequest = Json::object();
+                    keyRequest.set("keyCode", Json::numeric(113));
+                    answered = command(policyAction,
+                                       "com.webos.service.networkinput/test/sendKeyCode",
+                                       keyRequest, resource, false, reply);
+                    succeeded = answered && reply.response["returnValue"].boolean();
+                    if (!succeeded)
+                        muteRoute = service::MuteRoute::SetMuted;
+                }
+            }
+            if (muteRoute == service::MuteRoute::SetMuted) {
+                answered = command(policyAction, uri, requestPayload, resource,
+                                   powerOffAction || powerOnAction, reply);
+                succeeded = answered && reply.response["returnValue"].boolean();
+            }
             if (sleepTimerAction && !succeeded) {
                 // Writing the sleepTimer setting does not start LG's countdown
                 // on webOS 11.2; it is kept for a TV whose agent lacks the method.

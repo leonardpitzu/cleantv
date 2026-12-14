@@ -124,6 +124,7 @@ int main(int argc, char **argv) {
     bool previousSoundOutputWrite = false;
     bool previousPiccapRunning = false;
     size_t previousHomeAdds = 0;
+    size_t previousMuteKeys = 0;
     std::vector<std::pair<std::string, std::string>> homePoints = {
         {"com.webos.app.hdmi2", "200"}};
     if (!logPath.empty()) {
@@ -151,6 +152,10 @@ int main(int argc, char **argv) {
                 record["payload"]["category"].string() == "sound" &&
                 record["payload"]["settings"]["soundOutput"].isString())
                 previousSoundOutputWrite = true;
+            if (record["uri"].string() ==
+                    "com.webos.service.networkinput/test/sendKeyCode" &&
+                record["payload"]["keyCode"].number() == 113)
+                ++previousMuteKeys;
             if (record["uri"].string() == "org.webosbrew.piccap.service/start")
                 previousPiccapRunning = true;
             else if (record["uri"].string() == "org.webosbrew.piccap.service/stop")
@@ -926,6 +931,16 @@ int main(int argc, char **argv) {
           startsWith(uri, "com.webos.service.systemservice/")))) {
         reply.set("returnValue", Json::flag(false));
         reply.set("errorText", Json::text("Service does not exist"));
+    } else if (mode == "bluetooth-mute" &&
+               uri == "com.webos.service.audio/master/getVolume") {
+        // A Bluetooth speaker: the remote's mute key toggles the TV's mute, so the
+        // state is the parity of the keys sent.
+        Json status = Json::object();
+        status.set("volume", Json::numeric(22));
+        status.set("muteStatus", Json::flag(previousMuteKeys % 2 == 1));
+        status.set("soundOutput", Json::text("bt_soundbar"));
+        reply.set("returnValue", Json::flag(true));
+        reply.set("volumeStatus", status);
     } else if (mode == "audio-unknown-method" &&
                uri == "com.webos.service.audio/master/getVolume") {
         reply.set("returnValue", Json::flag(false));

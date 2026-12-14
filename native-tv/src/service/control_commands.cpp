@@ -146,6 +146,18 @@ bool controlMuteTarget(const Json &value) {
     return value.string() == "true" || value.string() == "ON" || value.string() == "1";
 }
 
+MuteRoute controlMuteRoute(const Json &volumeStatus, bool target) {
+    const Json output = volumeStatus["soundOutput"];
+    const Json muted = volumeStatus["muteStatus"];
+    if (!output.isString() || !muted.isBoolean())
+        return MuteRoute::SetMuted;
+    const std::string &id = output.string();
+    if (id != "bt_soundbar" && id != "tv_speaker_bluetooth" &&
+        id != "tv_speaker_bt_surround")
+        return MuteRoute::SetMuted;
+    return muted.boolean() == target ? MuteRoute::AlreadySet : MuteRoute::RemoteKey;
+}
+
 std::string controlToastMessage(const Json &value) {
     const bool falsy = !value.valid() ||
         (value.isBoolean() && !value.boolean()) ||
