@@ -38,10 +38,10 @@ jobs:
 
       # Preinstalled on ubuntu-latest.
       - name: shell scripts
-        run: shellcheck native-tv/lifecycle/deploy.sh native-tv/lifecycle/cleantvctl native-tv/lifecycle/50-cleantv.sh hbc/install.sh scripts/tvstats.sh
+        run: shellcheck cleantv/lifecycle/deploy.sh cleantv/lifecycle/cleantvctl cleantv/lifecycle/50-cleantv.sh hbc/install.sh scripts/tvstats.sh
 
       - name: entity templates resolve against fixture
-        run: ./scripts/check-entities.py --stats native-tv/tests/fixtures/tv/stats-b8-webos4.json
+        run: ./scripts/check-entities.py --stats cleantv/tests/fixtures/tv/stats-b8-webos4.json
 
       # An install of the last Node release is cleaned at the first start.
       - name: every file the last Node release installed is shipped or retired

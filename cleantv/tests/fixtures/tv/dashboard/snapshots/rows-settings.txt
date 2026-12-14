@@ -1,0 +1,9 @@
+== This dashboard
+toggle  Web dashboard = On [on] -> Turn off <globe>
+link    Address = http://192.168.1.50:3000 -> Open <globe>
+link    Home Assistant = Connected -> Open <ha>
+link    TV theme = Google TV -> Open <palette>
+link    Theme = Dark -> Open <palette>
+link    cleanTV Home = Open -> Open <globe>
+== About
+info    cleanTV version = 0.126.0 <info>

@@ -3,7 +3,7 @@
 # per thread of cleantv-daemon, and the total. A thread near 20 a second is a 50 ms poll loop.
 # Reads /proc over SSH; nothing on the TV is changed.
 #
-#   NATIVETV_SSH_KEY=~/.ssh/lg_tv_root NATIVETV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
+#   CLEANTV_SSH_KEY=~/.ssh/lg_tv_root CLEANTV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
 #     ./scripts/tv-wakeups.sh <tv-ip> [--seconds 20]
 
 set -u
@@ -21,8 +21,8 @@ done
 case "$SECS" in ''|*[!0-9]*) echo "--seconds takes a whole number" >&2; exit 2 ;; esac
 
 SSH_OPTS=(-o ConnectTimeout=6 -o BatchMode=yes)
-[ -n "${NATIVETV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$NATIVETV_SSH_KEY" -o IdentitiesOnly=yes)
-[ -n "${NATIVETV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$NATIVETV_KNOWN_HOSTS")
+[ -n "${CLEANTV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$CLEANTV_SSH_KEY" -o IdentitiesOnly=yes)
+[ -n "${CLEANTV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$CLEANTV_KNOWN_HOSTS")
 
 # Runs on the TV: busybox ash, so arithmetic goes through awk.
 ssh "${SSH_OPTS[@]}" "root@$TV" "SECS=$SECS sh -s" <<'EOF'

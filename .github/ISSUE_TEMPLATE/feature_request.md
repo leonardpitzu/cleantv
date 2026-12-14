@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: An idea for Native Tv
+about: An idea for cleanTV
 labels: enhancement
 ---
 

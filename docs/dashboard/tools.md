@@ -1,5 +1,5 @@
 ---
-description: "Read an LG webOS TV's system, Native Tv and kernel logs from a browser, without SSH."
+description: "Read an LG webOS TV's system, cleanTV and kernel logs from a browser, without SSH."
 ---
 
 # System tools & logs
@@ -11,7 +11,7 @@ Under its title, the tab says whether these logs are also sent to a log server o
 ### Log sources
 
 * **System (`/var/log/messages`)**: webOS system daemon logs written by PmLogDaemon, tracking system services (e.g. `sam`, `audiooutputd`, `pqcontroller`, `fancontroller`).
-* **Native Tv (`/var/lib/cleantv/cleantv.log`)**: Output from the Native Tv server, stamped with the TV's uptime so it interleaves with the other sources, and tagged `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]`. When the file has just been trimmed, the lines kept from before are shown with it. A crash is written as `fatal:` lines with the error, its stack and the memory in use.
+* **cleanTV (`/var/lib/cleantv/cleantv.log`)**: Output from the cleanTV server, stamped with the TV's uptime so it interleaves with the other sources, and tagged `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]`. When the file has just been trimmed, the lines kept from before are shown with it. A crash is written as `fatal:` lines with the error, its stack and the memory in use.
 * **Kernel (`dmesg`)**: Linux kernel ring buffer, covering device drivers, thermal alerts, USB events, and network interfaces.
 
 ### Inspection features
@@ -25,7 +25,7 @@ Under its title, the tab says whether these logs are also sent to a log server o
 
 ### Log levels
 
-How much the Native Tv server writes is set in `/var/lib/cleantv/config.json`:
+How much the cleanTV server writes is set in `/var/lib/cleantv/config.json`:
 
 ```json
 "logging": { "level": "info" }

@@ -3,7 +3,7 @@
 # entity that has gone without being listed here. Lines can be cleared once
 # the release that removed the entity is out.
 sensor.soc_current  read the SoC's factory leakage figures, fixed per chip, not a live current draw (#476)
-update.server_update  Native Tv self-updater removed in native migration Phase 1
-update.lg_tv_server_update  Native Tv self-updater removed in native migration Phase 1
+update.server_update  cleanTV self-updater removed in native migration Phase 1
+update.lg_tv_server_update  cleanTV self-updater removed in native migration Phase 1
 button.power_on  replaced by switch.power_switch, one entity that shows and sets the TV's power (#83)
 button.power_off  replaced by switch.power_switch, one entity that shows and sets the TV's power (#83)

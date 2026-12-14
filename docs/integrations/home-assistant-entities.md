@@ -1,5 +1,5 @@
 ---
-description: "Every Home Assistant entity Native Tv publishes for an LG webOS TV over MQTT."
+description: "Every Home Assistant entity cleanTV publishes for an LG webOS TV over MQTT."
 ---
 
 # Home Assistant entities

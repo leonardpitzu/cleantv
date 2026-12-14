@@ -4,11 +4,11 @@ Text shown on the phone and computer dashboard is written in English where it is
 used, with a key next to it. The key names the string, so the same words are used
 wherever it appears, and `scripts/check-strings.py` catches the ones that drift
 apart. A translation is a file that maps the same keys to another language, in
-`native-tv/assets/i18n/<lang>.json`. English needs no file, so reading the markup
+`cleantv/assets/i18n/<lang>.json`. English needs no file, so reading the markup
 or the script shows the real words. There are nine: [Spanish](#spanish), and
 [eight more](#the-other-languages) that came from Glasshouse.
 
-The pages the TV's own browser shows (`native-tv/assets/google-tv/`) and the native
+The pages the TV's own browser shows (`cleantv/assets/google-tv/`) and the native
 TV client are English only. So are Home Assistant entity names, MQTT topics and
 the logs, and the "Can't reach the TV" page of the dashboard's service worker
 (`assets/pwa/sw.js`), which has to work with no TV to fetch a dictionary from.
@@ -40,10 +40,10 @@ named placeholders:
 t('server.install', 'Install v{version}', { version: v })
 ```
 
-`t()` is in `native-tv/web/ui/i18n.js`. It returns the translation when the page
+`t()` is in `cleantv/web/ui/i18n.js`. It returns the translation when the page
 is in another language and the dictionary has one for this English, and the English
 otherwise, with the placeholders filled either way. The TV pages' `t()` is in
-`native-tv/assets/google-tv/shared/common.js` and only fills the English.
+`cleantv/assets/google-tv/shared/common.js` and only fills the English.
 
 A new string shows in English in every language until it is translated, which is
 not a fault: see [Keeping a translation current](#keeping-a-translation-current).
@@ -79,7 +79,7 @@ key.
 ## Messages from the server
 
 Text the server sends a page - an error, a screen saver's name or timer choice, an agreement's
-description - is written with `say::msg()`, from `native-tv/src/domain/say.hpp`:
+description - is written with `say::msg()`, from `cleantv/src/domain/say.hpp`:
 
 ```cpp
 say::msg("srv.install.busy", "an install is already in progress")
@@ -95,13 +95,13 @@ The check reads those pairs too.
 
 `say::msg()` returns the English, so the server, Home Assistant, MQTT and the log
 all carry on in English. When a page is in another language it sends
-`X-Native-Tv-Lang: es` on its own requests, and `HttpExchange::respond()` swaps the
+`X-CleanTV-Lang: es` on its own requests, and `HttpExchange::respond()` swaps the
 messages in the JSON it answers with for their translations, from the same file
 the page uses. The daemon lists `assets/i18n/` at start and reads a language's file the first time a page asks for
 it, so the TV keeps in memory only the dictionaries that dashboards use.
 
 Only fields a page shows are changed (`error`, `label`, `title` and the rest of
-`displayField()` in `native-tv/src/domain/say.cpp`), and only strings
+`displayField()` in `cleantv/src/domain/say.cpp`), and only strings
 `say::msg()` made, so a raw value that reads the same as a message, such as a TV
 state, is left alone. Anything that is not JSON, `/api/logs` and the answers to
 requests with no language header go out as they are. A name that is a value in
@@ -116,7 +116,7 @@ are given.
 ## The language
 
 The page follows `?lang=es`, then the choice stored by the **Language** list on the
-[Server tab](../dashboard/server.md#native-tv) (Auto, English or a language named in its
+[Server tab](../dashboard/server.md#cleantv) (Auto, English or a language named in its
 own words, in the browser's `localStorage` as `lang`), then the browser's own language. A
 language with no file is English. Changing the list stores the choice, drops `?lang=` from
 the address and reloads, since `i18n.js` reads the dictionary once, before the page's
@@ -125,11 +125,11 @@ scripts run, so the first paint is in one language.
 A code is two letters, or two with a region, as `pt-br`, where a region's language differs
 enough to have a file of its own. Only that region's browsers (`pt-BR`) and `?lang=pt-br`
 choose it; any other region of the language, such as `pt-PT` or `es-MX`, takes the file with
-two letters, when there is one. The page sends the whole code in `X-Native-Tv-Lang`, and the
+two letters, when there is one. The page sends the whole code in `X-CleanTV-Lang`, and the
 daemon reads `<xx>.json` and `<xx>-<yy>.json` alike.
 
 A language written right to left is listed in `RTL` in `i18n.js`. The page then gets
-`dir="rtl"`, which the rules marked `[dir="rtl"]` in `native-tv/web/ui/ui.css` answer: the flex
+`dir="rtl"`, which the rules marked `[dir="rtl"]` in `cleantv/web/ui/ui.css` answer: the flex
 and grid rows reverse by themselves, so those rules only mirror what names a side (an
 offset, a margin, an alignment, a switch's knob) and keep a slider as it is, since its fill and
 the number beside it grow to the right. Keyed text takes the direction of its own words, so English
@@ -173,13 +173,13 @@ string that was removed is deleted.
 
 ## Adding a language
 
-1. `./scripts/check-strings.py --template > native-tv/assets/i18n/<lang>.json` writes
+1. `./scripts/check-strings.py --template > cleantv/assets/i18n/<lang>.json` writes
    every key with its English as `from` and an empty `text`. Entries left empty are
    rejected, so leave a key out to show its English.
 2. Fill in `text`, keeping each `{placeholder}` as it is.
 3. Add the code (two letters, or lowercase with a region as `pt-br`) to `LANGS` and the
-   language's name in its own words to `NAMES` in `native-tv/web/ui/i18n.js`, and the file
-   to `FILES` in `native-tv/lifecycle/deploy.sh`, which the packages are built from. The
+   language's name in its own words to `NAMES` in `cleantv/web/ui/i18n.js`, and the file
+   to `FILES` in `cleantv/lifecycle/deploy.sh`, which the packages are built from. The
    Server tab's list is built from `LANGS` and `NAMES`. A language written right to left
    goes in `RTL` there too.
 4. Check the page in that language with `?lang=<code>` for text that does not fit
@@ -187,12 +187,12 @@ string that was removed is deleted.
 
 ## Spanish
 
-`native-tv/assets/i18n/es.json` covers every string the check finds. About four in five
+`cleantv/assets/i18n/es.json` covers every string the check finds. About four in five
 are [Glasshouse's](https://github.com/rorygallagher2024/glasshouse) Spanish (MIT), used where
-the English is unchanged. The rest, for English that Native Tv changed or added (its own name,
+the English is unchanged. The rest, for English that cleanTV changed or added (its own name,
 the LG launcher, the Black screen saver, the newer privacy and Home messages), were
 machine-translated into neutral Latin-American Spanish, in the same terms and tone as
-Glasshouse's: the TV is "la TV", a screen saver a "salvapantallas", Native Tv Home stays "Home"
+Glasshouse's: the TV is "la TV", a screen saver a "salvapantallas", cleanTV Home stays "Home"
 and LG's is "el Inicio de LG". **Those have not been read by a native speaker.** A correction is
 a pull request that edits the `text` of the entry and leaves its `from` alone.
 
@@ -208,11 +208,11 @@ language rather than the dashboard's.
 (Polish), `pt.json` (European Portuguese), `pt-br.json` (Brazilian Portuguese) and `ru.json`
 (Russian) are [Glasshouse's](https://github.com/rorygallagher2024/glasshouse) dictionaries
 (MIT), which volunteers contributed there. Each holds the entries whose key and English are
-the same in Native Tv and in Glasshouse: 1,464 of Native Tv's 1,966 keys, about three quarters
+the same in cleanTV and in Glasshouse: 1,464 of cleanTV's 1,966 keys, about three quarters
 (1,463 in Russian). The rest of a page shows in English until an entry is made for it, as for any
-key a language lacks. Glasshouse's other entries, for text Native Tv does not have or has
+key a language lacks. Glasshouse's other entries, for text cleanTV does not have or has
 changed, were left out, and the product name in two entries (Arabic and Hungarian) was changed
-from Glasshouse to Native Tv. The check reports each file's count.
+from Glasshouse to cleanTV. The check reports each file's count.
 
 The translators, as Glasshouse's release notes name them (GitHub user names): Arabic,
 [nasyaldnya](https://github.com/nasyaldnya); French, [eskiiom](https://github.com/eskiiom);
@@ -223,7 +223,7 @@ European Portuguese, [arctumn](https://github.com/arctumn); Brazilian Portuguese
 [AlexShum22](https://github.com/AlexShum22).
 
 Glasshouse does not say how each was made, and some of it may be machine-made. **None of it
-has been read by a native speaker for Native Tv.** A correction is a pull request that edits
+has been read by a native speaker for cleanTV.** A correction is a pull request that edits
 the `text` of the entry and leaves its `from` alone.
 
 Not translated, as for Spanish: the native TV client, the pages the TV's own browser shows,

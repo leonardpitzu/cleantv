@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>Native Tv</title>
+<title>cleanTV</title>
 <style>
 /* Opened from the app's package before the server may be up, so the
    google-tv/ kit's values are inline: the dark scheme, its spinner and pill. */
@@ -24,7 +24,7 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
 <body>
 <div id="card">
   <div class="spinner" id="spinner"></div>
-  <div class="title">Native Tv</div>
+  <div class="title">cleanTV</div>
   <div id="status" class="status">Starting&hellip;</div>
   <button id="retry">Press OK to try again</button>
 </div>
@@ -66,7 +66,7 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
   // The native app reads the setup state itself. A working server can predate the
   // native tile or have had it removed, so try the package installer once if needed.
   function openClient(repair) {
-    say('Opening Native Tv…');
+    say('Opening cleanTV…');
     var finished = false;
     var timer = setTimeout(function () { finish(false); }, 8000);
     function finish(opened) {
@@ -75,7 +75,7 @@ body{display:flex;display:-webkit-flex;align-items:center;-webkit-align-items:ce
       clearTimeout(timer);
       if (!opened && repair) return install();
       busy = false;
-      if (!opened) return say('Could not open the Native Tv app.', true);
+      if (!opened) return say('Could not open the cleanTV app.', true);
       window.close();
     }
     try {

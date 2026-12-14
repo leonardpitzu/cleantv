@@ -9,9 +9,9 @@ build*/
 out/
 # Frame captures; the raster tests' reference images are tracked.
 *.ppm
-!native-tv/tests/fixtures/raster/*.ppm
+!cleantv/tests/fixtures/raster/*.ppm
 # Local settings for a TV deployed to from this checkout.
-native-tv/lifecycle/config*.json
+cleantv/lifecycle/config*.json
 # Editor and agent settings.
 .vscode/
 .idea/

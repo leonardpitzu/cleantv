@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * scripts/emulate-tv.js - Runs Native Tv locally on macOS/Linux in a virtual TV environment.
+ * scripts/emulate-tv.js - Runs cleanTV locally on macOS/Linux in a virtual TV environment.
  *
  * Runs the native daemon as it runs on a TV with no Node (TVWEB_NODE_FREE=1), on a
- * stand-in luna-send, a fixed system snapshot and a seeded Native Tv Home, allowing
+ * stand-in luna-send, a fixed system snapshot and a seeded cleanTV Home, allowing
  * developers to preview and interact with:
  *   - The Web Dashboard:      http://localhost:8080/
  *   - The TV setup demo:      http://localhost:8080/assets/google-tv/pages/setup/index.html?demo=1
@@ -12,8 +12,8 @@
  * Usage:
  *   node scripts/emulate-tv.js [--port 8080] [--model c2|b8|c3] [--open]
  *
- * Needs the host build first: python3 native-tv/build.py --service-only
- * (NATIVETV_DAEMON names another build).
+ * Needs the host build first: python3 cleantv/build.py --service-only
+ * (CLEANTV_DAEMON names another build).
  */
 'use strict';
 
@@ -117,23 +117,23 @@ async function getAvailablePort(desiredPort) {
 
 async function main() {
   const chosenPort = await getAvailablePort(port);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativetv-emulate-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cleantv-emulate-'));
 
   const webosVer = profile.webosVersion || profile.sdkVersion;
 
-  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'cleantv-daemon');
+  const daemon = process.env.CLEANTV_DAEMON || path.join(ROOT, 'cleantv', 'build-host-ninja', 'cleantv-daemon');
   const fakeLuna = path.join(path.dirname(daemon), 'native-fake-luna-send');
   if (!fs.existsSync(daemon) || !fs.existsSync(fakeLuna)) {
-    console.error('build the daemon first: python3 native-tv/build.py --service-only (or set NATIVETV_DAEMON)');
+    console.error('build the daemon first: python3 cleantv/build.py --service-only (or set CLEANTV_DAEMON)');
     process.exit(1);
   }
 
   // The assets as deploy.sh lays them out on the TV: the TV pages and apps, and
   // the phone dashboard beside them.
   const assets = path.join(root, 'assets');
-  fs.cpSync(path.join(ROOT, 'native-tv', 'assets'), assets, { recursive: true });
-  fs.copyFileSync(path.join(ROOT, 'native-tv', 'web', 'ui.html'), path.join(assets, 'ui.html'));
-  fs.cpSync(path.join(ROOT, 'native-tv', 'web', 'ui'), path.join(assets, 'ui'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'cleantv', 'assets'), assets, { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'cleantv', 'web', 'ui.html'), path.join(assets, 'ui.html'));
+  fs.cpSync(path.join(ROOT, 'cleantv', 'web', 'ui'), path.join(assets, 'ui'), { recursive: true });
 
   // The TV's own files, under a root the daemon reads in place of /.
   const system = path.join(root, 'system');
@@ -161,7 +161,7 @@ async function main() {
   const dataDir = path.join(root, 'var', 'lib', 'cleantv');
 
   // The same system snapshot every run, in place of a procfs read.
-  const nativeSystem = JSON.parse(fs.readFileSync(path.join(ROOT, 'native-tv', 'tests', 'fixtures', 'system-metrics.json'), 'utf8')).expected;
+  const nativeSystem = JSON.parse(fs.readFileSync(path.join(ROOT, 'cleantv', 'tests', 'fixtures', 'system-metrics.json'), 'utf8')).expected;
   nativeSystem.temp = 42;
   nativeSystem.tempMillidegrees = 42000;
   fs.writeFileSync(path.join(root, 'native-system.json'), JSON.stringify(nativeSystem));
@@ -187,7 +187,7 @@ async function main() {
     token: ''
   }, null, 2));
 
-  // Seed Native Tv Home config as enabled
+  // Seed cleanTV Home config as enabled
   const homeCfg = {
     enabled: true,
     rows: ['app', 'dev', 'ch'],
@@ -215,7 +215,7 @@ async function main() {
   fs.writeFileSync(path.join(dataDir, 'home.json'), JSON.stringify(homeCfg, null, 2));
 
   console.log(`\n======================================================`);
-  console.log(`  📺 Starting Native Tv TV Emulator`);
+  console.log(`  📺 Starting cleanTV TV Emulator`);
   console.log(`  TV Model: ${profile.name}`);
   console.log(`  Local Port: ${chosenPort}`);
   console.log(`======================================================\n`);
@@ -227,8 +227,8 @@ async function main() {
     env: Object.assign({}, process.env, {
       TVWEB_NODE_FREE: '1',
       TVWEB_LUNA_SEND: fakeLuna,
-      NATIVETV_FAKE_LUNA_MODE: 'emulator',
-      NATIVETV_FAKE_LUNA_APPS: JSON.stringify(APPS),
+      CLEANTV_FAKE_LUNA_MODE: 'emulator',
+      CLEANTV_FAKE_LUNA_APPS: JSON.stringify(APPS),
       TVWEB_DATA_DIR: dataDir,
       TVWEB_STATS_SYSTEM_JSON: path.join(root, 'native-system.json')
     })
@@ -293,7 +293,7 @@ async function main() {
     const binDir = path.join(simulatorApp, 'Contents', 'MacOS');
     const exe = path.join(binDir, fs.readdirSync(binDir)[0]);
     simulator = child.spawn(exe, [
-      path.join(__dirname, 'simulator-apps', 'native-tv'),
+      path.join(__dirname, 'simulator-apps', 'cleantv'),
       JSON.stringify({ url: setup })
     ], { stdio: 'ignore' });
   }

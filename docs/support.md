@@ -1,11 +1,11 @@
 ---
-title: Donate and support Native Tv
-description: "Support Native Tv, the free open-source dashboard and Home Assistant bridge for LG webOS TVs: donate with Buy Me a Coffee, or help by testing a TV, reporting a bug or contributing."
+title: Donate and support cleanTV
+description: "Support cleanTV, the free open-source dashboard and Home Assistant bridge for LG webOS TVs: donate with Buy Me a Coffee, or help by testing a TV, reporting a bug or contributing."
 ---
 
-# Support Native Tv
+# Support cleanTV
 
-Native Tv is free and MIT-licensed. Donating is optional.
+cleanTV is free and MIT-licensed. Donating is optional.
 
 [Buy me a coffee](https://buymeacoffee.com/ihtisham12z){ .md-button .md-button--primary }
 

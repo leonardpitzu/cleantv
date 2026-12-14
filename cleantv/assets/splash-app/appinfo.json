@@ -1,0 +1,14 @@
+{
+  "id": "io.github.leonardpitzu.cleantv.splash",
+  "version": "1.0.0",
+  "vendor": "cleanTV",
+  "type": "native",
+  "main": "cleantv-tv",
+  "title": "cleanTV",
+  "icon": "assets/icon80.png",
+  "largeIcon": "assets/icon130.png",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "visible": false,
+  "requiredACG": []
+}

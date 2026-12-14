@@ -7,7 +7,7 @@ description: "Connect a rooted LG webOS TV to Home Assistant through MQTT Discov
 
 [Home Assistant](https://www.home-assistant.io/) is a popular, open-source home automation platform designed with a local-first philosophy, prioritizing privacy, reliability, and full control over your smart home ecosystem.
 
-Native Tv bridges your rooted LG webOS TV directly into Home Assistant, transforming the TV into a fully integrated smart home device:
+cleanTV bridges your rooted LG webOS TV directly into Home Assistant, transforming the TV into a fully integrated smart home device:
 
 * **Comprehensive Telemetry & Readings**: Exposes real-time system metrics (SoC temperature, CPU and memory load), HDMI link and video signal diagnostics (resolution, frame rate, HDR/Dolby Vision, VRR, ALLM), OLED panel health (cumulative hours, pixel refresher countdowns, cycle history), and active apps.
 * **Bi-directional Control**: Provides complete local control from your Home Assistant dashboard and automations — power states, input switching, volume and mute, playback controls, picture presets, screen blanking, and launching apps.
@@ -19,19 +19,19 @@ Every entity published by the bridge is detailed in [Entities](home-assistant-en
 
 ## Why MQTT?
 
-Home Assistant connects to local devices and bridges using standard communication protocols. Native Tv uses **MQTT** (Message Queuing Telemetry Transport), an industry-standard, lightweight, event-driven messaging protocol designed for IoT and home automation.
+Home Assistant connects to local devices and bridges using standard communication protocols. cleanTV uses **MQTT** (Message Queuing Telemetry Transport), an industry-standard, lightweight, event-driven messaging protocol designed for IoT and home automation.
 
 In this setup:
 
 1. **The TV as Publisher & Subscriber**: The TV publishes state updates (such as power state, active input, or volume) whenever they change, and subscribes to command topics to receive actions from Home Assistant. Readings that drift rather than change, such as CPU load, network rate and temperature, are published every 30 seconds by default; the **Telemetry interval** on the Home Assistant tab sets it, and an interval saved earlier stays as it was.
 2. **The MQTT Broker**: Communication flows through an **MQTT broker** — a lightweight server on your local network that relays messages between devices. The standard choice for Home Assistant is the official [Mosquitto broker add-on](https://github.com/home-assistant/addons/tree/master/mosquitto), which can be installed with a single click.
-3. **Automatic MQTT Discovery**: Native Tv follows Home Assistant's **MQTT Discovery** standard. As soon as the TV connects to the broker, it publishes configuration payloads that automatically register the TV and all its sensors, switches, buttons, and select menus. No manual YAML configuration is required.
+3. **Automatic MQTT Discovery**: cleanTV follows Home Assistant's **MQTT Discovery** standard. As soon as the TV connects to the broker, it publishes configuration payloads that automatically register the TV and all its sensors, switches, buttons, and select menus. No manual YAML configuration is required.
 
 ---
 
 ## Setup & Configuration
 
-Connecting Native Tv to Home Assistant takes only a few minutes.
+Connecting cleanTV to Home Assistant takes only a few minutes.
 
 ### Prerequisites
 
@@ -59,10 +59,10 @@ For setting up multiple TVs from one computer or keeping settings under version 
 From the repository root:
 
 ```bash
-cp config.example.json native-tv/lifecycle/config.json
+cp config.example.json cleantv/lifecycle/config.json
 ```
 
-Set the broker details under `mqtt` and set `enabled` to `true`, then run `native-tv/lifecycle/deploy.sh <tv-ip>`. Leaving `device.name` and `device.model` empty lets the TV report its own model and firmware at runtime.
+Set the broker details under `mqtt` and set `enabled` to `true`, then run `cleantv/lifecycle/deploy.sh <tv-ip>`. Leaving `device.name` and `device.model` empty lets the TV report its own model and firmware at runtime.
 
 `deploy.sh` only installs this file if the TV does not already have one, preventing settings saved from the dashboard from being overwritten. To replace an existing configuration, edit it through the dashboard or remove `/var/lib/cleantv/config.json` first.
 
@@ -70,7 +70,7 @@ Set the broker details under `mqtt` and set `enabled` to `true`, then run `nativ
 
 Each TV on the same broker needs a unique `topicPrefix` and `device.id`, otherwise they overwrite each other's state and disconnect each other. Both are editable from each TV's own dashboard.
 
-For config-file deployments, `deploy.sh` checks for `native-tv/lifecycle/config.<tv-ip>.json` before falling back to `native-tv/lifecycle/config.json`, keeping per-TV settings from being overwritten by a shared file.
+For config-file deployments, `deploy.sh` checks for `cleantv/lifecycle/config.<tv-ip>.json` before falling back to `cleantv/lifecycle/config.json`, keeping per-TV settings from being overwritten by a shared file.
 
 ### Which settings live where?
 
@@ -144,7 +144,7 @@ See the README for a config example and the `deploy.sh` per-IP config lookup.
 
 ## App icons for launchers
 
-Native Tv can share the TV's app icons with other devices on the network, so a dashboard or a launcher elsewhere can show the TV's apps as tiles. Home Assistant does not draw them by itself: the **Launch App** entity keeps its one icon and lists apps by name. The icons' addresses arrive as attributes of that entity, for a dashboard card or another app to use.
+cleanTV can share the TV's app icons with other devices on the network, so a dashboard or a launcher elsewhere can show the TV's apps as tiles. Home Assistant does not draw them by itself: the **Launch App** entity keeps its one icon and lists apps by name. The icons' addresses arrive as attributes of that entity, for a dashboard card or another app to use.
 
 ### Switching it on
 

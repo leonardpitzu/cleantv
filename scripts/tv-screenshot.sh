@@ -9,7 +9,7 @@
 # screenshot straight away, and leave 62 s before stopping it again (three stops within 120 s
 # trip the Home crash breaker, and LG's Home comes back until the server restarts).
 #
-#   NATIVETV_SSH_KEY=~/.ssh/lg_tv_root NATIVETV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
+#   CLEANTV_SSH_KEY=~/.ssh/lg_tv_root CLEANTV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
 #     ./scripts/tv-screenshot.sh <tv-ip> <out-file> [--screen home] [--ms 9000] [--script keys.json]
 #
 # --screen is a launch screen of the client (home, live, dashboard, dashboard:privacy, setup:welcome,
@@ -35,8 +35,8 @@ case "$MS" in ''|*[!0-9]*) echo "--ms takes a whole number" >&2; exit 2 ;; esac
 [ -z "$SCRIPT" ] || [ -f "$SCRIPT" ] || { echo "no such script: $SCRIPT" >&2; exit 2; }
 
 SSH_OPTS=(-q -o ConnectTimeout=6 -o BatchMode=yes)
-[ -n "${NATIVETV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$NATIVETV_SSH_KEY" -o IdentitiesOnly=yes)
-[ -n "${NATIVETV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$NATIVETV_KNOWN_HOSTS")
+[ -n "${CLEANTV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$CLEANTV_SSH_KEY" -o IdentitiesOnly=yes)
+[ -n "${CLEANTV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$CLEANTV_KNOWN_HOSTS")
 tv() { ssh "${SSH_OPTS[@]}" "root@$TV" "$@"; }
 
 [ -z "$SCRIPT" ] || tv 'cat > /tmp/nr-script.json' < "$SCRIPT" || exit 1

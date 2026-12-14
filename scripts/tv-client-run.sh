@@ -5,7 +5,7 @@
 # assets, and everything is removed afterwards. The client is on screen for the run, and a
 # running Home client (Home takeover) must be stopped first.
 #
-#   NATIVETV_SSH_KEY=~/.ssh/lg_tv_root NATIVETV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
+#   CLEANTV_SSH_KEY=~/.ssh/lg_tv_root CLEANTV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
 #     ./scripts/tv-client-run.sh <tv-ip> <arm-cleantv-tv> [--ms 5000] [--screen home] [--env NAME=VALUE]...
 #
 # Compare two builds by running this for each, alternating, several times each.
@@ -27,8 +27,8 @@ done
 case "$MS" in ''|*[!0-9]*) echo "--ms takes a whole number" >&2; exit 2 ;; esac
 
 SSH_OPTS=(-o ConnectTimeout=6 -o BatchMode=yes)
-[ -n "${NATIVETV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$NATIVETV_SSH_KEY" -o IdentitiesOnly=yes)
-[ -n "${NATIVETV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$NATIVETV_KNOWN_HOSTS")
+[ -n "${CLEANTV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$CLEANTV_SSH_KEY" -o IdentitiesOnly=yes)
+[ -n "${CLEANTV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$CLEANTV_KNOWN_HOSTS")
 tv() { ssh "${SSH_OPTS[@]}" "root@$TV" "$@"; }
 
 tv 'rm -rf /tmp/nr && mkdir -p /tmp/nr && cat > /tmp/nr/cleantv-tv && chmod +x /tmp/nr/cleantv-tv' < "$BIN" || exit 1

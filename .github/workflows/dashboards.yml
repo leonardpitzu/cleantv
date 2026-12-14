@@ -7,16 +7,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'native-tv/src/**'
-      - 'native-tv/web/**'
-      - 'native-tv/assets/**'
+      - 'cleantv/src/**'
+      - 'cleantv/web/**'
+      - 'cleantv/assets/**'
       - 'scripts/check-dashboards.js'
       - '.github/workflows/dashboards.yml'
   pull_request:
     paths:
-      - 'native-tv/src/**'
-      - 'native-tv/web/**'
-      - 'native-tv/assets/**'
+      - 'cleantv/src/**'
+      - 'cleantv/web/**'
+      - 'cleantv/assets/**'
       - 'scripts/check-dashboards.js'
       - '.github/workflows/dashboards.yml'
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake ninja-build g++ pkg-config libjson-c-dev libcurl4-openssl-dev
-          python3 native-tv/build.py --service-only
+          python3 cleantv/build.py --service-only
       - run: npm install --no-save playwright-core
       - run: node scripts/check-dashboards.js
         env:

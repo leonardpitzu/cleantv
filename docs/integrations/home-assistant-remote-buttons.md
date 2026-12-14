@@ -13,14 +13,14 @@ Because it is exposed as an `event` entity rather than a `sensor`, every press f
 Presses reach Home Assistant whatever the button is set to under [Remote keys](../dashboard/apps.md#remote-keys) on the Apps tab, and the button still does what it is set to there: a streaming button opens its app, and the microphone starts voice control. To stop the TV acting on a button as well, set it to **Home Assistant** (or **Nothing**, which does the same): the press then does nothing on the TV and still reaches Home Assistant. The choice is offered for the buttons listed here, while MQTT is on, on TVs whose key handling is the JavaScript filter; webOS 11's own key handling cannot do it, so there a streaming button is set to **Nothing** instead. Which buttons a remote has depends on the model and region.
 
 > [!NOTE]
-> The button codes and the finding that a press still arrives on the remote's own input device after the TV's key filter has taken it are [Glasshouse](https://github.com/rorygallagher2024/glasshouse)'s measurements: the streaming buttons on a C4, the microphone and Google Assistant on a C2 (webOS 9.2.2) and, for the microphone, a C9 (webOS 4.10.2). They have not yet been tried on a TV with Native Tv, so which buttons a given remote reports is for a TV to confirm. Details are in the [TV research notes](../development/tv-research.md#remote-button-codes-and-the-input-device-c2-webos-922).
+> The button codes and the finding that a press still arrives on the remote's own input device after the TV's key filter has taken it are [Glasshouse](https://github.com/rorygallagher2024/glasshouse)'s measurements: the streaming buttons on a C4, the microphone and Google Assistant on a C2 (webOS 9.2.2) and, for the microphone, a C9 (webOS 4.10.2). They have not yet been tried on a TV with cleanTV, so which buttons a given remote reports is for a TV to confirm. Details are in the [TV research notes](../development/tv-research.md#remote-button-codes-and-the-input-device-c2-webos-922).
 
 <div style="text-align: center; margin: 1.5rem 0;">
   <iframe width="315" height="560" src="https://www.youtube.com/embed/G1o166aweb0" title="Remote button events demonstration" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="max-width: 100%; border-radius: 8px;"></iframe>
 </div>
 
 > [!NOTE]
-> - **Server Must Be Running**: Remote button event detection requires the Native Tv background server to be running on the TV. It does not run while the TV is powered off or in deep standby.
+> - **Server Must Be Running**: Remote button event detection requires the cleanTV background server to be running on the TV. It does not run while the TV is powered off or in deep standby.
 > - **Cold-Boot / Start-up Delay**: Following a cold-boot or power-on, the server starts up via the webosbrew `init.d` script (`50-cleantv`). Remote button presses sent before the server completes its start-up sequence will not be captured.
 > - **Standby with Quick Start+**: When Quick Start+ is enabled in LG settings, the TV enters a low-power suspend state rather than a full system shutdown, allowing the background service to be ready immediately when the TV wakes.
 > - **Preventing Power-On Ghost Triggers**: When the TV powers off, the event entity transitions to `unavailable`. In Home Assistant automations, always add `not_from: [unknown, unavailable]` and `not_to: [unknown, unavailable]` to state triggers so the transition back to available does not re-fire the last recorded event.
@@ -192,7 +192,7 @@ mode: restart
 ## Automation Tips & Gotchas
 
 ### 1. Preventing Power-On Ghost Triggers
-When the TV powers off or enters deep standby, the Native Tv background server stops and Home Assistant marks `event.lg_tv_remote_button` as `unavailable`.
+When the TV powers off or enters deep standby, the cleanTV background server stops and Home Assistant marks `event.lg_tv_remote_button` as `unavailable`.
 
 When the TV powers back on, Home Assistant transitions the entity from `unavailable` back to its restored state—which still retains the attributes of whichever button was last pressed (even if hours or days ago).
 
@@ -222,7 +222,7 @@ mode: restart
 For smart lights (such as LIFX or Philips Hue), also specify `transition: 0` in the `light.turn_on` action data so colors and brightness snap instantly rather than slowly fading.
 
 ### 3. Controlling from Multiple LG TVs
-If you have multiple LG TVs running Native Tv (e.g. an OLED B8 and an OLED C2), you can list all their remote event entities under a single trigger:
+If you have multiple LG TVs running cleanTV (e.g. an OLED B8 and an OLED C2), you can list all their remote event entities under a single trigger:
 
 ```yaml
 trigger:

@@ -5,11 +5,11 @@ here is needed to use the project - see [Installing](../getting-started/install.
 
 ---
 
-The C++ TV client under [`native-tv/`](https://github.com/ihtisham1211/native-tv/blob/main/native-tv/README.md) draws its TV
+The C++ TV client under [`cleantv/`](https://github.com/ihtisham1211/native-tv/blob/main/cleantv/README.md) draws its TV
 screens with OpenGL ES 2 and SDL2. Its domain/presentation modules use semantic
 operations through an asynchronous service interface; a transitional HTTP
 adapter maps those operations to this server's HTTP API. The
-[native architecture](https://github.com/ihtisham1211/native-tv/blob/main/native-tv/ARCHITECTURE.md) defines the module
+[native architecture](https://github.com/ihtisham1211/native-tv/blob/main/cleantv/ARCHITECTURE.md) defines the module
 boundaries. The server itself is the C++ `cleantv-daemon`; no Node runs on the TV.
 
 ## Architecture
@@ -110,7 +110,7 @@ instead:
 **Do not read `/proc/lg/pm/ts_enable`** — it segfaults the reading process.
 
 The receiver's PHY mode, chroma, and HDCP version are named in
-`native-tv/src/domain/names.cpp`, which gives both the display string in `hdmi_diag` and
+`cleantv/src/domain/names.cpp`, which gives both the display string in `hdmi_diag` and
 the Prometheus label from the one raw value. The module holds the server's
 other tables of raw values and their names as well: the power states and
 whether each has the system and the screen on, the inputs, the picture modes,
@@ -143,7 +143,7 @@ The dashboard's badge beside the resolution shows the HDR type, with "Low
 latency" after it on that suffix, and falls back to the picture settings'
 dynamic range while the TV reports no format, as in standby.
 The names of the dynamic range, the HDR type, the EOTF, the colorimetry, and
-the pixel encoding come from `native-tv/src/domain/names.cpp`.
+the pixel encoding come from `cleantv/src/domain/names.cpp`.
 
 The audio output in the stats is named from the `soundOutput` of
 `com.webos.service.audio/master/getVolume`, which uses the sound settings'
@@ -281,7 +281,7 @@ other action. The Homebrew Channel's own SSH and telnet stay where they are.
 
 ## Server release deployment
 
-The dashboard no longer checks for or installs Native Tv server releases. Deploy a release from a checkout with `native-tv/lifecycle/deploy.sh`, or install the Homebrew Channel package. A TV that still has an updater from an older release can use it to install the first release without that feature. Current releases do not ship a Native Tv self-updater. See [Updating](../getting-started/managing.md#updating).
+The dashboard no longer checks for or installs cleanTV server releases. Deploy a release from a checkout with `cleantv/lifecycle/deploy.sh`, or install the Homebrew Channel package. A TV that still has an updater from an older release can use it to install the first release without that feature. Current releases do not ship a cleanTV self-updater. See [Updating](../getting-started/managing.md#updating).
 
 ## Fonts
 
@@ -289,7 +289,7 @@ Roboto, cut to Latin as WOFF (Regular and Medium, about 17 KB each), under the
 Apache License 2.0. Both the browser dashboard and the TV pages use it, so the
 two surfaces are the same product. It is served by the TV, so the pages need
 no internet access; the licence text ships alongside it in
-`native-tv/assets/fonts/`.
+`cleantv/assets/fonts/`.
 
 ## App icons
 
@@ -298,10 +298,10 @@ Apps carry their own icons, in whatever shape and padding their vendors chose.
 `assets/app-icons/app-icons.pack`, by its id and then by its title (lower-case
 letters and digits, `+` as `plus`), and serves the app's own icon only when the
 pack has neither. Every route that serves an icon goes through it: the
-dashboard, Native Tv Home and the shared `/icons/<appId>.png` addresses.
+dashboard, cleanTV Home and the shared `/icons/<appId>.png` addresses.
 
-The pack is built by `native-tv/tools/gen_app_icons.py` from
-`native-tv/design/app-icons.json`. Every icon sits on one dark rounded-square
+The pack is built by `cleantv/tools/gen_app_icons.py` from
+`cleantv/design/app-icons.json`. Every icon sits on one dark rounded-square
 tile with the same size and padding, so the apps read as a set on the TV's dark
 UI. A brand's logo is drawn as its owner publishes it, in its own colours, and
 is never recoloured: Dashboard Icons (Apache-2.0, pinned commit) supplies it,
@@ -309,14 +309,14 @@ and where the plain logo is dark (X, Apple TV, Prime Video, TikTok, Peacock,
 Tidal, SoundCloud) the file names the brand's own variant for dark surfaces
 (`name` in `brands`). LG's apps, whose glyphs come from `assets/icons/material/`,
 get the glyph in the kit's accent colour on the same tile. The tiles have
-square corners: the dashboard rounds them to 8 px at 38 px, and Native Tv Home
+square corners: the dashboard rounds them to 8 px at 38 px, and cleanTV Home
 to 10 px at 44 px.
 
 A logo drawn on a tile of its own takes a `mask` (`light` keeps its white marks,
 the brand's reversed logo), and a wordmark a larger `fill`, so it stays readable
 at 44 px. To cover another app, add its id or normalised title to `logos` (and
 its brand to `brands`, if new) or `glyphs`, run
-`uv run native-tv/tools/gen_app_icons.py` and commit the pack. Title keys catch
+`uv run cleantv/tools/gen_app_icons.py` and commit the pack. Title keys catch
 store apps whose ids differ between regions; an id key is exact. The pack is
 about 340 KB and installs with the other assets (`deploy.sh` lists it).
 
@@ -372,7 +372,7 @@ The pages follow Google's TV Design Kit; `shared/common.css` holds the tokens
 and component states.
 
 Each TV page owns its markup, styles and behaviour under
-`native-tv/assets/google-tv/pages/`:
+`cleantv/assets/google-tv/pages/`:
 
 ```text
 google-tv/
@@ -425,7 +425,7 @@ beside the markup; reusable rules belong in `shared/common.css`. Runtime values
 such as transforms, progress widths and app colours are still set by JavaScript
 because the oldest supported TV engines lack CSS variables. Add new assets to
 `deploy.sh`'s `FILES`; the package builder reads that same list. The main phone
-dashboard under `native-tv/web/ui/` and the packaged launchers keep their
+dashboard under `cleantv/web/ui/` and the packaged launchers keep their
 existing structure. Deployment stages the phone sources into the legacy server
 asset layout while HTTP hosting migrates. The one-time setup-phone form belongs
 to the setup flow and is also assembled into one response, with no font or
@@ -605,7 +605,7 @@ client first because the process is about to go down with the system.
 powered on, such as `remoteKey`, `wakeOnWiFi`, `alwaysOn`, or
 `rebootByOnRegular`, and `power/getPowerOnTime` answers `uptime`, since boot,
 and `ontime`, since the TV last powered on and 0 in standby, as strings of
-seconds. Native Tv reads both at start, logs
+seconds. cleanTV reads both at start, logs
 `power: on by rebootByOnRegular, up 12 s`, and reads them again after each power
 transition, never for a request. `/api/stats` gives them under `powerState` as
 `onReason` and `onTime`, null on a TV without the methods, with the times moved
@@ -704,8 +704,8 @@ TV in Game mode that opens the Game Dashboard (`com.webos.app.quicksettings`,
 logged as `NL_GAMEDASHBOARD_ENTERED` with `"entered_by":"HotKey"`) on every
 write. So the filter, `remotekeys-filter.js` in `/var/lib/cleantv/`, is the same
 file whatever is mapped, and it is put first in the chain once, when the first
-key is set. The mappings go in a configd value of Native Tv's own,
-`nativetv.remoteKeys` (`{ "keys": { "blue": "com.webos.app.hdmi2" } }`, an
+key is set. The mappings go in a configd value of cleanTV's own,
+`cleantv.remoteKeys` (`{ "keys": { "blue": "com.webos.app.hdmi2" } }`, an
 empty string for nothing), which the filter subscribes to in `init()` with
 `lunaCall.subscribe`, as LG's filters do; a change reaches it within a second,
 with no reload. configd keeps the value across reboots, so the mappings work
@@ -747,7 +747,7 @@ launches apps, as it has no media controls either.
 LG's files are never written. configd has no way to
 delete a value, so **As LG has it** on every key leaves the filter in the
 chain, passing every key on, and `cleantvctl restore-keys` takes it out, deletes
-the file and leaves `nativetv.remoteKeys` as an empty map.
+the file and leaves `cleantv.remoteKeys` as an empty map.
 
 Only keys this TV's own filter files name are offered, found by searching them
 for the symbol (`WebOS.Key_webOS_Disneyplus` is in a C5's `appLaunch.js` and
@@ -802,8 +802,8 @@ change applies at once with nothing reloaded:
   `other.customLongPress`, written as `{ id, type: "app", params: {} }`. A type
   LG does not know opens Accessibility, so it has no **Nothing**.
 
-These are LG's values, not Native Tv's, so what each held before the first
-change is kept in `/var/lib/cleantv/remotekeys-lg.json`, with what Native Tv last
+These are LG's values, not cleanTV's, so what each held before the first
+change is kept in `/var/lib/cleantv/remotekeys-lg.json`, with what cleanTV last
 wrote over it, and **As LG has it** writes it back. A value found different from
 both is one LG has sent since, and becomes the value to put back.
 
@@ -820,7 +820,7 @@ minutes after it, and the server checks at its start and every 30 minutes,
 writing nothing while all is in place. The microcontroller's copy is not changed, so a streaming
 button pressed to switch the TV on opens LG's app.
 `cleantvctl restore-keys` writes LG's values back and deletes both files. The
-other keys Native Tv offers elsewhere (Input, the color keys, Search, Info) are
+other keys cleanTV offers elsewhere (Input, the color keys, Search, Info) are
 not offered: their handling on webOS 11 ignores these values, as does that of
 Home and **123**. Home Hub, the AI button and the ? button are offered only
 there, and left out of the JavaScript filter, whose file is
@@ -841,7 +841,7 @@ leave running. Each press opens what was chosen, once within half a second;
 **Nothing** opens nothing. With the service running its voice screen, and its
 terms while they are not accepted, opened over the app; with it off, the app
 opened within a second of the press and nothing of LG's did.
-`remotekeys-lg.json` records that Native Tv switched the service off, so
+`remotekeys-lg.json` records that cleanTV switched the service off, so
 **As LG has it** and `cleantvctl restore-keys` switch it back on.
 
 The Alexa button goes from LG's filters to Amazon's adapter,
@@ -957,7 +957,7 @@ OLED77C5PUA (webOS 11.2.0) sdx's server list names `<country>.tv.wiselg.com`
 Store, search, app usage statistics and the diagnostics report upload, which
 `getRdxServerUrl` gives as `https://AIC.tv.wiselg.com/rdx/10.0.0/`), and the
 clock comes from the same servers (`systemTimeSource` `sdp`). That is Glasshouse's
-measurement, not ours: none of Native Tv's tested TVs runs webOS 11. Huttunen
+measurement, not ours: none of cleanTV's tested TVs runs webOS 11. Huttunen
 reports Netflix being interrupted after a cold boot with the host blocked, so
 the `tv.wiselg.com` names wait for the clock, as `nextlgsdp.com` does.
 
@@ -1046,12 +1046,12 @@ AirPlay's first pairing after each power-on has the TV's AirPlay daemon ask
 `sdp_airplay` service on `<country>.nextlgsdp.com` (`<country>.tv.wiselg.com` on
 webOS 11). With that blocked, `downloadKey` answers -5 and the daemon waits 10 s,
 longer than the iPhone does, which says "Unable to Connect": a B4 on webOS 10.3.2,
-as reported to Glasshouse (#1434), not measured by Native Tv. The daemon skips
+as reported to Glasshouse (#1434), not measured by cleanTV. The daemon skips
 the check while `/tmp/mfi_key_requested` exists, and a power-on deletes that
 file but not a directory with something in it. So while the table blocks the TV's
 country's clock server (`AdBlockStore::syncAirplayKeyCheck`, run after every
 change to the table, at start, when the TV's country is learnt and when the clock
-wait ends), that path is a directory holding a folder, `nativetv`, of ours; once
+wait ends), that path is a directory holding a folder, `cleantv`, of ours; once
 it does not, the folder goes, and the directory if nothing else is in it. A file
 the TV left there is replaced by the directory. The key itself is still read from the TV's
 secure store. Nothing is read or written where no table is mounted.
@@ -1145,30 +1145,30 @@ into rotating it on every pass.
 
 ## Forwarding the logs to syslog
 
-Native Tv can send the logs the Tools tab shows to a syslog server: RFC 5424
+cleanTV can send the logs the Tools tab shows to a syslog server: RFC 5424
 over UDP, one datagram a line, as Alloy's `loki.source.syslog` (with
 `syslog_format = "rfc5424"`), rsyslog, syslog-ng and Vector take it. It is off
 until `server` is set in `config.json`, and changed settings take effect at
-Native Tv's next start:
+cleanTV's next start:
 
 ```json
 "syslog": {
   "server": "logs.lan",
   "port": 514,
   "hostname": "",
-  "sources": ["system", "nativetv"],
+  "sources": ["system", "cleantv"],
   "redact": true
 }
 ```
 
 `hostname` is the name the TV sends as; left empty, it is the device name.
-`sources` takes `system` (`/var/log/messages`), `nativetv` (`cleantv.log`) and
+`sources` takes `system` (`/var/log/messages`), `cleantv` (`cleantv.log`) and
 `kernel`. The kernel's is not on by default, since following it means running
 `dmesg` every 30 seconds.
 
 Forwarding follows the files rather than wrapping `console.log`, so lines
-Native Tv never wrote through console go too: libuv's assertions, and the crash
-handler's last lines once the watchdog has restarted Native Tv. Every 5
+cleanTV never wrote through console go too: libuv's assertions, and the crash
+handler's last lines once the watchdog has restarted cleanTV. Every 5
 seconds a timer reads what each file gained since the last poll, with the
 Tools tab's cursor reads and parsers, so what leaves the TV is what the tab
 shows. A read takes at most 64 KB and the next poll carries on: the loop is
@@ -1189,7 +1189,7 @@ Where a start begins:
   a start that dies first leaves none and the next sends them.
 * At any start after that, a watchdog restart included, each is sent from its
   end at the time, so a restart does not send the last 512 KB again.
-* Native Tv's own log is always sent from its end.
+* cleanTV's own log is always sent from its end.
 
 Lines wait, unread, until there is a hostname to send as, the clock reads
 2026 or later, and the syslog server's address has resolved.
@@ -1199,11 +1199,11 @@ structured data and no BOM:
 
 | Field | Value |
 | :--- | :--- |
-| PRI | facility × 8 + severity. System lines carry both as text in their third field, such as `user.info`. Native Tv lines are `daemon`, with the severity from their `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]` tag. Kernel lines carry the whole priority in the `<6>` that `dmesg -r` puts first: `kern` for the kernel's own, and its own facility for a line userspace wrote to `/dev/kmsg`. |
-| TIMESTAMP | the line's own time. A line dated before 2026, written before the clock synced, is dated by boot time plus its uptime instead. A Native Tv line without a time of its own takes the time of the line before it, or the time it was read when it is the first of a read. Kernel lines are always dated by their uptime. |
+| PRI | facility × 8 + severity. System lines carry both as text in their third field, such as `user.info`. cleanTV lines are `daemon`, with the severity from their `[INFO]`, `[WARN]`, `[ERR]` or `[DBG]` tag. Kernel lines carry the whole priority in the `<6>` that `dmesg -r` puts first: `kern` for the kernel's own, and its own facility for a line userspace wrote to `/dev/kmsg`. |
+| TIMESTAMP | the line's own time. A line dated before 2026, written before the clock synced, is dated by boot time plus its uptime instead. A cleanTV line without a time of its own takes the time of the line before it, or the time it was read when it is the first of a read. Kernel lines are always dated by their uptime. |
 | HOSTNAME | `hostname` from the config, or else the device name the server logs as `device detected`, with spaces as `-`. The system's hostname is not used. |
 | APP-NAME | the process the Tools tab shows for the line; `kernel` for every kernel line |
-| MSGID | the source: `system`, `nativetv` or `kernel` |
+| MSGID | the source: `system`, `cleantv` or `kernel` |
 
 A datagram is at most 2048 bytes and a longer line is cut.
 
@@ -1215,9 +1215,9 @@ NL_PICTURE_PERIODIC_REPORT` lines, as the Tools tab's copy and export do.
 The syslog server's address is looked up at start and again after a send
 fails, never for each send, and the socket is `udp4` or `udp6` to match the
 address the lookup gives. A failed send is dropped and counted, not queued, as
-UDP syslog is everywhere. Native Tv logs one line when forwarding starts and
-one at each change of error state. `nativetv_syslog_messages_total` and
-`nativetv_syslog_errors_total` on the [Prometheus endpoint](../integrations/prometheus.md)
+UDP syslog is everywhere. cleanTV logs one line when forwarding starts and
+one at each change of error state. `cleantv_syslog_messages_total` and
+`cleantv_syslog_errors_total` on the [Prometheus endpoint](../integrations/prometheus.md)
 count what was sent and what was dropped.
 
 ---
@@ -1226,7 +1226,7 @@ count what was sent and what was dropped.
 
 The time service, `com.webos.service.systemservice`, takes time from named
 sources and registers no `ntp` source. With a server set in `config.json`,
-Native Tv asks it for the time over SNTP (RFC 4330) and hands the answer to
+cleanTV asks it for the time over SNTP (RFC 4330) and hands the answer to
 `clock/setTime` as an `sdp` time. The service then sets the clock, its source
 and `timeValid` as it does for LG's own sync, and the ad blocker's
 [wait for the clock](#cold-boot-clock-synchronization-nextlgsdpcom) ends.
@@ -1256,7 +1256,7 @@ A time within a second of the clock is left alone, except for the first answer
 of each start, which is always handed over.
 
 `clock/setTime` takes whole seconds. Each call carries the monotonic time of
-the server's answer, and the service adds the time since then. Native Tv logs
+the server's answer, and the service adds the time since then. cleanTV logs
 one line when it starts, one each time it sets the clock, and one at each
 change of error state.
 
@@ -1417,7 +1417,7 @@ TV-RESEARCH.md has how this was found.
 `github.com/ihtisham1211/native-tv/releases/latest/download/<id>.manifest.json`,
 the file `scripts/build-ipk.py` writes and the Homebrew Channel workflow attaches
 to each release's draft, before it is published (a pre-release is never "latest"). The manifest has to
-name Native Tv's app id, an `x.y.z` version and a 64-digit SHA-256; the release
+name cleanTV's app id, an `x.y.z` version and a 64-digit SHA-256; the release
 and `.ipk` links are then built from that version, not read from the file. The
 request is libcurl through `AppPackageFetcher`, cancelled after 20 seconds, and
 the manifest is read to 64 KB. A server built from a clone reports its version
@@ -1442,13 +1442,13 @@ owner about; it is installed only while it is still what the last check found.
    as the check and must name this app, this version, this version's package file
    (`<id>_<version>_all.ipk`, which is also the only name it is downloaded as) and
    the same SHA-256 the check showed.
-2. **Download.** To `/media/developer/temp/nativetv-update` (`TVWEB_UPDATE_STAGING`
+2. **Download.** To `/media/developer/temp/cleantv-update` (`TVWEB_UPDATE_STAGING`
    moves it, for tests), through `AppPackageFetcher::downloadHttps` with its size limit set from the free
    space (a third of it, at most 256 MB). The progress is the bytes written.
 3. **Verify.** The file's SHA-256 against the manifest's. `AppInstallExecutor`
    then compares it again, before it calls `dev/install`.
-4. **Install.** `AppInstallExecutor` with `allowNativeTv`, which `AppPackagePolicy`
-   otherwise refuses for Native Tv's own package (the Homebrew Channel's stays
+4. **Install.** `AppInstallExecutor` with `allowCleanTV`, which `AppPackagePolicy`
+   otherwise refuses for cleanTV's own package (the Homebrew Channel's stays
    refused: `dev/install` strips the root a package's services were given, and
    this package has none). The staged file is deleted afterwards, as the installer
    needs the room.
@@ -1513,16 +1513,16 @@ restart checks again, once.
 
 `service/backup` makes a JSON file of the LG settings `lg_settings`
 has rows for, in its promotions, sound, devices and hdmi sections, and of an
-allowlist of Native Tv's own settings. A restore reads the TV's rows first and
+allowlist of cleanTV's own settings. A restore reads the TV's rows first and
 sets, through `lgsettings.set`, only those this TV has, that differ, whose
 value it offers (its choices and ranges are narrowed per TV) and that LG does
-not grey out now. The Native Tv part goes through the same allowlist and
+not grey out now. The cleanTV part goes through the same allowlist and
 `writeSettings`, and a change restarts the server, as saving settings from the
 dashboard does. `POST /api/backup` is held to the same checks as
 `POST /api/settings`: controls allowed, JSON, and from the dashboard's own origin.
 
 A backup lists the developer apps, those whose `folderPath` in `listApps` is
-under `/media/developer/apps/`, less the Homebrew Channel and Native Tv's own.
+under `/media/developer/apps/`, less the Homebrew Channel and cleanTV's own.
 A restore installs none: those the TV lacks and the catalog has go to
 `/var/lib/cleantv/restore-apps.json`, which survives the restart a restore may
 make, and the Apps tab installs them one at a time as catalog installs with
@@ -1533,7 +1533,7 @@ could edit decides nothing installed or given root on its own.
 
 `scripts/` holds the static checks. Most need nothing but the repository and
 run in CI alongside `shellcheck`; `check-entities.py` reads a captured
-`/api/stats`, one per fixture TV in `native-tv/tests/fixtures/tv/`.
+`/api/stats`, one per fixture TV in `cleantv/tests/fixtures/tv/`.
 
 | Check | What it catches |
 | :--- | :--- |
@@ -1548,7 +1548,7 @@ run in CI alongside `shellcheck`; `check-entities.py` reads a captured
 
 ## Versioning and server deployment
 
-The daemon formats the server version with matching `build.json` metadata (`displayVersion`). TV server releases are installed by `native-tv/lifecycle/deploy.sh` or by installing the Homebrew Channel package; the current server does not check, install or roll back its own releases. See [Updating](../getting-started/managing.md#updating) for the supported deployment paths.
+The daemon formats the server version with matching `build.json` metadata (`displayVersion`). TV server releases are installed by `cleantv/lifecycle/deploy.sh` or by installing the Homebrew Channel package; the current server does not check, install or roll back its own releases. See [Updating](../getting-started/managing.md#updating) for the supported deployment paths.
 
 ---
 
@@ -1574,7 +1574,7 @@ A reinstall rewrites the `luna-service2-dev` files that elevation changed, so ro
 
 ### Staging and space
 
-The package is staged in `/media/developer/temp/nativetv-install/`, not `/tmp`, which is RAM-backed. Free space is read with `statvfs` on that directory. After the download, twice the package size must be free on top of the staged file, for the installer's unpacking and the installed copy. The check is skipped when `df` cannot be read. The size limit is 512 MB.
+The package is staged in `/media/developer/temp/cleantv-install/`, not `/tmp`, which is RAM-backed. Free space is read with `statvfs` on that directory. After the download, twice the package size must be free on top of the staged file, for the installer's unpacking and the installed copy. The check is skipped when `df` cannot be read. The size limit is 512 MB.
 
 ### Reading the package
 
@@ -1646,7 +1646,7 @@ file survives a restart and a power cut; deleting it puts LG's layout back.
 
 **webOS 10** (experimental). The Flutter home app
 reads `home.xml` from its assets folder on the read-only system and nowhere
-else, so an overlay mount lays a changed `home.xml` from `/tmp/nativetv-home`
+else, so an overlay mount lays a changed `home.xml` from `/tmp/cleantv-home`
 over that folder, leaving every other file LG's. The parts are the side buttons
 (`globalline`, shrunk to 0 by 0 after the banner: taking it out left the screen
 black), the Quick Cards (`qcardList`) and the recommended shelf
@@ -1668,37 +1668,37 @@ feature off, or `cleantvctl restore-home` before uninstalling, deletes the webOS
 
 ## TV themes
 
-A theme is a palette plus `look` values (`native-tv/design/themes/<id>.json` over `tokens.json`); `tools/gen_tokens.py` writes them as `Palette` structs and the references `color::`, `alpha::` and `look::` that every screen reads, so a screen's code does not know the theme. `kit::useTheme(id)` copies a palette into the one in use. It also writes `core/themes.hpp`, the list of ids and names that the daemon and the client's Settings share.
+A theme is a palette plus `look` values (`cleantv/design/themes/<id>.json` over `tokens.json`); `tools/gen_tokens.py` writes them as `Palette` structs and the references `color::`, `alpha::` and `look::` that every screen reads, so a screen's code does not know the theme. `kit::useTheme(id)` copies a palette into the one in use. It also writes `core/themes.hpp`, the list of ids and names that the daemon and the client's Settings share.
 
 The daemon keeps the theme in `config.json` as `tvTheme: {id, suggested}` and changes it with `/api/control` `setTvTheme` (an id the list does not have is refused). It is read fresh from the config file, not from the copy loaded at start, and appears in `/api/update` (with the list, for the phone's Server tab), `/api/caps` (for the client's first frame), the Home catalogue (the read an open client repeats, so a change from the phone arrives) and the setup state (the TV's Settings row). `suggestTvTheme` is added to the catalogue, until answered, when the panel is OLED (the config's `panel`, the panel type marker, or the model the stats collector read) and the theme is still the default.
 
 The client applies the theme in `Application::followTheme`, from caps and from every catalogue answer, through the optimistic layer so a choice still being saved is not undone by a read made before it. The picker (`ui/theme_screen.cpp`) saves with `optimistic().set` and puts the old theme back on a refused save or an unconfirmed Keep sheet. The drift moves the scene in `Application::buildFrame`, with the pointer hits.
 
-## Native Tv Home
+## cleanTV Home
 
-`home_orchestrator` and the `home_*_manager` modules run a home screen of Native Tv's own in place of LG's, opt-in
-from the dashboard's Home tab (webOS 9 and 10; webOS 11 unless `allowExperimentalHome` is false). Native Tv Home is the native
+`home_orchestrator` and the `home_*_manager` modules run a home screen of cleanTV's own in place of LG's, opt-in
+from the dashboard's Home tab (webOS 9 and 10; webOS 11 unless `allowExperimentalHome` is false). cleanTV Home is the native
 client itself (`cleantv-tv`), which sam starts under LG's Home's own id, so the Home key opens it as it opens LG's Home: pressed on
-Native Tv Home it changes no window, and from an input Home is on screen 390 ms after the press with nothing in between (an
-OLED83C6HUP, webOS 11.2.0; [research](tv-research.md#native-tv-home-as-lgs-home-c6-webos-1120)). Earlier releases held the place
-with a black web page that opened the client as the Native Tv tile's app, and the TV showed that page for 105-115 ms at every
+cleanTV Home it changes no window, and from an input Home is on screen 390 ms after the press with nothing in between (an
+OLED83C6HUP, webOS 11.2.0; [research](tv-research.md#cleantv-home-as-lgs-home-c6-webos-1120)). Earlier releases held the place
+with a black web page that opened the client as the cleanTV tile's app, and the TV showed that page for 105-115 ms at every
 press, a black blink. There is no web page for Home; the client's Home screen is all of it.
 
-Where Native Tv Home cannot start, the server starts without it and
+Where cleanTV Home cannot start, the server starts without it and
 logs why, rather than not starting at all (on a G5 a missing Home module had
 kept the dashboard and MQTT down, #865). The daemon then runs
 `cleantv-daemon --release-home`, as the boot hook does when sam refuses the
-takeover, since the boot hook may already have put Native Tv Home in LG's
+takeover, since the boot hook may already have put cleanTV Home in LG's
 Home's place with no server to serve it. The Home routes are not served, and uninstalling from the Homebrew Channel
-keeps the server, since it cannot tell whether Native Tv Home holds LG's
+keeps the server, since it cannot tell whether cleanTV Home holds LG's
 Home's place.
 
 Switched on, `home_takeover_stager` stages it in `/var/lib/cleantv/home-takeover`:
 the client's files from the dashboard app's payload (`assets/dashboard-app`,
 the executable with its libraries, assets and licences, without that app's
-manifest and installer), a start script, `nativetv-home`, and an
+manifest and installer), a start script, `cleantv-home`, and an
 `appinfo.json` naming `com.webos.app.home` (type `native`, `main`
-`nativetv-home`, `visible` false, `appCategory` `["home"]` as LG's has it).
+`cleantv-home`, `visible` false, `appCategory` `["home"]` as LG's has it).
 sam starts a native app under LG's Home's id itself, as root, without the
 jailer and with no `APPID` in its environment; LG's SDL names the window from
 `APPID`, and without it the window is never shown, so the script sets it and
@@ -1711,10 +1711,10 @@ with sam, so later presses reach it as relaunches. The manager bind-mounts the d
 of the one app on webOS 10, which ignores the nudge. On webOS 10 the Home
 button opens the default app of the `home` category, which sam takes from that
 `appCategory`; without it the button does nothing
-([research](tv-research.md#native-tv-home-on-webos-10-g5-webos-1031)).
+([research](tv-research.md#cleantv-home-on-webos-10-g5-webos-1031)).
 A server finding it mounted with a manifest sam has not read, as after an
 upgrade or an interrupted reread, checks sam's copy and has it read again. If sam
-does not report the app as native, started by `nativetv-home`, in the home
+does not report the app as native, started by `cleantv-home`, in the home
 category, LG's Home is put back and the switch fails.
 The native client in that place has been tried on webOS 11.2.0 only. webOS 9
 and 10 take the same steps; LG's Home is a native app there too (webOS 9's
@@ -1724,14 +1724,14 @@ the tried part, and sam starting a native app under the id is not.
 Everything on the TV that means Home opens that id: the
 Home button (surface-manager, `hotKey`), Back out of the last app (sam's
 `last_input_handler`), waking on Home (`bootManager`), so all of them open
-Native Tv Home, with nothing to correct afterwards and no setting changed
+cleanTV Home, with nothing to correct afterwards and no setting changed
 ([research](tv-research.md#replacing-lgs-home-under-its-id-webos-922-g3)).
 The staged copy is brought in line with the release's client at every
 takeover, server starts included, without a remount. A file whose size, time
 and mode match its source is taken as current; any other is compared and, if
 it differs, replaced by rename, so a client running from the copy keeps the
 files it mapped. What the copy does not have (an earlier release's web page
-and its picture) is deleted, and the manifest is written last. A Native Tv
+and its picture) is deleted, and the manifest is written last. A cleanTV
 Home still running from replaced files is stopped unless it is in front; one
 in front runs them until it next starts.
 
@@ -1741,8 +1741,8 @@ close that instance or start the new one, with the screen black. So the mount
 changes and sam reads it first, and only then is the old instance stopped:
 LG's process is killed, an earlier release's web page is ended through
 WebAppMgr's `killApp` (`closeByAppId` only sends it to the background), and
-giving the place back ends Native Tv Home's process
-(`HomeScreenManager::stopNativeTvHome`, found by its executable and `APPID`). Where that
+giving the place back ends cleanTV Home's process
+(`HomeScreenManager::stopCleanTVHome`, found by its executable and `APPID`). Where that
 instance was in front, sam's `last_input_handler` opens Home again about a
 second later, as the new app.
 
@@ -1751,27 +1751,27 @@ The boot hook (`50-cleantv.sh`) mounts it again about 25 s into a cold start
 started by then; the server does the same at its start, for a hook that did
 not run. Until then anything that opens Home opens LG's. With LG's
 `homeAutoLaunch` on, bootd opens LG's Home about 14 s into every power-on, so
-while Native Tv Home is on the server switches it off, keeping the owner's
+while cleanTV Home is on the server switches it off, keeping the owner's
 value as `lgAutoLaunch` in `home.json` and putting it back on switching off.
 bootd then opens the last input instead. Where it was on, the hook launches
-Native Tv Home once mounted, if the power-on reason is one bootd opens Home
+cleanTV Home once mounted, if the power-on reason is one bootd opens Home
 for and the app bootd logged as foreground (`/var/log/bootd.log`) is an input
 still in front; it then starts the server without its 5 s wait, as the page
-shows the Native Tv mark until the server answers. Switched back on before
+shows the cleanTV mark until the server answers. Switched back on before
 it had powered off, the TV wakes from Active Standby without a boot, so the
-server opens Native Tv Home instead, 1.5 s after the wake, while the first
+server opens cleanTV Home instead, 1.5 s after the wake, while the first
 input is still in front. A source choice, standby, switch-off or server stop
 cancels that launch, including while the power-on reason is being read.
 Auto launch is held off only after a successful takeover; a refused takeover
 puts its saved value back. Switching off waits for any pending settings work
 before restoring it, and an already-off value needs no write or snapshot.
 With Quick Start+ on, a power-on resumes the TV with the mount in place, and bootd opens
-Native Tv Home only while auto launch is on, so there the owner's value is
+cleanTV Home only while auto launch is on, so there the owner's value is
 put back; Quick Start+ is read at server start and at each switch on or off,
 and an unreadable value, as just after a wake, changes nothing. Where the owner chooses **Hide LG's Home while the TV
 starts** (`hideLgHomeAtStart` in `home.json`, off by default, since it outlives
-Native Tv), LG's layout files in `/mnt/lg/cmn_data/manifest` hold an empty
-layout while Native Tv Home has the place, which LG's Home reads when it
+cleanTV), LG's layout files in `/mnt/lg/cmn_data/manifest` hold an empty
+layout while cleanTV Home has the place, which LG's Home reads when it
 starts 5 s into boot and draws as a black screen. A home.json without the key
 takes it as chosen where an earlier build left that layout. The files
 there before, LG's or the LG launcher layout feature's, are kept in
@@ -1783,13 +1783,13 @@ off, a layout that cannot be put back stays kept aside and the place is still
 taken. The Home key itself is answered
 earlier still, by the remote key filter (`remote_keys_reconciler`), which the
 compositor loads from configd before any startup hook: while
-`nativetv.remoteKeys` carries `starting`, a Home press is kept from LG's
+`cleantv.remoteKeys` carries `starting`, a Home press is kept from LG's
 filters, press and release, and the filter asks sam for LG's Home's manifest;
-until sam runs Native Tv Home under the id (`main` `nativetv-home`) it shows
+until sam runs cleanTV Home under the id (`main` `cleantv-home`) it shows
 `starting` as a toast, and once it does, it opens
 Home and leaves later presses to LG's filters for the rest of the boot. A
 `genericTimer` set in the filter's `init()` ends the hold 90 s after the filter
-loads, so a TV where Native Tv no longer runs, with `starting` left in
+loads, so a TV where cleanTV no longer runs, with `starting` left in
 configd, still reaches LG's Home; the compositor's clock cannot be used, as it
 jumps from 2023 when the TV sets it.
 Every release clears `starting`, including both SSH recovery commands, so a
@@ -1800,22 +1800,22 @@ The ways back to LG's Home (its tile, holding Home, read from `/dev/input` by
 the remote-button worker, and the native client failing, below) unmount and open LG's Home;
 the last does not come back by itself. The next app in front, or a
 short press of Home on LG's Home, mounts it again. The app in front comes from
-the live state's `application` group, which Native Tv Home starts itself
-while it is on, as the MQTT bridge starts the groups only with a broker. Native Tv Home, being
+the live state's `application` group, which cleanTV Home starts itself
+while it is on, as the MQTT bridge starts the groups only with a broker. cleanTV Home, being
 LG's Home's app, cannot open LG's Home itself, so the server does, when it has failed.
 `cleantvctl stop`, and the watchdog after a third restart in ten minutes, run
-`cleantv-daemon --release-home`, which unmounts without switching Native Tv
+`cleantv-daemon --release-home`, which unmounts without switching cleanTV
 Home off, so the server takes the place again when it runs.
 A failed layout restore retains its backup and reports failure for a later retry.
 
 **The client has to hold Home.** Nothing takes LG's Home's place for a client that cannot run, and LG's Home
 comes back for one that cannot stay up.
 
-- *One client.* The Native Tv tile (LG's launcher, the Homebrew Channel's tile) opens the same client as an app of
-  its own, `io.github.leonardpitzu.cleantv.dashboard`. Native Tv Home does not need that app: it is staged from the payload, whether the
-  tile is on the home screen or not. While Native Tv Home holds the place, the orchestrator closes the tile's client
-  (`closeByAppId`) whenever Native Tv Home comes to the front, so the TV keeps one client running, Home's (sam refuses
-  the close of an app that is not running, "no valid life handler"); Home's own Native Tv card opens
+- *One client.* The cleanTV tile (LG's launcher, the Homebrew Channel's tile) opens the same client as an app of
+  its own, `io.github.leonardpitzu.cleantv.dashboard`. cleanTV Home does not need that app: it is staged from the payload, whether the
+  tile is on the home screen or not. While cleanTV Home holds the place, the orchestrator closes the tile's client
+  (`closeByAppId`) whenever cleanTV Home comes to the front, so the TV keeps one client running, Home's (sam refuses
+  the close of an app that is not running, "no valid life handler"); Home's own cleanTV card opens
   Settings in Home's client (`catalogueRow`, below). `com.tvweb.native`, the developer client earlier builds staged, is
   deleted at start.
 - *The probe.* `cleantv-tv --probe` (platform/probe.hpp) opens the client's window and context, draws one frame and reads a
@@ -1826,7 +1826,7 @@ comes back for one that cannot stay up.
   kept verdict. A refusal at the switch-on is an error with the reason; at start it gives LG's Home the place
   and leaves Home switched on (`nativeHome.cause` is `client`), where a webOS version that is not offered still switches
   Home off. `/var/lib/cleantv/native-probe.json` keeps ok, 12 and 13 for the client file's size and time and the firmware.
-- *The watch.* The daemon cannot see the process, so the foreground app tells it. Native Tv Home leaves the front for an input,
+- *The watch.* The daemon cannot see the process, so the foreground app tells it. cleanTV Home leaves the front for an input,
   which sam puts in front when the app in front is gone, and sam's running list read at once no longer has it: an exit. An input
   chosen from Home leaves Home listed. An app opened from Home also takes it out of the front, and sam may close Home behind it
   (seen once, as YouTube started); that is not counted. The live state drops an empty foreground app, so a front with nothing in
@@ -1842,21 +1842,21 @@ comes back for one that cannot stay up.
   exits, so the next launch of the app found a client that was gone and started none. Without the registration a launch of
   the running client changed nothing: the web page earlier releases put in LG's Home's place stayed in front, and the log
   showed the launch at 0, 15 and 30 s with no window change.
-- *The preload manager.* On webOS 10 and later it launches `com.webos.app.home` now and then, which with Native Tv Home under
+- *The preload manager.* On webOS 10 and later it launches `com.webos.app.home` now and then, which with cleanTV Home under
   that id brings it in front of the app being watched (upstream Glasshouse measured three launches in 90 s during a 4K
-  stream on a B4, webOS 10.3.2; we have not seen it). While Native Tv Home has the place,
+  stream on a B4, webOS 10.3.2; we have not seen it). While cleanTV Home has the place,
   `HomeTakeoverLifecycleManager::holdLgHomePreload` tells the preload manager not to keep LG's Home loaded
   (`setPreloadPolicy`, `isEnabled` false), after a takeover that worked, and lets it again (`isEnabled` true) after a release
   that sam took, unless the process has already been told so since its last hold (a hold made by the boot hook's process is not
   known, so a process's first release always sends it). After the unmount a release has sam read the manifest again unless
-  `getAppInfo` shows LG's (no answer counts as not), since sam keeps Native Tv Home's and would start a script that is gone; when
+  `getAppInfo` shows LG's (no answer counts as not), since sam keeps cleanTV Home's and would start a script that is gone; when
   sam still does not show LG's after the reread, the release fails and keeps the hold, and sent again it finds nothing mounted,
   rereads and lets LG's Home back. The policy is the preload manager's own and is lost
   when it restarts, so the orchestrator (where the lifecycle manager says the TV needs it) sends it again each minute and when
-  the screen comes on, while Native Tv Home is mounted and LG's Home is not open on purpose, under the same lock as the switch. A cold
+  the screen comes on, while cleanTV Home is mounted and LG's Home is not open on purpose, under the same lock as the switch. A cold
   start where the preload manager starts after the server can see LG's Home preloaded once, until the next minute. A TV that
   refuses it (a C5, webOS 11.2.0, did every time upstream) is asked each minute and the log says so once.
-- *The Home key.* It reaches LG's filters and opens `com.webos.app.home`, Native Tv Home: a relaunch of the running client, or
+- *The Home key.* It reaches LG's filters and opens `com.webos.app.home`, cleanTV Home: a relaunch of the running client, or
   a cold start, with Home on screen about 0.5 s after the press. Home's recent apps leave out the tile's app, as they do the other
   apps that are Home itself. Its tile in the apps rows is the client itself, so `catalogueRow` (domain/home.cpp) makes OK on it the client's `dashboard` route, Settings, instead of an `/api/home/open` launch: sam would be asked for the app already in front and nothing would change.
 
@@ -1873,7 +1873,7 @@ snapshot values for an earlier Home or idle app are restored too. Switching
 off repeats this cleanup, including from the SSH recovery command.
 
 The layout lives in `home.json`, set by the dashboards' Home sections, and is re-read when the file changes, so `cleantvctl
-restore-nativetv-home` over SSH is seen by a running server.
+restore-cleantv-home` over SSH is seen by a running server.
 
 Profiles keep one layout each. The layout at the top of `home.json` is the one of the profile in use (`profile`), so
 everything that reads or saves the layout is unchanged; `profiles` holds each profile's `id`, `name`, `color` and, for those not
@@ -1916,7 +1916,7 @@ Back never opens the recent apps: on Home it goes to the first tab, up to the fi
 Holding Back on the view opens its Recent apps panel. LG's own is a view inside LG's
 Home with no way in from outside, so `home_recent_apps` reads the same
 list, `com.webos.service.recent/listRecents`. Removing a card stops its app on
-webOS 9.2 but not on webOS 10.3, so Native Tv first stops the selected apps:
+webOS 9.2 but not on webOS 10.3, so cleanTV first stops the selected apps:
 `closeByAppId` for native apps, WebAppMgr's `killApp` for web apps. It checks
 that they have left `running` before removing their cards with `removeRecent`;
 a refused or unconfirmed stop keeps the cards for retry. Close all acts only
@@ -2031,7 +2031,7 @@ kept for then).
 
 `GET /api/home/details?type=movie|tv&id=…` and
 `GET /api/home/search?q=…` are answered by `HomeContent`
-(`native-tv/src/service/home_content.cpp`), which fetches over libcurl; details append
+(`cleantv/src/service/home_content.cpp`), which fetches over libcurl; details append
 `credits,videos,similar,external_ids`. TV runtime uses episode runtime.
 YouTube trailers require an eleven-character video ID. Queries are 2–80
 characters; IDs and types are validated before transport.

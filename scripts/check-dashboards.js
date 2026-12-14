@@ -7,13 +7,13 @@
  * that is gone, or an element it reaches for that has moved, shows only when
  * that tab opens in a browser. The daemon runs as on a TV with no Node
  * (TVWEB_NODE_FREE=1), with LG's luna-send answered by the native-fake-luna-send
- * the build makes beside it, and the system snapshot of native-tv/tests/fixtures.
+ * the build makes beside it, and the system snapshot of cleantv/tests/fixtures.
  *
  * Needs Playwright and its Chromium, which CI installs for this job alone:
  *
  *   npm install --no-save playwright && npx playwright install chromium
- *   node scripts/check-dashboards.js     (after python3 native-tv/build.py --service-only;
- *                                         NATIVETV_DAEMON names another build)
+ *   node scripts/check-dashboards.js     (after python3 cleantv/build.py --service-only;
+ *                                         CLEANTV_DAEMON names another build)
  *
  * BROWSER_CHANNEL=chrome uses an installed Chrome instead, with playwright-core
  * alone, as CI does: its runners have Chrome, which saves the download.
@@ -35,12 +35,12 @@ try { chromium = require('playwright').chromium; } catch (e) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const ASSETS = path.join(ROOT, 'native-tv', 'assets');
-const WEB = path.join(ROOT, 'native-tv', 'web');
+const ASSETS = path.join(ROOT, 'cleantv', 'assets');
+const WEB = path.join(ROOT, 'cleantv', 'web');
 
 function option(name) { const i = process.argv.indexOf(name); return i === -1 ? null : process.argv[i + 1]; }
 async function review(page, name) {
-  const dir = option('--review-dir') || process.env.NATIVETV_REVIEW_DIR;
+  const dir = option('--review-dir') || process.env.CLEANTV_REVIEW_DIR;
   if (!dir) return;
   fs.mkdirSync(dir, { recursive: true });
   await page.screenshot({ path: path.join(dir, name + '.png') });
@@ -67,12 +67,12 @@ function answers(port) {
 }
 
 async function startServer() {
-  const daemon = process.env.NATIVETV_DAEMON || path.join(ROOT, 'native-tv', 'build-host-ninja', 'cleantv-daemon');
+  const daemon = process.env.CLEANTV_DAEMON || path.join(ROOT, 'cleantv', 'build-host-ninja', 'cleantv-daemon');
   const fake = path.join(path.dirname(daemon), 'native-fake-luna-send');
   if (!fs.existsSync(daemon) || !fs.existsSync(fake)) {
-    throw new Error('build the daemon first: python3 native-tv/build.py --service-only (or set NATIVETV_DAEMON)');
+    throw new Error('build the daemon first: python3 cleantv/build.py --service-only (or set CLEANTV_DAEMON)');
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nativetv-dashboards-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cleantv-dashboards-'));
   // The assets as deploy.sh lays them out on the TV: the TV pages and apps, and
   // the phone dashboard beside them.
   const assets = path.join(root, 'assets');
@@ -83,7 +83,7 @@ async function startServer() {
   fs.writeFileSync(path.join(root, 'system/var/luna/preferences/paneltype_oled'), '');
   fs.writeFileSync(path.join(root, 'system/etc/issue'), 'webOS 4.4.3\n');   // the B8 the fixtures are from
   // The same system snapshot every run, in place of a procfs read.
-  const system = JSON.parse(fs.readFileSync(path.join(ROOT, 'native-tv', 'tests', 'fixtures', 'system-metrics.json'), 'utf8')).expected;
+  const system = JSON.parse(fs.readFileSync(path.join(ROOT, 'cleantv', 'tests', 'fixtures', 'system-metrics.json'), 'utf8')).expected;
   fs.writeFileSync(path.join(root, 'native-system.json'), JSON.stringify(system));
   const port = await freePort();
   const cfg = path.join(root, 'config.json');
@@ -263,7 +263,7 @@ async function visitLanguages(browser, base, problems) {
       if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) problems.push(label + ': console: ' + m.text());
     });
     let sent = null;
-    page.on('request', r => { if (sent === null && /\/api\//.test(r.url())) sent = r.headers()['x-native-tv-lang'] || ''; });
+    page.on('request', r => { if (sent === null && /\/api\//.test(r.url())) sent = r.headers()['x-cleantv-lang'] || ''; });
     try {
       await page.goto(base + '/?lang=' + code + '&tab=server', { waitUntil: 'load' });
       await page.waitForFunction(() => document.querySelector('[data-t="server.health.title"]') && document.querySelector('.fab'), null, { timeout: 5000 });
@@ -312,4 +312,4 @@ let serverOutput = () => '';
   console.log((filter ? 'Selected checks' : web.length + ' web dashboard tabs opened') + ', ' +
               checked + ' regression groups checked, ' + problems.length + ' problem' + (problems.length === 1 ? '' : 's'));
   process.exit(problems.length ? 1 : 0);
-})().catch(e => { console.error(e.stack || e.message); const log = path.join(os.tmpdir(), 'nativetv-dashboards-daemon.log'); fs.writeFileSync(log, serverOutput()); console.error('--- daemon output: last lines below, all of it in ' + log + ' ---\n' + serverOutput().slice(-3000)); process.exit(1); });
+})().catch(e => { console.error(e.stack || e.message); const log = path.join(os.tmpdir(), 'cleantv-dashboards-daemon.log'); fs.writeFileSync(log, serverOutput()); console.error('--- daemon output: last lines below, all of it in ' + log + ' ---\n' + serverOutput().slice(-3000)); process.exit(1); });

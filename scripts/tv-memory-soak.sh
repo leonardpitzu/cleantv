@@ -5,7 +5,7 @@
 # follows the last sample, and `--summary FILE` prints one for a file that is still being
 # written (a run of 24 hours can be read at any point).
 #
-#   NATIVETV_SSH_KEY=~/.ssh/lg_tv_root NATIVETV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
+#   CLEANTV_SSH_KEY=~/.ssh/lg_tv_root CLEANTV_KNOWN_HOSTS=~/.ssh/lg_tv_known_hosts \
 #     ./scripts/tv-memory-soak.sh <tv-ip> [--hours 24] [--interval 60] [--out FILE]
 #   ./scripts/tv-memory-soak.sh --summary FILE
 #
@@ -54,8 +54,8 @@ case "$HOURS$INTERVAL" in ''|*[!0-9]*) echo "--hours and --interval take whole n
 [ -n "$OUT" ] || OUT="tv-memory-soak-$(date +%Y%m%d-%H%M%S).log"
 
 SSH_OPTS=(-o ConnectTimeout=6 -o BatchMode=yes)
-[ -n "${NATIVETV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$NATIVETV_SSH_KEY" -o IdentitiesOnly=yes)
-[ -n "${NATIVETV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$NATIVETV_KNOWN_HOSTS")
+[ -n "${CLEANTV_SSH_KEY:-}" ] && SSH_OPTS+=(-i "$CLEANTV_SSH_KEY" -o IdentitiesOnly=yes)
+[ -n "${CLEANTV_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o "UserKnownHostsFile=$CLEANTV_KNOWN_HOSTS")
 
 # Runs on the TV: busybox ash.
 sample() {

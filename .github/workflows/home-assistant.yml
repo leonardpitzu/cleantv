@@ -11,21 +11,21 @@ on:
   push:
     branches: [main]
     paths:
-      - 'native-tv/src/daemon/ha_*'
-      - 'native-tv/src/daemon/mqtt_*'
-      - 'native-tv/tests/fixtures/ha-golden.json'
+      - 'cleantv/src/daemon/ha_*'
+      - 'cleantv/src/daemon/mqtt_*'
+      - 'cleantv/tests/fixtures/ha-golden.json'
       - 'scripts/check-ha-discovery.py'
-      - 'native-tv/tests/fixtures/tv/lgsettings-c2-webos22.json'
-      - 'native-tv/tests/fixtures/tv/stats-*.json'
+      - 'cleantv/tests/fixtures/tv/lgsettings-c2-webos22.json'
+      - 'cleantv/tests/fixtures/tv/stats-*.json'
       - '.github/workflows/home-assistant.yml'
   pull_request:
     paths:
-      - 'native-tv/src/daemon/ha_*'
-      - 'native-tv/src/daemon/mqtt_*'
-      - 'native-tv/tests/fixtures/ha-golden.json'
+      - 'cleantv/src/daemon/ha_*'
+      - 'cleantv/src/daemon/mqtt_*'
+      - 'cleantv/tests/fixtures/ha-golden.json'
       - 'scripts/check-ha-discovery.py'
-      - 'native-tv/tests/fixtures/tv/lgsettings-c2-webos22.json'
-      - 'native-tv/tests/fixtures/tv/stats-*.json'
+      - 'cleantv/tests/fixtures/tv/lgsettings-c2-webos22.json'
+      - 'cleantv/tests/fixtures/tv/stats-*.json'
       - '.github/workflows/home-assistant.yml'
   schedule:
     - cron: '41 5 * * 1'

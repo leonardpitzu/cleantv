@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run a local Prometheus server to scrape one or more Native Tv TVs.
+# Run a local Prometheus server to scrape one or more cleanTV TVs.
 #
 # Usage:
 #   ./scripts/run-prometheus.sh <tv-ip> [<tv-ip2> ...]
@@ -10,13 +10,13 @@
 #   ./scripts/run-prometheus.sh 192.168.1.50 192.168.1.51
 #
 # If prometheus is not installed, it downloads the standalone binary into
-# ~/.cache/nativetv-prometheus/ (no root or brew required).
+# ~/.cache/cleantv-prometheus/ (no root or brew required).
 
 set -e
 
 if [ $# -eq 0 ]; then
   echo "Usage: $0 <tv-ip> [<tv-ip2> ...]" >&2
-  echo "  <tv-ip> is the IP of your LG TV running Native Tv." >&2
+  echo "  <tv-ip> is the IP of your LG TV running cleanTV." >&2
   echo "" >&2
   echo "Example:" >&2
   echo "  $0 192.168.1.50 192.168.1.51" >&2
@@ -29,7 +29,7 @@ PROM_BIN=""
 if command -v prometheus >/dev/null 2>&1; then
   PROM_BIN="prometheus"
 else
-  CACHE_DIR="${HOME}/.cache/nativetv-prometheus"
+  CACHE_DIR="${HOME}/.cache/cleantv-prometheus"
   mkdir -p "$CACHE_DIR"
   PROM_BIN="${CACHE_DIR}/prometheus"
 
@@ -50,7 +50,7 @@ else
   fi
 fi
 
-RUN_DIR=$(mktemp -d /tmp/nativetv-prom-XXXXXX)
+RUN_DIR=$(mktemp -d /tmp/cleantv-prom-XXXXXX)
 trap 'rm -rf "$RUN_DIR"' EXIT INT TERM
 
 CONFIG="${RUN_DIR}/prometheus.yml"
@@ -62,7 +62,7 @@ global:
   scrape_interval: 15s
 
 scrape_configs:
-  - job_name: nativetv
+  - job_name: cleantv
     metrics_path: /api/prometheus/metrics
     static_configs:
 EOF

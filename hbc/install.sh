@@ -18,7 +18,7 @@ HOOKDIR=/var/lib/webosbrew/init.d
 LS2_DEV=/var/luna-service2-dev
 LS_CONTROL=/usr/sbin/ls-control
 # What an update replaces, kept for a server that does not start. The names
-# after TVWEB_ are only moved by native-tv/tests/runtime_package.py.
+# after TVWEB_ are only moved by cleantv/tests/runtime_package.py.
 PREV="$D/.previous"
 BEAT=${TVWEB_BEAT:-/var/run/cleantv.beat}
 PIDFILE=${TVWEB_PIDFILE:-/var/run/cleantv.pid}

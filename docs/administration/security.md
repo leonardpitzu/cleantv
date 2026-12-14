@@ -1,6 +1,6 @@
 ---
-title: Security of a rooted LG webOS TV running Native Tv
-description: "How Native Tv protects itself on a rooted LG TV: the access token, closing the port, MQTT and moving from telnet to SSH."
+title: Security of a rooted LG webOS TV running cleanTV
+description: "How cleanTV protects itself on a rooted LG TV: the access token, closing the port, MQTT and moving from telnet to SSH."
 ---
 
 # Security
@@ -21,7 +21,7 @@ it before exposing it more widely.
   top of the token: installing and removing apps (including from a URL or a
   file), SSH keys, restoring a backup, the Home Assistant tab's broker settings,
   background services, and reboot, power off, changing the dashboard's port, the
-  network debugger, installing a Native Tv release and adding or removing the
+  network debugger, installing a cleanTV release and adding or removing the
   TV app. The TV app asks for it too, so holding the remote does not
   get round it. Everyday controls (volume, input, picture, launching apps) and
   reading the dashboard do not ask, and neither do the Server tab's other
@@ -48,7 +48,7 @@ it before exposing it more widely.
   or QR code on the TV keeps working either way. The default still unlocks the
   risky actions for a browser that has the token and for the TV itself, since
   that hands over nothing they could not already reach.
-- **The Tools tab shows the TV's logs** - its system log, Native Tv's own and,
+- **The Tools tab shows the TV's logs** - its system log, cleanTV's own and,
   if asked, the kernel's - to whoever can reach the dashboard, as `/api/logs`.
   They name the apps in use, the network and the broker the TV talks to. A
   token gates them with the rest of the API.
@@ -166,7 +166,7 @@ it before exposing it more widely.
 | Setting                        | Browser on the network                                                   | App on the TV | MQTT  |
 | :----------------------------- | :----------------------------------------------------------------------- | :------------ | :---- |
 | `"token": "your-secret-token"` | with `?k=your-secret-token` or `Authorization: Bearer your-secret-token` | works         | works |
-| Admin PIN set                  | install, remove, SSH keys, restore, Home Assistant settings, services, the dashboard port, power, the TV app and installing a Native Tv release need `X-Admin-Session`, from the PIN | asks for the PIN | unaffected |
+| Admin PIN set                  | install, remove, SSH keys, restore, Home Assistant settings, services, the dashboard port, power, the TV app and installing a cleanTV release need `X-Admin-Session`, from the PIN | asks for the PIN | unaffected |
 | `"host": "0.0.0.0"`            | over IPv4 only                                                           | works         | works |
 | `"host": "127.0.0.1"`          | no — port 8080 is closed to the network                                  | works         | works |
 
@@ -204,7 +204,7 @@ does the function that carries out an MQTT command, since without an admin PIN
 nothing else on that path asks for anything.
 
 The download is fetched over https only, a redirect may not leave https, and
-five are followed at most. The folder it waits in, `/media/developer/temp/nativetv-update`, has
+five are followed at most. The folder it waits in, `/media/developer/temp/cleantv-update`, has
 to be a real folder of the server's own user that nobody else can write to; a
 link there, or a folder others can write to, stops the update, and the server
 neither writes into it nor empties it. An update does not start while an app
@@ -278,8 +278,8 @@ the next reboot, for a TV whose keys are lost; add a key again straight after.
 `deploy.sh` prefers SSH and falls back to telnet automatically, so it keeps
 working throughout. `--telnet` forces the old path if you need it. It uses the
 computer's own SSH keys and `known_hosts`; a key or `known_hosts` file of its own for the TV
-is set as `NATIVETV_SSH_KEY` and `NATIVETV_KNOWN_HOSTS`, in the environment or in
-`~/.config/nativetv/deploy.env`.
+is set as `CLEANTV_SSH_KEY` and `CLEANTV_KNOWN_HOSTS`, in the environment or in
+`~/.config/cleantv/deploy.env`.
 
 ---
 
@@ -345,7 +345,7 @@ single biggest improvement you can make.
 
 ## Home title details, search and Netflix links
 
-A configured TMDB key (set in the dashboard's Native Tv Home tab or as `tmdbKey` in `config.json`;
+A configured TMDB key (set in the dashboard's cleanTV Home tab or as `tmdbKey` in `config.json`;
 the dashboard never shows it again) enables on-demand title details and search. The server
 sends the selected movie/series ID or the entered search query to
 `api.themoviedb.org`, with the owner's API key and `en-US` language. The TV
@@ -360,7 +360,7 @@ The daily Home feed refresh asks TMDB for the details of each title it would lis
 same request a title opens with, and keeps only titles with a YouTube trailer or, when
 `netflixDeepLinks` is on, a Netflix link.
 
-A configured YouTube key (set in the dashboard's Native Tv Home tab or as `youtubeKey` in
+A configured YouTube key (set in the dashboard's cleanTV Home tab or as `youtubeKey` in
 `config.json`; the dashboard never shows it again) makes the same refresh ask
 `www.googleapis.com`, over HTTPS, for the most popular videos, with the key. The key is saved
 as 20 to 100 letters, digits, `-` and `_`, and nothing else is sent with it.

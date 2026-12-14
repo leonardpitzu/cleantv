@@ -7,7 +7,7 @@ Every string shown is written in English where it is used, with a key:
     <div data-t="server.status">Server status</div>
     t('server.install', 'Install v{version}', { version: v })
 
-and every message the daemon sends a page, in native-tv/src:
+and every message the daemon sends a page, in cleantv/src:
 
     say::msg("srv.install.busy", "an install is already running")
 
@@ -23,7 +23,7 @@ Fails on:
     of a page already converted (CONVERTED below)
   * a local variable named t in a page that uses t(), which would hide it
   * a page that uses keys but loads no script that defines t()
-  * a dictionary (native-tv/assets/i18n/<lang>.json, <lang> being "es", or with a
+  * a dictionary (cleantv/assets/i18n/<lang>.json, <lang> being "es", or with a
     region, "pt-br") that does not parse, holds a key nothing uses, an entry
     without "text" and "from", a translation whose {placeholders} or markup differ
     from the English it was made from, a language the loader (web/ui/i18n.js) does
@@ -40,11 +40,11 @@ translation), and keys a language has no entry for.
 import html.parser, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ASSETS = ROOT / 'native-tv' / 'web'
+ASSETS = ROOT / 'cleantv' / 'web'
 # The browser dashboard. The TV pages (google-tv/pages/) are English only.
 PAGES = ['ui.html']
 # The dictionaries the loader fetches, and the loader that lists them.
-LANG_DIR = ROOT / 'native-tv' / 'assets' / 'i18n'
+LANG_DIR = ROOT / 'cleantv' / 'assets' / 'i18n'
 LOADER = ASSETS / 'ui' / 'i18n.js'
 
 # Parts of pages whose visible text must all be keyed, by element id or, for an
@@ -334,8 +334,8 @@ def cpp_literals(src, i):
         return (''.join(val), i) if found else None
 
 
-SERVER = sorted((ROOT / 'native-tv' / 'src').rglob('*.cpp'))
-SERVER = [f for f in SERVER if 'ui' not in f.relative_to(ROOT / 'native-tv' / 'src').parts[:1]]
+SERVER = sorted((ROOT / 'cleantv' / 'src').rglob('*.cpp'))
+SERVER = [f for f in SERVER if 'ui' not in f.relative_to(ROOT / 'cleantv' / 'src').parts[:1]]
 for path in SERVER:
     src = path.read_text(encoding='utf-8')
     if 'msg(' not in src and '"srv.' not in src:
