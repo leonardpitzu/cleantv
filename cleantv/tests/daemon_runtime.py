@@ -5653,6 +5653,120 @@ class DaemonRuntimeTests(unittest.TestCase):
                 output = stop()
             self.assertEqual(process.returncode, 0, "shutdown was not clean:\n" + output)
 
+    def test_native_update_block_applies_at_start_and_switches_off(self):
+        # The whole daemon with the firmware update block on, as the TV runs it:
+        # blocked by default at the first start, put back when switched off,
+        # left alone at the next start, and applied again at a start after LG
+        # turned its settings back on.
+        binary = Path(sys.argv[1]).resolve()
+        fakeLuna = binary.parent / "native-fake-luna-send"
+        with tempfile.TemporaryDirectory(prefix="cleantv-update-block-") as folder:
+            root = Path(folder)
+            (root / "assets").mkdir()
+            (root / "proc/net").mkdir(parents=True)
+            system = root / "system"
+            (system / "etc").mkdir(parents=True)
+            (system / "etc/hosts").write_text("127.0.0.1 localhost\n")
+            found = system / "mnt/lg/cmn_data/swupdate/Image_Update_Info.xml"
+            found.parent.mkdir(parents=True)
+            found.write_text("<update/>")
+            data = root / "data"
+            data.mkdir()
+            lgState = root / "updates.json"
+            lgState.write_text(json.dumps(
+                {"softwareUpdateEnable": "true", "automaticUpdate": "on", "status": "idle"}))
+            port = unused_port_pair()
+            (root / "config.json").write_text(json.dumps({"host": "127.0.0.1", "port": port}))
+            environment = os.environ.copy()
+            environment.pop("TVWEB_UPDATE_BLOCK", None)
+            environment.update({
+                "TVWEB_LUNA_SEND": str(fakeLuna), "TVWEB_DATA_DIR": str(data),
+                "TVWEB_NODE_FREE": "1", "CLEANTV_FAKE_LUNA_MODE": "updates",
+                "CLEANTV_FAKE_LUNA_UPDATES": str(lgState)})
+
+            def lg():
+                return json.loads(lgState.read_text())
+
+            def request(method, body=None):
+                headers = {"Content-Type": "application/json"} if body is not None else {}
+                req = Request("http://127.0.0.1:%d/api/updates" % port, method=method,
+                              data=None if body is None else json.dumps(body).encode(),
+                              headers=headers)
+                try:
+                    with urlopen(req, timeout=20) as response:
+                        return response.status, json.loads(response.read())
+                except HTTPError as error:
+                    with error:
+                        return error.code, error.read().decode()
+
+            def run(check):
+                process = subprocess.Popen(
+                    [str(binary), "--config", str(root / "config.json"),
+                     "--heartbeat", str(root / "cleantv.beat"), "--workers", "4", "--listen",
+                     "--assets-root", str(root / "assets"), "--proc-root", str(root / "proc"),
+                     "--system-root", str(system)],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
+                try:
+                    deadline = time.monotonic() + 10
+                    while time.monotonic() < deadline and process.poll() is None:
+                        try:
+                            status, body = request("GET")
+                            if status == 200 and "layers" in body:
+                                break
+                        except (OSError, URLError):
+                            pass
+                        time.sleep(0.1)
+                    self.assertIsNone(process.poll(), "daemon exited early")
+                    check()
+                finally:
+                    process.send_signal(signal.SIGTERM)
+                    try:
+                        output, _ = process.communicate(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        output, _ = process.communicate(timeout=3)
+                self.assertEqual(process.returncode, 0, "shutdown was not clean:\n" + output)
+                return output
+
+            def firstStart():
+                status, body = request("GET")
+                self.assertEqual(status, 200, body)
+                self.assertTrue(body["blocked"], body)
+                self.assertEqual(body["layers"]["check"], "off", body)
+                self.assertEqual(body["layers"]["automatic"], "off", body)
+                self.assertEqual(lg()["softwareUpdateEnable"], "false")
+                self.assertEqual(lg()["automaticUpdate"], "off")
+                self.assertFalse(found.exists(), "the update webOS found is deleted")
+                saved = json.loads((data / "update-block.json").read_text())
+                self.assertEqual(saved["original"],
+                                 {"softwareUpdateEnable": "true", "automaticUpdate": "on"})
+
+                status, body = request("POST", {"blocked": False})
+                self.assertEqual(status, 200, body)
+                self.assertFalse(body["blocked"], body)
+                self.assertEqual(lg()["softwareUpdateEnable"], "true", "LG's setting is put back")
+                self.assertEqual(lg()["automaticUpdate"], "on")
+
+            def offStaysOff():
+                status, body = request("GET")
+                self.assertFalse(body["blocked"], body)
+                self.assertEqual(lg()["softwareUpdateEnable"], "true",
+                                 "a block switched off is not applied at start")
+                status, body = request("POST", {"blocked": True})
+                self.assertEqual(status, 200, body)
+                self.assertEqual(lg()["softwareUpdateEnable"], "false")
+
+            def appliedAgain():
+                self.assertEqual(lg()["softwareUpdateEnable"], "false",
+                                 "the start turns LG's setting off again")
+                self.assertEqual(lg()["automaticUpdate"], "off")
+
+            run(firstStart)
+            run(offStaysOff)
+            lgState.write_text(json.dumps(
+                {"softwareUpdateEnable": "true", "automaticUpdate": "on", "status": "idle"}))
+            run(appliedAgain)
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--list-tests"]:

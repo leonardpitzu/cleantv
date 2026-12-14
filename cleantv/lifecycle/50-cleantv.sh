@@ -61,14 +61,6 @@ fi
 # Detach fully so upstart/webosbrew startup is never held up by this.
 # cleantvctl starts the watchdog alongside the daemon.
 (
-  # The LG services switched off in the app, held down after upstart has had
-  # its go at starting them.
-  if [ -f /var/lib/cleantv/services_stopped ]; then
-    while read -r job; do
-      [ -n "$job" ] && /sbin/initctl stop "$job" >/dev/null 2>&1
-    done < /var/lib/cleantv/services_stopped
-  fi
-
   # Started alongside WebAppMgr, the server's start held WebAppMgr back: on a B3
   # (webOS 10.3.2) it was up at 35-39 s with the server waiting for it and at
   # 47-54 s without. Home in front ends the wait too. Capped, as a TV whose
