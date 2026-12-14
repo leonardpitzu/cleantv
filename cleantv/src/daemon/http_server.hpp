@@ -53,6 +53,9 @@ class HttpExchange {
     // Answer JSON bodies sent with respond() in this language, where there is a
     // dictionary for it (say::translateJson); "" is English.
     void setResponseLanguage(std::string language) { responseLanguage_ = std::move(language); }
+    // Runs once with the status, just before the response goes out: what a
+    // client may read straight after the answer has to be settled by then.
+    void beforeResponse(std::function<void(int)> hook) { beforeResponse_ = std::move(hook); }
 
   private:
     friend class HttpServer;
@@ -69,6 +72,7 @@ class HttpExchange {
     size_t bufferedRequestOffset_ = 0;
     std::string bufferedResponseBody_;
     std::string responseLanguage_;
+    std::function<void(int)> beforeResponse_;
     int responseStatus_ = 0;
     bool responseStarted_ = false;
     bool buffered_ = false;

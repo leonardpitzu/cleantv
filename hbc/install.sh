@@ -25,7 +25,9 @@ PIDFILE=${TVWEB_PIDFILE:-/var/run/cleantv.pid}
 UP_WAIT=${TVWEB_UP_WAIT:-60}
 SETTLE=${TVWEB_UPDATE_SETTLE_SECONDS:-12}
 
-version_of() { tr -d '[:space:]' < "$1" 2>/dev/null; }
+# Empty for a missing file. The redirect is opened before the command's own
+# 2>/dev/null applies, so the shell would report the missing file itself.
+version_of() { [ -f "$1" ] && tr -d '[:space:]' < "$1"; }
 # The version the last update, which was put back, was for.
 failed_version() { sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$D/.update-failed" 2>/dev/null; }
 # Whether dotted version $1 is newer than $2. BusyBox sort has no -V.

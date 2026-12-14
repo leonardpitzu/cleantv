@@ -8,7 +8,10 @@ The cleanTV app opens from its tile on LG's home screen and is driven by the
 remote. The tabs are a rail on the left: Up and Down change the tab, Right
 goes into it, the arrows move between its controls and OK changes the focused
 one. Left from the edge, or Back, returns to the rail; Back on the rail closes
-the app. It is a web page the TV's own browser shows,
+the app. A change that is hard to undo (switching the update block off,
+**Everything** in the ad blocker, deleting the own list, resetting the
+advertising ID or clearing ad cookies) asks first, with **Cancel** focused;
+Back cancels too. It is a web page the TV's own browser shows,
 served by the server on 127.0.0.1, so it works only on the TV itself.
 
 ## Updates

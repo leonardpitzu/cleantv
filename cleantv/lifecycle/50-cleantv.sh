@@ -76,6 +76,19 @@ fi
     done
     bootlog "server held $(( $(cut -d. -f1 /proc/uptime) - hold_from )) s for WebAppMgr"
   fi
+  # The Homebrew Channel updates the app's files without running its setup,
+  # which the app's page runs only when the app is opened. This hook is a link
+  # into the app, so a newer app's setup also runs here, at the next start.
+  # Setup keeps the old server when the new one does not come up, and never
+  # downgrades.
+  version_in() { [ -f "$1" ] && tr -d '[:space:]' < "$1"; }
+  app_payload=$(dirname "$(dirname "$(readlink -f "$0")")")
+  app_version=$(version_in "$app_payload/cleantv/VERSION")
+  if [ -f "$app_payload/install.sh" ] && [ -n "$app_version" ] &&
+     [ "$app_version" != "$(version_in /var/lib/cleantv/VERSION)" ]; then
+    bootlog "setting up version $app_version from the app"
+    bootlog "$(sh "$app_payload/install.sh" </dev/null 2>&1 | tail -n 1)"
+  fi
   bootlog "starting the server"
   /var/lib/cleantv/cleantvctl start
 ) &

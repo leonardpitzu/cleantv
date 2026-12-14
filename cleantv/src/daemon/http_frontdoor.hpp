@@ -281,6 +281,9 @@ class HttpFrontDoor {
     mutable Json privacyCache_;
     mutable bool privacyCacheValid_ = false;
     mutable std::chrono::steady_clock::time_point privacyCachedAt_{};
+    // Bumped by each invalidation, so a read that began before a write does
+    // not cache its older answer after it.
+    mutable unsigned long long privacyGeneration_ = 0;
     mutable std::mutex lgSettingsCacheMutex_;
     mutable Json lgSettingsCacheSettings_;
     mutable Json lgSettingsCacheDescriptions_;

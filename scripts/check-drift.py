@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Check the two lists that are maintained by hand against what the code does.
+Check the lists that are maintained by hand against what the code does.
 
-Both fail silently, which is why they are checked rather than remembered:
+Each fails silently, which is why they are checked rather than remembered:
 
   * docs/integrations/home-assistant-entities.md is the entity reference, so an entity added to
     the daemon's catalogue, renamed or dropped leaves the table wrong with
@@ -11,10 +11,14 @@ Both fail silently, which is why they are checked rather than remembered:
     holds equal to what the daemon publishes.
   * cleantv/lifecycle/deploy.sh copies a hardcoded FILES list. A file added
     to cleantv/web and left out of it is simply never installed.
+  * docs/api/apps.json is the Homebrew Channel repository. An app id or title
+    that differs from hbc/app/appinfo.json, or a manifestUrl that names
+    another file than the one releases carry, leaves the Channel offering
+    nothing to install.
 
     ./scripts/check-drift.py
 
-Exits non-zero if either has fallen out of step.
+Exits non-zero if any has fallen out of step.
 """
 import json, re, sys, pathlib
 
@@ -26,6 +30,8 @@ problems = []
 ROW = re.compile(r'^\|\s*`(\w+)`\s*\|\s*`(\w+)\.lg_tv_(\w+)`', re.M)
 GOLDEN = root / 'cleantv' / 'tests' / 'fixtures' / 'ha-golden.json'
 DEPLOY = root / 'cleantv' / 'lifecycle' / 'deploy.sh'
+REPOSITORY = root / 'docs' / 'api' / 'apps.json'
+APPINFO = root / 'hbc' / 'app' / 'appinfo.json'
 
 
 def published():
@@ -84,10 +90,29 @@ def check_deploy():
     return on_disk
 
 
+def check_repository():
+    where = str(REPOSITORY.relative_to(root))
+    info = json.loads(APPINFO.read_text(encoding='utf-8'))
+    packages = json.loads(REPOSITORY.read_text(encoding='utf-8'))['packages']
+    if [p['id'] for p in packages] != [info['id']]:
+        problems.append('%s: lists %s, not the app %s' % (where, [p['id'] for p in packages], info['id']))
+        return
+    entry = packages[0]
+    if entry['title'] != info['title']:
+        problems.append('%s: titles the app %r, appinfo.json %r' % (where, entry['title'], info['title']))
+    # The file homebrew-channel.yml attaches to each release.
+    want = '/releases/latest/download/%s.manifest.json' % info['id']
+    if not entry['manifestUrl'].endswith(want):
+        problems.append('%s: manifestUrl does not end in %s' % (where, want))
+    if not entry['iconUri'].endswith('/main/hbc/app/' + info['largeIcon']):
+        problems.append('%s: iconUri is not hbc/app/%s on main' % (where, info['largeIcon']))
+
+
 in_code = published()
 in_doc = documented()
 check_entities(in_code, in_doc)
 assets = check_deploy()
+check_repository()
 
 for p in problems:
     print(p)

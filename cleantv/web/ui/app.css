@@ -70,6 +70,13 @@ input[type=text], input[type=password], textarea { display: block; width: 100%; 
 textarea { font-family: monospace; font-size: 0.9rem; resize: none; }
 #abx-text { margin-bottom: 0.8rem; }
 
+#ask { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.7);
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  -webkit-justify-content: center; justify-content: center; }
+.ask-box { max-width: 44rem; background: #1B1D22; border-radius: 1.6rem; padding: 2rem 2.4rem 1.2rem; }
+.ask-box .name { font-size: 1.3rem; line-height: 1.45; }
+.ask-box .actions { padding-top: 1.6rem; }
+
 .error { background: #5C1A16; color: #F2B8B5; padding: 0.8rem 1.2rem; border-radius: 0.8rem; margin-bottom: 1rem; }
 
 /* Focus from the remote's arrow keys: a ring that reads from across the room. */

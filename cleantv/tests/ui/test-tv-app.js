@@ -74,4 +74,12 @@ html.replace(/\sid="([^"]+)"/g, function (whole, id) {
   console.log('  ok: one response');
 })();
 
+// webOS's web app manager shows no JavaScript dialogs: window.confirm returns
+// false at once there, so a question behind one never gets an answer.
+(function testNoBrowserDialogs() {
+  assert(!/\b(?:alert|confirm|prompt)\s*\(/.test(script.replace(/\/\/.*$/gm, '')),
+    'app.js asks its questions in the page, not with alert, confirm or prompt');
+  console.log('  ok: no browser dialogs');
+})();
+
 console.log('test-tv-app.js passed');

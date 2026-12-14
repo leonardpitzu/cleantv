@@ -78,6 +78,29 @@
     bar.hidden = !text;
   }
 
+  // The TV's web app manager shows no alert or confirm dialog: window.confirm
+  // returns false at once, so a question is asked in the page instead.
+  var asked = null;
+
+  function ask(question, yesLabel, onYes) {
+    asked = { yes: onYes, from: document.activeElement };
+    q('ask-text').textContent = question;
+    q('ask-yes').textContent = yesLabel;
+    q('ask').hidden = false;
+    focus(q('ask-no'));
+  }
+
+  function answer(confirmed) {
+    var open = asked;
+    asked = null;
+    q('ask').hidden = true;
+    if (open && open.from && visible(open.from)) focus(open.from);
+    if (confirmed && open) open.yes();
+  }
+
+  q('ask-yes').onclick = function () { answer(true); };
+  q('ask-no').onclick = function () { answer(false); };
+
   function pill(text, kind) {
     return '<span class="pill' + (kind ? ' ' + kind : '') + '">' + esc(text) + '</span>';
   }
@@ -222,8 +245,10 @@
 
   q('upd-toggle').onclick = function () {
     if (!updates) return;
-    if (updates.blocked && !window.confirm('Allow LG software updates again? The settings found before the block are put back.')) return;
-    postUpdates({ blocked: !updates.blocked }, this);
+    var button = this;
+    if (!updates.blocked) return postUpdates({ blocked: true }, button);
+    ask('Allow LG software updates again? The settings found before the block are put back.', 'Allow updates',
+      function () { postUpdates({ blocked: false }, button); });
   };
   q('upd-check').onclick = function () { postUpdates({ check: true }, this); };
 
@@ -444,8 +469,9 @@
     var mode = button.getAttribute('data-mode');
     var current = (privacy.adblock || {}).mode;
     if (mode === current) return;
-    if (mode === 'full' && !window.confirm('Everything also blocks LG\'s platform services, so the LG ThinQ app can no longer control the TV, and the app store and LG Channels may stop working. Block everything?')) return;
-    controlThenReload('setAdBlock', mode, button);
+    if (mode !== 'full') return controlThenReload('setAdBlock', mode, button);
+    ask('Everything also blocks LG\'s platform services, so the LG ThinQ app can no longer control the TV, and the app store and LG Channels may stop working. Block everything?',
+      'Block everything', function () { controlThenReload('setAdBlock', mode, button); });
   };
   q('abc-enabled').onclick = function () {
     var custom = privacy && privacy.adblock && privacy.adblock.custom;
@@ -471,9 +497,10 @@
     q('abc-text').value = '';
   };
   q('abc-clear').onclick = function () {
-    if (!window.confirm('Delete the custom list from the TV?')) return;
-    customMode = 'add';
-    postCustom({ clear: true });
+    ask('Delete the custom list from the TV?', 'Delete list', function () {
+      customMode = 'add';
+      postCustom({ clear: true });
+    });
   };
   q('abx-formats').onclick = function (event) {
     var button = withAttribute(event.target, 'data-format');
@@ -487,8 +514,10 @@
     }, true);
   };
 
-  function adAction(action, question, button) {
-    if (!window.confirm(question)) return;
+  function adAction(action, question, yesLabel, button) {
+    ask(question, yesLabel, function () { runAdAction(action, button); });
+  }
+  function runAdAction(action, button) {
     button.disabled = true;
     control(action, undefined, function (error, reply) {
       button.disabled = false;
@@ -502,8 +531,8 @@
       window.setTimeout(loaders.privacy, 800);
     });
   }
-  q('pv-reset-adid').onclick = function () { adAction('resetAdId', 'Reset the advertising ID?', this); };
-  q('pv-clear-cookies').onclick = function () { adAction('clearAdCookies', 'Clear the ad cookies?', this); };
+  q('pv-reset-adid').onclick = function () { adAction('resetAdId', 'Reset the advertising ID?', 'Reset', this); };
+  q('pv-clear-cookies').onclick = function () { adAction('clearAdCookies', 'Clear the ad cookies?', 'Clear', this); };
 
   // The rows drawn from the server's reply, delegated as they are redrawn on each load.
   q('panel-privacy').addEventListener('click', function (event) {
@@ -740,6 +769,20 @@
     var active = document.activeElement;
     var inRail = active && q('rail').contains(active);
     var typing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+
+    // An open question keeps the remote to its two buttons; Back cancels it.
+    if (asked) {
+      if (key === 461 || key === 27) {
+        event.preventDefault();
+        answer(false);
+      } else if (key >= 37 && key <= 40) {
+        event.preventDefault();
+        var choices = focusables(q('ask'));
+        var choice = active && q('ask').contains(active) ? nearest(active, choices, key) : choices[choices.length - 1];
+        if (choice) focus(choice);
+      }
+      return;
+    }
 
     if (key === 461 || key === 27) {
       event.preventDefault();

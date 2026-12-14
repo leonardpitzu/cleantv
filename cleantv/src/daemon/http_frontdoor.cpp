@@ -1952,10 +1952,12 @@ void HttpFrontDoor::invalidatePrivacyCache() const {
     std::lock_guard<std::mutex> lock(privacyCacheMutex_);
     privacyCacheValid_ = false;
     privacyCache_ = Json();
+    ++privacyGeneration_;
 }
 
 void HttpFrontDoor::sendPrivacyProjection(HttpExchange &exchange) const {
     const auto now = std::chrono::steady_clock::now();
+    unsigned long long generation = 0;
     {
         std::lock_guard<std::mutex> lock(privacyCacheMutex_);
         if (privacyCacheValid_ &&
@@ -1963,6 +1965,7 @@ void HttpFrontDoor::sendPrivacyProjection(HttpExchange &exchange) const {
             sendMetricsJson(exchange, privacyCache_.dump());
             return;
         }
+        generation = privacyGeneration_;
     }
 
     const auto systemPath = [this](const std::string &absolutePath) {
@@ -2242,9 +2245,11 @@ void HttpFrontDoor::sendPrivacyProjection(HttpExchange &exchange) const {
     response.set("simple", service::privacySimpleSummary(response));
     {
         std::lock_guard<std::mutex> lock(privacyCacheMutex_);
-        privacyCache_ = response;
-        privacyCacheValid_ = true;
-        privacyCachedAt_ = std::chrono::steady_clock::now();
+        if (generation == privacyGeneration_) {
+            privacyCache_ = response;
+            privacyCacheValid_ = true;
+            privacyCachedAt_ = std::chrono::steady_clock::now();
+        }
     }
     sendMetricsJson(exchange, response.dump());
 }
@@ -5289,14 +5294,17 @@ void HttpFrontDoor::handleInstalledApps(HttpExchange &exchange) const {
 
 void HttpFrontDoor::handle(HttpExchange &exchange) const {
     const HttpRequest &request = exchange.request();
-    dispatch(exchange);
     // A write the TV accepted makes the next stats read fresh and drops every
     // cached Luna read, as controls.js does after each control; a forwarded
-    // write counts too, as the Node side cannot reach this collector.
-    const int status = exchange.responseStatus();
+    // write counts too, as the Node side cannot reach this collector. It is
+    // done before the answer goes out: a client that reads the stats as soon
+    // as the answer arrives would otherwise get the ones from before the write.
     if (request.method != "GET" && request.method != "HEAD" && request.method != "OPTIONS" &&
-        status >= 200 && status < 300 && request.uri.compare(0, 10, "/_internal") != 0)
-        invalidateStatsAfterWrite();
+        request.uri.compare(0, 10, "/_internal") != 0)
+        exchange.beforeResponse([this](int status) {
+            if (status >= 200 && status < 300) invalidateStatsAfterWrite();
+        });
+    dispatch(exchange);
 }
 
 void HttpFrontDoor::invalidateStatsAfterWrite() const {

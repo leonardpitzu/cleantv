@@ -262,6 +262,11 @@ bool HttpExchange::beginResponse(int status, const std::vector<HttpHeader> &head
         response += request_.keepAlive() ? "Connection: keep-alive\r\n"
                                          : "Connection: close\r\n";
     response += "\r\n";
+    if (beforeResponse_) {
+        const std::function<void(int)> hook = std::move(beforeResponse_);
+        beforeResponse_ = nullptr;
+        hook(status);
+    }
     if (!writeAll(response.data(), response.size()))
         return false;
     responseStarted_ = true;

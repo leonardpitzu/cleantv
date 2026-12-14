@@ -14,7 +14,23 @@ off first, so that it puts back what it changed: cleanTV saves the update
 settings it finds the first time and restores those when its own block is
 switched off.
 
-## Install the package
+## Install from the Homebrew Channel
+
+cleanTV has a Homebrew Channel repository of its own, which offers each new
+release as an update:
+
+1. In the Homebrew Channel, open **Settings**, choose **Add repository** and
+   enter:
+
+    ```text
+    https://leonardpitzu.github.io/cleantv/api/apps.json
+    ```
+
+2. Install **cleanTV** from the Channel's list.
+3. Open **cleanTV** on the TV. The first open installs the server under
+   `/var/lib/cleantv`, adds its boot hook and starts it, then shows the app.
+
+## Install the package by hand
 
 1. Download `io.github.leonardpitzu.cleantv_<version>_all.ipk` from the
    [latest release](https://github.com/leonardpitzu/cleantv/releases/latest).
@@ -25,8 +41,9 @@ switched off.
     ares-install -d <tv> io.github.leonardpitzu.cleantv_<version>_all.ipk
     ```
 
-3. Open **cleanTV** on the TV. The first open installs the server under
-   `/var/lib/cleantv`, adds its boot hook and starts it, then shows the app.
+3. Open **cleanTV** on the TV, which sets up the server as above.
+
+## First setup on webOS 11
 
 On webOS 11, Homebrew Channel 0.7.3 refuses the app its service (`Denied
 method call "exec"`). The app then shows the command that runs the install

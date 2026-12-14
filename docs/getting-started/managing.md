@@ -20,10 +20,17 @@ answering. The boot hook starts it about 30 seconds after the TV boots.
 
 ## Updating
 
-cleanTV does not update itself. A Homebrew Channel install is updated by
-installing the newer `.ipk` and opening the app once; a source install by
-building again and running `deploy.sh`. Both keep `config.json` and the
-settings.
+With cleanTV's repository added to the Homebrew Channel
+([Installing](install.md#install-from-the-homebrew-channel)), the Channel
+offers each new release as an update on cleanTV's page; it does not install
+updates by itself. The Channel replaces the app's files only: the new server
+is set up when the app is next opened, or at the next TV start, whichever
+comes first. A server that does not come up is replaced by the previous one
+again, with the reason in `/var/lib/cleantv/.update-failed`.
+
+A package installed by hand is updated the same way, by installing the newer
+`.ipk`; a source install by building again and running `deploy.sh`. Every way
+keeps `config.json` and the settings.
 
 ## Uninstalling
 

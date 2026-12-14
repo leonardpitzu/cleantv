@@ -3603,10 +3603,16 @@ class DaemonRuntimeTests(unittest.TestCase):
                     output, _ = process.communicate(timeout=6)
                     self.fail("native daemon did not start:\n" + output[-4000:])
 
-                # The start applies the saved choice, here allowed: no rule.
+                # The start applies the saved choice, here allowed: no rule. That
+                # runs on the blocking pool and can come after the first answer,
+                # so its check is awaited before the call log is cleared.
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and not (
+                        ruleCalls.exists() and "-C" in ruleCalls.read_text()):
+                    time.sleep(0.02)
+                self.assertTrue(ruleCalls.exists(), "the start must check the debugger rule")
                 self.assertFalse(ruleState.exists(), "an allowed debugger must not be closed at start")
-                if ruleCalls.exists():
-                    ruleCalls.unlink()
+                ruleCalls.unlink()
 
                 status, body = request(False, withSecret=False)
                 self.assertEqual(status, 403, body.decode("utf-8", "replace"))

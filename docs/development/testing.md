@@ -84,5 +84,9 @@ what was done and seen, and what was not tested.
 ## Releases
 
 A `v*` tag runs `homebrew-channel.yml`, which builds
-`io.github.leonardpitzu.cleantv_<version>_all.ipk` and attaches it to a draft
-release.
+`io.github.leonardpitzu.cleantv_<version>_all.ipk` and attaches it, with its
+manifest, to a draft release. The tag has to match `cleantv/VERSION`. Once the
+draft is published, the Homebrew Channel repository (`docs/api/apps.json`,
+whose `manifestUrl` reads the latest release's manifest) offers it as an
+update; the repository file itself changes only when the app's id, title or
+icon does, which `check-drift.py` holds it to.

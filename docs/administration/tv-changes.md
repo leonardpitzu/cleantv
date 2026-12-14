@@ -13,7 +13,7 @@ bind mounts over it, firewall rules, LG's own settings, and files under
 | Change | Where | Undone by |
 | :----- | :---- | :-------- |
 | The server, its config and state | `/var/lib/cleantv` | Uninstalling |
-| Boot hook that starts the server | `/var/lib/webosbrew/init.d/50-cleantv`, a link into the app when installed from the Homebrew Channel | Uninstalling |
+| Boot hook that starts the server | `/var/lib/webosbrew/init.d/50-cleantv`, a link into the app when installed from the Homebrew Channel. When the app carries another version than `/var/lib/cleantv/VERSION`, it runs the app's setup before starting the server | Uninstalling |
 | Boot hook that holds switched-off services down | `/var/lib/webosbrew/init.d/20-cleantv-services`, only once a service is switched off | Switching the services back on, or uninstalling |
 | Boot log | `/var/lib/webosbrew/cleantv-boot.log`, kept under 32 KB | Uninstalling |
 | Homebrew Channel's service granted to the app | On a Homebrew Channel install, `install.sh` writes a client permission for `io.github.leonardpitzu.cleantv` under `/var/luna-service2-dev/` | Uninstalling |

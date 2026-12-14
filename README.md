@@ -49,6 +49,11 @@ Ihtisham Arif; see [Credits](#credits).
 FW Block, or another tool that changes the update settings, should be
 switched off first, so that it puts back what it changed.
 
+**From the Homebrew Channel.** In the Channel's **Settings**, choose **Add
+repository** and enter `https://leonardpitzu.github.io/cleantv/api/apps.json`,
+then install **cleanTV** from its list and open it on the TV. The Channel then
+offers each new release as an update.
+
 **From the package.** Download `io.github.leonardpitzu.cleantv_<version>_all.ipk`
 from the [latest release](https://github.com/leonardpitzu/cleantv/releases/latest),
 install it with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop)
@@ -91,6 +96,11 @@ sets out what it samples.
 
 **Does it need a cloud account or internet access?**
 No. It runs on the TV, collects no data and shows no ads.
+
+**How is cleanTV updated?**
+From its own Homebrew Channel repository, which offers each release as an
+update. The new server is set up when the app is next opened or at the next TV
+start; see [Updating](https://leonardpitzu.github.io/cleantv/getting-started/managing/#updating).
 
 ## Documentation
 

@@ -2108,6 +2108,16 @@ missing key did the same. A `returnValue: false` from this service is
 therefore not an empty answer. Older webOS versions were not checked, so the
 stats read still asks for keys that may be missing on their own.
 
+## luna-send over SSH (G3, webOS 11.2.0)
+
+`luna-send` reads its standard input. Run over SSH without a terminal and with
+the commands fed on stdin (`ssh tv 'sh -s' <<EOF`), it printed nothing and
+returned nothing, the same for `-n 1` calls that answer at once
+(`com.webos.service.update/getCurrentSWInformation`). With `</dev/null` on
+each call, or over `ssh -tt`, it answers as usual. Scripts run over SSH give
+`luna-send` and anything that calls it (`cleantvctl`, the install scripts)
+`</dev/null`.
+
 ## Findings from Glasshouse, December 2026
 
 [Glasshouse](https://github.com/rorygallagher2024/glasshouse) measured these on
