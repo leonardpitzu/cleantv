@@ -11,7 +11,7 @@ something is wrong, and Home Assistant and the TV's own browser fail quietly.
 
 | Check | What it catches |
 | :--- | :--- |
-| `check-es5.py` | ES6 syntax, or a call or CSS the TV browser lacks, in the pages the TV shows (`cleantv/assets/google-tv/`). The phone dashboard is not restricted. |
+| `check-es5.py` | ES6 syntax, or a call or CSS the TV browser lacks, in the TV app (`cleantv/web/ui.html`, `cleantv/web/ui/`) and the Homebrew Channel launcher (`hbc/app/index.html`). |
 | `check-ui-ids.py` | An element the dashboard's script reaches for that the page no longer has. |
 | `check-strings.py` | Dashboard text or a `say::msg` message without a key, one key used for two different texts, and a dictionary in `cleantv/assets/i18n/` that does not parse, holds a key nothing uses, or has placeholders or markup that differ from its English, or a language `i18n.js` lists without a file or a name. Translations made from English that has since changed are reported, not failed. [Strings](strings.md) has the rules. |
 | `check-screensavers.py` | Screen saver QML that the TV's QtQuick version cannot load. |
@@ -21,7 +21,7 @@ something is wrong, and Home Assistant and the TV's own browser fail quietly.
 | `check-entities.py` | A Home Assistant entity reading a field the TV's telemetry does not have, checked against a B8's real telemetry. |
 | `check-retired-files.py` | A file the last Node release installed that `deploy.sh` no longer ships and `retired_files.cpp` does not delete at start, which an upgrade would leave on the TV for good. The release's file list is `scripts/last-node-release-files.txt`. |
 | `check-route-manifest.js`, `check-test-matrix.js` | A route in `cleantv/contract/routes.json` the daemon does not answer or answers without its guards, and a legacy suite that `cleantv/contract/test-migration.json` does not account for. Run by `cleantv.yml`. |
-| CTest: `native-csrf-policy`, the UI suites | A mutating route without its CSRF defences; the dashboard's scripts and the boot hook's launch decision, run on the host (`cleantv/tests/ui/`). |
+| CTest: `native-csrf-policy`, the UI suites | A mutating route without its CSRF defences; the TV app's markup, script and routes out of step (`cleantv/tests/ui/`). |
 | Package build | The Homebrew Channel `.ipk` still builds, and passes the Homebrew Channel's own compatibility check for webOS 4 and later. |
 | Native tests | Each part of the daemon, and the daemon as a whole against a stand-in `luna-send` and MQTT broker (`cleantv/tests/daemon_runtime.py`), with a TV that answers, one that answers late, wrongly or not at all, MQTT disabled and a cleanTV Home file missing, checking that the dashboard keeps answering and telemetry keeps flowing. |
 
@@ -424,34 +424,9 @@ map gives each input, the base table, a C9 without a map, an input marked none, 
 `native-hostname-cache` (`tests/hostname_cache.cpp`) covers a name
 or none kept an hour per address, a stale name kept while it is redone, a timeout is none and its late answer
 is dropped, a new address asked at once, and the caller never waits. `native-static-assets`
-(`tests/http_static_assets.cpp`) holds that the TV pages never load the phone page, which is
-assembled once on its first request, compressed, with missing parts reported and not retried.
-
-`native-ha-config-example` (`tests/ha_config_example.py`) renders the Home Assistant configuration the MQTT tab
-generates (`haConfigText` in `web/ui/mqtt.js`) with Node and compares it, parsed, with the YAML in
-[Home Assistant](../integrations/home-assistant.md), so the card and the page cannot drift; it is skipped without
-Node or PyYAML. `native-ha-golden` (`tests/ha_golden.py`) and `native-prometheus-golden` (`tests/prometheus_golden.py`) hold
-the entity catalogue, the capability filter, the discovery payloads and the Prometheus text to answers recorded from the
-earlier Node release (`tests/fixtures/ha-golden.json`, `prometheus-golden.json`), so they need no Node. The Prometheus golden carries the `cleantv_` names. `test_native_power_timer_writes`
-holds the power timers (the days bitmask, a timer that is off only stored, one that is on switched off, changed and on
-again, the Live TV no-channel switch to Home and its absence on webOS 3-5, bad times and days refused); the stored
-settings come from the file in `CLEANTV_FAKE_TIME_SETTINGS_FILE` and a Home app missing from the marker named by
-`CLEANTV_FAKE_NO_HOME_APP`. The settings routes and the config file are held by `test_native_json_body_guards` (content type, origin and JSON
-shape before any action), `native-config-settings` (the defaults, an empty form's two errors, a broker address with a scheme, path or space and a device name with `<`, `>` or a control character refused, the icon switch) and `native-config`
-(a writer behind a live config lock is waited for, its update kept). The protected ids are held by
-`native-app-list` (an empty id is protected) and `test_native_tile_hiding_flag_and_hidden_list` (the flag file, a hidden list
-with no flag, an explicit 0, protected ids dropped from the list). `native-adblock` holds the built-in tables (both address families for every host, the common ad networks, unique hosts under 24 KiB with the TV's country known and 32 KiB for the Everything tier before it is, the
-playback and platform hosts left reachable), the names refreshed from Glasshouse's lists by tier (and that the Everything tier's stay reachable
-on Ads & telemetry, and that the clock servers, `tv.wiselg.com` and `nextlgsdp.com`, and the one report host the ads tier has under the latter,
-wait for the clock), the country's clock server told from the others (what the AirPlay key check follows), and another tool's `0.0.0.0` lines kept
-through a rewrite of the table (and the table's own dropped), and the clean-up at start of what the removed device-scan switch left (its file and its
-lines in a mounted table), and `native-adblock-manager`
-(`tests/adblock_manager.cpp`) the SDP grace period (a valid clock at restart, a cold boot waiting for SDP, webOS 4 without `timeValid`, the ads
-tier waiting for its report host only, `tv.wiselg.com` blocked with `nextlgsdp.com`, and the AirPlay folder in `/tmp/mfi_key_requested` kept while the
-country's time server is blocked and removed with it, with a file there replaced and a directory with something else in it left; the
-120 s wait for a time from another source is not run). `native-oled-care` covers the OLED protections through
-`oledStatsObject`. Nine targets that check with `assert()` are built with `-UNDEBUG`, as a Release build otherwise
-compiles every check away.
+(`tests/http_static_assets.cpp`) holds that the TV app's page is assembled once on its first request,
+its stylesheet and script inline, compressed, with a missing part reported, and that no other path under
+the assets folder is served.
 
 `native-mqtt-state` also covers the window state (an empty focus that lasts under 200 ms is not
 published, whatever other window event arrives meanwhile; standby releases the remote at once; a reconnect
@@ -461,12 +436,9 @@ that an indented reply split across writes, with a brace inside a string, is rea
 holds the tile-hiding carry-over (the daemon saves `allowTileHiding` at start
 where an install has it running, except on webOS 10 and later without the experimental switch). The runtime
 suite adds the version shown with matching build metadata only and a restart that waits for
-an install started after the settings save. The suites `test-dashboard-nav.js`, `test-dashboard-search.js`, `test-mqtt-save-ui.js`, `test-i18n.js`, `test-token-url.js`, `test-admin-session.js`, `test-release-card.js`, `test-home-boot.js` and `test-hbc-launch.js` load the shipped sources (`cleantv/web/ui/`,
-`cleantv/assets/google-tv/`, `cleantv/lifecycle/50-cleantv.sh` and `hbc/app/index.html`) and run on the host with
-`node cleantv/tests/ui/run.js`. `test-hbc-launch.js` runs the Homebrew launcher with a stand-in server and webOS service bridge. It covers first run, an existing server, one repair after a launch refusal, and an error if setup or launch still fails. `test-i18n.js` runs the string loader (`ui/i18n.js`) against a stand-in page, address bar, storage and network: the language is picked from `?lang=`, then the stored choice, then the browser's (`pt-BR` is `pt-br`'s file, any other `pt-` region is `pt`'s, `fr`, `ru` and the other six pick their own, and Arabic puts `dir="rtl"` on the page); the dictionary is read once, synchronously; English that no longer matches an entry's `from` is shown as it is; `data-t` text and attributes are translated in place; the `X-CleanTV-Lang` header goes on requests to the TV and not to other sites; and the Server tab's list offers the nine languages, stores a choice and drops `?lang=` before reloading. `test-admin-session.js` runs the fetch wrapper of `ui/core.js` against a stand-in network: the admin session goes out with API requests only, a 403 that says `pin:true` raises the unlock prompt and retries once, a cancelled prompt leaves the refusal, and a 401 raises the passcode screen. `test-ntp-row.js` runs the Server tab's network time status line against the shapes the server sends, among them a clock that stayed out after a set. `test-remote-key-note.js` runs the Apps tab's remote-key change against a plain success, a failure and a success with a note, which the server sends where the TV will not stop Alexa from launching. `test-sam-reread-app.js` runs the boot hook's `sam_reread_app` with only `luna-send` replaced: a release is asked first, and nothing is blocked where sam has none. `test-dashboard-nav.js` holds the phone dashboard's sections and tabs
-against `ui.html` (the 13 panels, five sections, the tab buttons the scripts reveal), the Android wrapper's
-`navState` call, and the `?theme=` and `data-theme` behaviour. `test-hdmi-grid.js` runs `hdmiTable()` from `ui/lgsettings.js` and holds that no column of the HDMI inputs
-table keeps a minimum width: three of them once did (150, 130 and 130 px), which pushed the Audio format column off a 390 px phone. `test-lg-uploads-ui.js` runs `renderLgSettings()` and its click handler from the same file: the Privacy tab's "Log uploads to LG" section shows only where the TV reports an upload setting, counts the switches that are on, has no master switch, and sends `lgSetting` for the row clicked. `test-wifi-name.js` runs `tick()` from `ui/readouts.js` against one stats answer and holds that the Network row shows a Wi-Fi name with `&`, `<` or `"` as typed: the row writes its sub-line as text, and a name escaped first showed "Home &amp; Garden". `test-release-card.js` runs `renderRelease()` from `ui/server.js` against the shapes the server sends for the Updates card: a newer release that can be installed from the card and one that cannot, an update at each stage and one that failed (beside its own release only), none, a failed check (beside the last good answer or alone), a check under way, and no release check at all; then the Install button's confirmation and the page's wait for the server to come back with the new version, or to say it failed. `test-pwa.js` holds the install contract: `ui.html` links a manifest with a name, the start URL `/`, standalone display, the page's theme colour and 192, 512 and maskable icons that are PNGs of the size they claim, and the service worker (`assets/pwa/sw.js`) answers page navigations only, with an offline page when the TV is unreachable, and never caches.
+an install started after the settings save. `test-tv-app.js`, the one UI suite (`node cleantv/tests/ui/run.js`), holds that `web/ui.html` and
+`web/ui/app.js` agree on element ids and the four tabs, that every route the script calls is in
+`contract/routes.json`, and that the page loads nothing the daemon does not put inline.
 
 `test-remote-keys-filter.js` runs the TV's key filter (`assets/remotekeys-filter.js`) against stand-ins for the compositor's objects: Screen off, Power off, an app, a media control, OK (key code 28, once per press), and Home Assistant, which does nothing on the TV and is not opened as an app; and Home pressed while cleanTV Home is starting, held from LG's filters, with the starting notice until sam reports cleanTV Home's `main` (`cleantv-home`) for `com.webos.app.home`, and then opened. `test-remote-keys-tiles.js` runs `renderRemoteKeys()` and `toggleRemoteKey()` from `ui/apps.js`: the regional and assistant buttons are grouped (Globoplay and Shahid folded away as buttons of other countries' remotes), a key set to Home Assistant shows so, and Home Assistant is a choice only on a key whose row says it receives the presses, with the microphone's note. `native-remote-buttons` reads every reported button from its evdev code and its Qt code in LG's input log (whole numbers only), through a device file as well, and holds that the Remote Button entity declares each as an event type, since Home Assistant drops an undeclared one. `native-remote-keys-catalog` holds the Movies, Microphone, Globoplay and Shahid rows with their countries, the Ivi, Okko, Kinopoisk and LG Shop rows of webOS 11 (offered only where LG has them switched on, written and put back like the other streaming buttons), OK among the buttons, and the Home Assistant choice (offered only with MQTT on, on the reported keys, with neither control switch needed). `test_native_apps_list_projection_and_context_fallback` in `daemon_runtime.py` sets a key to Home Assistant over HTTP, with MQTT on, and has a key whose presses are not reported refused.
 

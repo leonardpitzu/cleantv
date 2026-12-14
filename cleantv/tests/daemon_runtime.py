@@ -2811,7 +2811,6 @@ class DaemonRuntimeTests(unittest.TestCase):
             }))
             assetsRoot = root / "assets"
             shutil.copytree(str(sourceAssets), str(assetsRoot))
-            shutil.copytree(str(sourceAssets.parent / "assets" / "pwa"), str(assetsRoot / "pwa"))
             outside = root / "outside.js"
             outside.write_text("must not be served through an assets symlink")
             (assetsRoot / "ui" / "escape.js").symlink_to(outside)
@@ -2911,7 +2910,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                         output, _ = process.communicate(timeout=2)
                     self.fail("front door did not become ready: %r\n%s" % (last_error, output))
                 self.assertEqual(loopbackResponse[0], 200,
-                                 "a TV-local request should retain the legacy token bypass")
+                                 "a TV-local request needs no token")
                 self.assertEqual(loopbackResponse[2].get("Content-Type"), "application/json")
                 self.assertEqual(loopbackResponse[2].get("Cache-Control"), "no-store")
                 self.assertEqual(loopbackResponse[2].get("Referrer-Policy"), "no-referrer")
@@ -3069,77 +3068,39 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertIsNone(response.headers.get("Content-Encoding"))
                 self.assertIn("<style>", response.read().decode("utf-8"))
 
-                response = urlopen("http://127.0.0.1:%d/assets/ui/core.js" % port, timeout=3)
-                coreScript = response.read().decode("utf-8")
-                self.assertEqual(response.status, 200)
-                self.assertEqual(response.headers.get("Content-Type"), "application/javascript")
-                etag = response.headers.get("ETag")
-                self.assertTrue(etag)
-                self.assertIn("function", coreScript)
-                conditional = Request("http://127.0.0.1:%d/assets/ui/core.js" % port,
-                                      headers={"If-None-Match": etag})
-                try:
-                    urlopen(conditional, timeout=3)
-                    self.fail("matching static-asset ETag should return 304")
-                except HTTPError as error:
-                    self.assertEqual(error.code, 304)
+                self.assertIn('id="tab-updates"', dashboard)
 
-                response = urlopen("http://127.0.0.1:%d/assets/ui/core.js?v=1" % port,
-                                   timeout=3)
-                response.read()
-                self.assertEqual(response.headers.get("Cache-Control"),
-                                 "public, max-age=31536000, immutable")
-
-                head = Request("http://127.0.0.1:%d/assets/ui/core.js" % port,
-                               method="HEAD")
-                response = urlopen(head, timeout=3)
-                self.assertEqual(response.status, 200)
-                self.assertEqual(response.read(), b"")
-                self.assertGreater(int(response.headers.get("Content-Length", "0")), 0)
-
-                # The installable app: the manifest is not kept for a day, and the service worker,
-                # which sits under /assets/pwa/, may control the dashboard at /.
-                response = urlopen("http://127.0.0.1:%d/assets/pwa/manifest.webmanifest" % port, timeout=3)
-                manifest = json.loads(response.read().decode("utf-8"))
-                self.assertEqual(response.headers.get("Content-Type"),
-                                 "application/manifest+json; charset=utf-8")
-                self.assertEqual(response.headers.get("Cache-Control"), "no-cache")
-                self.assertEqual(manifest["start_url"], "/")
-                for icon in manifest["icons"]:
-                    response = urlopen("http://127.0.0.1:%d%s" % (port, icon["src"]), timeout=3)
-                    self.assertEqual(response.headers.get("Content-Type"), "image/png")
-                    self.assertTrue(response.read().startswith(b"\x89PNG"), icon["src"])
-                response = urlopen("http://127.0.0.1:%d/assets/pwa/sw.js" % port, timeout=3)
-                self.assertEqual(response.headers.get("Service-Worker-Allowed"), "/")
-                self.assertEqual(response.headers.get("Content-Type"), "application/javascript")
-                self.assertIn("addEventListener('fetch'", response.read().decode("utf-8"))
-                response = urlopen("http://127.0.0.1:%d/assets/ui/core.js" % port, timeout=3)
-                response.read()
-                self.assertIsNone(response.headers.get("Service-Worker-Allowed"),
-                                  "only the service worker may widen its scope")
-
+                # Only the TV itself, naming a loopback host: a page on another name that
+                # resolves to 127.0.0.1 is refused before any route runs.
                 connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-                connection.request("GET", "/assets/setup.html?demo=1")
+                connection.request("GET", "/api/caps", headers={"Host": "rebind.example:%d" % port})
                 response = connection.getresponse()
-                self.assertEqual(response.status, 302)
-                self.assertEqual(response.getheader("Location"),
-                                 "/assets/google-tv/pages/setup/index.html?demo=1")
-                response.read()
+                self.assertEqual(response.status, 403)
+                self.assertEqual(json.loads(response.read().decode("utf-8")),
+                                 {"ok": False, "error": "loopback only"})
                 connection.close()
 
-                unsafe = "http://127.0.0.1:%d/assets/ui/%%2e%%2e/ui.html" % port
+                # The firmware update block is off in these tests (TVWEB_UPDATE_BLOCK=0).
+                response = urlopen("http://127.0.0.1:%d/api/updates" % port, timeout=3)
+                self.assertEqual(json.loads(response.read().decode("utf-8")), {"available": False})
+                assertRejectedPost("/api/updates", "text/plain", "http://127.0.0.1:%d" % port, 415)
+                assertRejectedPost("/api/updates", "application/json", "http://evil.example", 403)
+                updatesPost = Request("http://127.0.0.1:%d/api/updates" % port,
+                                      data=b'{"blocked":false}',
+                                      headers={"Content-Type": "application/json"}, method="POST")
                 try:
-                    urlopen(unsafe, timeout=3)
-                    self.fail("encoded traversal path should be rejected")
+                    urlopen(updatesPost, timeout=3)
+                    self.fail("a write with allowControl off should be refused")
                 except HTTPError as error:
-                    self.assertEqual(error.code, 400)
-                self.assertEqual(len(observed), 1, "native static routes must not reach Node")
+                    self.assertEqual(error.code, 403)
+                    error.read()
+                self.assertEqual(len(observed), 1, "the page and the update block must not reach Node")
 
                 response = urlopen("http://127.0.0.1:%d/assets/ui/escape.js" % port, timeout=3)
                 forwarded = json.loads(response.read().decode("utf-8"))
                 self.assertEqual(forwarded["path"], "/assets/ui/escape.js")
                 self.assertEqual(len(observed), 2,
-                                 "an asset symlink escaping the root must not be read natively")
+                                 "the daemon serves no asset path itself")
 
                 request = Request("http://127.0.0.1:%d/api/hdmi" % port, data=b"{}",
                                   method="POST")

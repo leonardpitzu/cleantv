@@ -8,10 +8,9 @@ repo catches that - a laptop's browser parses all of it happily.
 
     ./scripts/check-es5.py [files...]
 
-Defaults to the TV pages under cleantv/assets (google-tv/), whose inline
-scripts are checked in place.
-cleantv/web/ui.html and the scripts it loads from cleantv/web/ui/ run in a
-phone or computer's browser and are not restricted.
+Defaults to the TV app: cleantv/web/ui.html with its stylesheet and script in
+cleantv/web/ui/, and the Homebrew Channel launcher hbc/app/index.html, whose
+inline script is checked in place.
 
 Strings, template literals, regex literals and comments are blanked before the
 scan, so a `=>` inside a string or a comment mentioning `const` is not a hit.
@@ -64,16 +63,6 @@ TV_CSS_RULES = [
     (r':(?:is|where)\(', ':is()/:where() - Chrome 88'),
     (r'backdrop-filter', 'backdrop-filter - Chrome 76'),
 ]
-# Pages the TV's own browser runs, and the scripts they load.
-TV_PAGES = {'index.html'}
-
-
-def is_tv(path):
-    # The one-time phone handoff lives beside the setup page but uses a
-    # modern phone browser. Every other shared/page asset runs on the TV.
-    if 'google-tv' in path.parts:
-        return 'setup-phone' not in path.parts
-    return path.name in TV_PAGES
 
 
 def blank(src):
@@ -202,11 +191,7 @@ def check(path):
     src = path.read_text(encoding='utf-8')
     raw = src
     if path.suffix == '.css':
-        if not is_tv(path):
-            print('%s: phone stylesheet (TV CSS rules do not apply)' % path)
-            return 0
-        # google-tv/, the design system the TV pages inline: CSS rules only,
-        # outside comments (the token table names what is missing).
+        # CSS rules only, outside comments.
         raw = re.sub(r'(?s)/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), raw)
         hits = [(raw[:m.start()].count('\n') + 1, why)
                 for pattern, why in TV_CSS_RULES for m in re.finditer(pattern, raw)]
@@ -222,13 +207,12 @@ def check(path):
     code, templates = blank(src)
     hits = [(ln, 'template literal - use string concatenation') for ln in templates]
     rules = list(RULES)
-    if is_tv(path):
-        rules += [r for r in TV_RULES
-                  if not (r[0].startswith('(?<![.\\w$])fetch') and 'window.fetch = function' in raw)]
+    rules += [r for r in TV_RULES
+              if not (r[0].startswith('(?<![.\\w$])fetch') and 'window.fetch = function' in raw)]
     for pattern, why in rules:
         for m in re.finditer(pattern, code):
             hits.append((code[:m.start()].count('\n') + 1, why))
-    if is_tv(path) and path.suffix == '.html':
+    if path.suffix == '.html':
         # Style blocks and attributes; scripts become blank lines.
         css = re.sub(r'(?s)<script.*?</script>', lambda m: '\n' * m.group(0).count('\n'), raw)
         for pattern, why in TV_CSS_RULES:
@@ -246,10 +230,8 @@ if len(sys.argv) > 1:
     targets = [pathlib.Path(a) for a in sys.argv[1:]]
 else:
     root = pathlib.Path(__file__).resolve().parent.parent
-    assets = root / 'cleantv' / 'assets'
-    # The TV pages, on the design system, and its reference page.
-    targets = sorted((assets / 'google-tv').glob('**/*.html'))
-    targets += sorted((assets / 'google-tv').glob('**/*.js'))
-    targets += sorted((assets / 'google-tv').glob('**/*.css'))
+    web = root / 'cleantv' / 'web'
+    targets = [web / 'ui.html', web / 'ui' / 'app.js', web / 'ui' / 'app.css',
+               root / 'hbc' / 'app' / 'index.html']
 
 sys.exit(1 if sum(check(t) for t in targets) else 0)

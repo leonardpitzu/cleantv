@@ -8,6 +8,9 @@
     "loopback-TV": "The request must originate from 127.0.0.1 or ::1 and name localhost or a loopback address in Host, except the setup demo mode. The route also passes through the general /api token gate.",
     "handoff-code": "The phone must present the active one-time code generated on the TV; it expires after ten minutes or when setup ends."
   },
+  "routeGuards": [{"pathPrefix": "/api/", "policy": "General API token gate; TV loopback with a loopback Host is accepted by authed()."}, {"pathPrefix": "/api/home/", "policy": "Delegates to the Home dispatcher; only its enumerated methods/paths are served; others return 404."}, {"pathPrefix": "/api/apps/install/", "policy": "Install host and control gate; only enumerated actions are served; others return 404."}, {"pathPrefix": "/assets/", "policy": "Public asset lookup through the configured asset directories; unknown files return 404."}],
+  "redirects": [{"path": "/assets/setup.html", "target": "/assets/google-tv/pages/setup/index.html"}],
+  "notes": ["The public listener is dual-stack when supported; the temporary phone setup listener is separate and short-lived.", "bodyLimit units reflect current implementation: most JSON handlers count decoded JavaScript string code units, while streamed uploads enforce byte counts.", "A null body limit means the route currently has no explicit body-size cap."],
   "routes": [
     {
       "paths": ["/", "/index.html"],
@@ -16,34 +19,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": null, "unit": "not enforced"},
       "owner": "native",
-      "notes": "The daemon assembles the phone dashboard from cleantv/web and serves it with the legacy cache and gzip behavior. On the secondary phone listener, an active native handoff validates its local one-time code and assembles the phone page from packaged Google TV assets; without native state, requests continue to the Node fallback listener."
-    },
-    {
-      "paths": ["/assets/*"],
-      "methods": ["GET", "HEAD"],
-      "auth": "public",
-      "csrf": "not applicable",
-      "bodyLimit": {"max": 0, "unit": "bytes"},
-      "owner": "native",
-      "notes": "The daemon serves existing contained assets from the configured root, the Google TV pages with their parts inlined. A missing asset is the 404 that Node ends its request handler with."
-    },
-    {
-      "paths": ["/assets/google-tv/*"],
-      "methods": ["GET", "HEAD"],
-      "auth": "public",
-      "csrf": "not applicable",
-      "bodyLimit": {"max": 0, "unit": "bytes"},
-      "owner": "native",
-      "notes": "The daemon serves the TV pages from the packaged Google TV assets, inlining the sections each page names in data-sections, so the TV gets one response; the native setup handoff assembles its phone page from the same assets."
-    },
-    {
-      "paths": ["/assets/dashboard.html", "/assets/setup.html"],
-      "methods": ["GET", "HEAD"],
-      "auth": "public",
-      "csrf": "not applicable",
-      "bodyLimit": {"max": 0, "unit": "bytes"},
-      "owner": "native",
-      "notes": "The daemon preserves the legacy compatibility redirects to the current TV page paths."
+      "notes": "The daemon assembles the TV app's page from web/ui.html, its stylesheet and scripts under web/ui/ inline, and serves it gzipped and uncached. Nothing else under the assets folder is served."
     },
     {
       "paths": ["/mqtt"],
@@ -478,10 +454,7 @@
       "notes": "The daemon resolves app-declared icons only within the installed app directory, rejects escaping symlinks, and preserves ETag/cache and HEAD behavior. Node retains the route as a fallback."
     },
     {
-      "paths": [
-        "/api/apps/add-page", "/api/apps/remove-page", "/api/apps/edit-page",
-        "/api/apps/rename"
-      ],
+      "paths": ["/api/apps/add-page", "/api/apps/remove-page", "/api/apps/edit-page", "/api/apps/rename"],
       "methods": ["POST"],
       "auth": "token",
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
@@ -490,9 +463,7 @@
       "notes": "The daemon validates saved-page URLs and titles, verifies edits/removals still target a browser bookmark, serializes launch-point operations, and atomically preserves original titles in saved_page_titles.json. Node retains the route as the startup fallback."
     },
     {
-      "paths": [
-        "/api/apps/uninstall"
-      ],
+      "paths": ["/api/apps/uninstall"],
       "methods": ["POST"],
       "auth": "token",
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
@@ -501,10 +472,7 @@
       "notes": "In managed mode the daemon owns protected-ID/control checks, app close, appInstallService/remove with dev/remove fallback, listApps polling and the public response; removal commands use shared command policy. It sends a secret-protected Node state event to retain the existing SAM refresh and installed-app telemetry invalidation. Node keeps the public route as startup/standalone fallback."
     },
     {
-      "paths": [
-        "/api/apps/hide", "/api/apps/unhide",
-        "/api/apps/unhide-all", "/api/apps/tile-hiding"
-      ],
+      "paths": ["/api/apps/hide", "/api/apps/unhide", "/api/apps/unhide-all", "/api/apps/tile-hiding"],
       "methods": ["POST"],
       "auth": "token",
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
@@ -529,6 +497,24 @@
       "bodyLimit": {"max": 8192, "unit": "JS string code units"},
       "owner": "native",
       "notes": "The daemon atomically persists the disabled list, refreshes the boot hook, applies runtime stubs, and stops or starts the selected service through the shared command-policy resource lock and audit. With TVWEB_NATIVE_SERVICES=1 the daemon also retires old list entries, rewrites the boot hook, binds the stubs and stops a switched-off service found running at start and every five minutes (daemon/services_keeper); otherwise Node's module does."
+    },
+    {
+      "paths": ["/api/updates"],
+      "methods": ["GET", "HEAD"],
+      "auth": "token",
+      "csrf": "not applicable",
+      "bodyLimit": {"max": 0, "unit": "bytes"},
+      "owner": "native",
+      "notes": "The firmware update block's state and each of its layers; {\"available\":false} when the daemon runs without it."
+    },
+    {
+      "paths": ["/api/updates"],
+      "methods": ["POST"],
+      "auth": "token",
+      "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
+      "bodyLimit": {"max": 1024, "unit": "bytes"},
+      "owner": "native",
+      "notes": "{\"blocked\":bool} turns the block on or off; {\"check\":true} runs one pass of the guard now. Needs allowControl."
     },
     {
       "paths": ["/api/homescreen"],
@@ -742,10 +728,7 @@
       "methods": ["POST"],
       "auth": "token",
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
-      "bodyLimit": {
-        "max": 8192,
-        "unit": "JS string code units"
-      },
+      "bodyLimit": {"max": 8192, "unit": "JS string code units"},
       "owner": "native",
       "notes": "Requires allowControl; writes the legacy preload.json state and configd setting. Node retains lifecycle reapply and rollback behavior."
     },
@@ -875,19 +858,5 @@
       "owner": "native",
       "notes": "unlock checks the four-digit PIN and answers an X-Admin-Session value good for ten idle minutes; five wrong PINs in a row lock unlocking out for 30 seconds, doubling to an hour (429 with Retry-After). lock ends the session. pin sets or changes the PIN (pin) or removes it (remove: true), and needs an unlocked session once one is set; the first PIN is set from the TV, or by a client that has the token. Onboarding sets it with the TV-only /api/setup action adminPin."
     }
-  ],
-  "routeGuards": [
-    {"pathPrefix": "/api/", "policy": "General API token gate; TV loopback with a loopback Host is accepted by authed()."},
-    {"pathPrefix": "/api/home/", "policy": "Delegates to the Home dispatcher; only its enumerated methods/paths are served; others return 404."},
-    {"pathPrefix": "/api/apps/install/", "policy": "Install host and control gate; only enumerated actions are served; others return 404."},
-    {"pathPrefix": "/assets/", "policy": "Public asset lookup through the configured asset directories; unknown files return 404."}
-  ],
-  "redirects": [
-    {"path": "/assets/setup.html", "target": "/assets/google-tv/pages/setup/index.html"}
-  ],
-  "notes": [
-    "The public listener is dual-stack when supported; the temporary phone setup listener is separate and short-lived.",
-    "bodyLimit units reflect current implementation: most JSON handlers count decoded JavaScript string code units, while streamed uploads enforce byte counts.",
-    "A null body limit means the route currently has no explicit body-size cap."
   ]
 }

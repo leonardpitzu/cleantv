@@ -1,0 +1,78 @@
+/* The TV app's look: dark, after Google TV's, sized to the screen's height so it
+   reads the same at 720p and 1080p. Plain CSS the webOS 3 browser (Chrome 38)
+   understands: flexbox with prefixes, no grid, gap or custom properties. */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { font-size: 1.9vh; }
+html, body { height: 100%; background: #111318; color: #E3E3E3; overflow: hidden;
+  font-family: 'LG Smart UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+body { display: -webkit-flex; display: flex; }
+[hidden] { display: none !important; }
+button, input, textarea { font: inherit; color: inherit; }
+code { font-family: monospace; font-size: 0.9rem; color: #C4C7C5; word-break: break-all; }
+
+#rail { width: 15rem; -webkit-flex: none; flex: none; padding: 3rem 1rem; background: #0B0C10;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+.brand { font-size: 1.8rem; padding: 0 1rem 2rem; color: #A8C7FA; }
+.tab { display: block; width: 100%; text-align: left; background: none; border: 0; outline: 0;
+  padding: 0.9rem 1rem; margin-bottom: 0.4rem; border-radius: 2rem; font-size: 1.15rem; color: #C4C7C5; }
+.tab.on { background: #1F2A3D; color: #D3E3FD; }
+.version { margin-top: auto; padding: 0 1rem; font-size: 0.85rem; color: #8E918F; }
+
+#main { -webkit-flex: 1; flex: 1; overflow-y: auto; padding: 3rem 4rem 6rem 3rem; }
+.panel { max-width: 62rem; }
+h1 { font-size: 2rem; font-weight: 400; margin-bottom: 1.5rem; }
+h2 { font-size: 1.1rem; font-weight: 500; color: #A8C7FA; margin: 2rem 0 0.7rem; }
+.intro { margin-bottom: 1.5rem; }
+
+.card { background: #1B1D22; border-radius: 1.2rem; padding: 0.6rem 1.4rem; margin-bottom: 1rem; }
+.row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  padding: 0.8rem 0; border-bottom: 1px solid #2A2D33; }
+.row:last-child { border-bottom: 0; }
+.row .text { -webkit-flex: 1; flex: 1; padding-right: 1.5rem; }
+.name { font-size: 1.1rem; }
+.detail { font-size: 0.95rem; line-height: 1.4; color: #A9ACB1; margin-top: 0.2rem; }
+.note { font-size: 0.95rem; color: #A9ACB1; }
+.note.bad, .detail.bad { color: #F2B8B5; }
+.card > .note { display: block; padding: 0 0 0.8rem; }
+.card > .detail { padding: 0.6rem 0; }
+
+.pill { display: inline-block; -webkit-flex: none; flex: none; padding: 0.25rem 0.9rem; border-radius: 1rem;
+  font-size: 0.9rem; background: #2A2D33; color: #C4C7C5; }
+.pill.good { background: #0F3D24; color: #A6E3B6; }
+.pill.warn { background: #4A3500; color: #FFD98A; }
+.pill.bad { background: #5C1A16; color: #F2B8B5; }
+
+.switch { position: relative; -webkit-flex: none; flex: none; width: 3.6rem; height: 2rem; border-radius: 1rem;
+  background: #44474E; border: 2px solid #8E918F; outline: 0; }
+.switch .knob { position: absolute; top: 0.3rem; left: 0.35rem; width: 1.1rem; height: 1.1rem; border-radius: 50%;
+  background: #8E918F; -webkit-transition: left 0.15s; transition: left 0.15s; }
+.switch.on { background: #A8C7FA; border-color: #A8C7FA; }
+.switch.on .knob { left: 1.85rem; width: 1.3rem; height: 1.3rem; top: 0.2rem; background: #062E6F; }
+.switch:disabled { opacity: 0.4; }
+
+.btn { display: inline-block; height: 2.6rem; padding: 0 1.4rem; margin: 0 0.8rem 0.6rem 0; border-radius: 1.3rem;
+  border: 0; outline: 0; background: #A8C7FA; color: #062E6F; font-size: 1rem; font-weight: 500; }
+.btn.quiet { background: #2A2D33; color: #D3E3FD; }
+.btn:disabled { opacity: 0.4; }
+.actions { padding: 0.8rem 0 0.4rem; }
+.actions .note { display: inline-block; vertical-align: top; line-height: 2.6rem; }
+
+.segments { padding: 0.4rem 0 0.8rem; }
+.seg { height: 2.4rem; padding: 0 1.2rem; margin: 0 0.5rem 0.5rem 0; border-radius: 1.2rem; border: 2px solid #44474E;
+  outline: 0; background: none; color: #C4C7C5; font-size: 0.95rem; }
+.seg.on { background: #1F2A3D; border-color: #A8C7FA; color: #D3E3FD; }
+.seg:disabled { opacity: 0.4; }
+
+.field { padding: 0.6rem 0; }
+.field label { display: block; font-size: 0.9rem; color: #A9ACB1; margin-bottom: 0.3rem; }
+input[type=text], input[type=password], textarea { display: block; width: 100%; padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem; border: 2px solid #44474E; background: #111318; outline: 0; font-size: 1rem; }
+textarea { font-family: monospace; font-size: 0.9rem; resize: none; }
+#abx-text { margin-bottom: 0.8rem; }
+
+.error { background: #5C1A16; color: #F2B8B5; padding: 0.8rem 1.2rem; border-radius: 0.8rem; margin-bottom: 1rem; }
+
+/* Focus from the remote's arrow keys: a ring that reads from across the room. */
+.focus { box-shadow: 0 0 0 3px #111318, 0 0 0 6px #FFFFFF; }
+input.focus, textarea.focus { border-color: #FFFFFF; box-shadow: none; }
+.tab.focus { background: #E3E3E3; color: #111318; box-shadow: none; }

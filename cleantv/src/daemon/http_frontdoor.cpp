@@ -595,7 +595,7 @@ HttpFrontDoor::HttpFrontDoor(ServerConfig config, std::string version, std::stri
       historyRecorder_(historyRecorder), commandPolicy_(commandPolicy),
       stateSubscriptions_(stateSubscriptions), adBlockManager_(adBlockManager),
       devtoolsFirewall_(devtoolsFirewall), eventLoop_(eventLoop), assetsRoot_(assetsRoot),
-      staticAssets_(std::move(assetsRoot), version_), procRoot_(std::move(procRoot)),
+      staticAssets_(assetsRoot), procRoot_(std::move(procRoot)),
       systemRoot_(std::move(systemRoot)), cpuWindowMs_(cpuWindowMs) {
     lgSettingsCacheSettings_ = Json::object();
     lgSettingsCacheDescriptions_ = Json::object();
@@ -2305,6 +2305,69 @@ void HttpFrontDoor::sendBackgroundServices(HttpExchange &exchange) const {
     const Json response = service::backgroundServicesStatus(
         systemRoot_, procRoot_, dataRoot_, managerRunning);
     sendMetricsJson(exchange, response.dump());
+}
+
+void HttpFrontDoor::sendUpdateBlock(HttpExchange &exchange) const {
+    if (!updateBlocker_) {
+        sendMetricsJson(exchange, "{\"available\":false}");
+        return;
+    }
+    Json status = updateBlocker_->status();
+    // Empty until the check at start has run.
+    if (!status.has("blocked"))
+        status.set("blocked", Json::flag(updateBlocker_->blocked()));
+    status.set("available", Json::flag(true));
+    status.set("writable", Json::flag(config_.allowControl));
+    sendMetricsJson(exchange, status.dump());
+}
+
+// {"blocked": true|false} switches the block; {"check": true} runs the full
+// check now rather than at the next 10 minute mark.
+void HttpFrontDoor::setUpdateBlock(HttpExchange &exchange) const {
+    if (rejectCrossSitePost(exchange))
+        return;
+    if (!config_.allowControl) {
+        sendSetupError(exchange, 403, say::msg("srv.controlsOff", "controls disabled in config"));
+        return;
+    }
+    if (!updateBlocker_) {
+        sendSetupError(exchange, 503, "the update block is not running");
+        return;
+    }
+    if (!exchange.setBodyLimit(1024)) {
+        sendSetupError(exchange, 413, "request body too large", true);
+        return;
+    }
+    std::string body;
+    char buffer[256];
+    for (;;) {
+        const int count = exchange.readBody(buffer, sizeof(buffer));
+        if (count == 0) break;
+        if (count < 0) {
+            sendSetupError(exchange, exchange.bodyLimitExceeded() ? 413 : 400,
+                           exchange.bodyLimitExceeded() ? "request body too large"
+                                                        : "invalid request body",
+                           true);
+            return;
+        }
+        body.append(buffer, static_cast<size_t>(count));
+    }
+    const Json payload = Json::parse(body);
+    Json status;
+    if (payload["blocked"].isBoolean()) {
+        status = updateBlocker_->setBlocked(payload["blocked"].boolean());
+    } else if (payload["check"].isBoolean() && payload["check"].boolean()) {
+        status = updateBlocker_->check();
+    } else {
+        sendSetupError(exchange, 400, "blocked or check expected");
+        return;
+    }
+    if (!status.isObject())
+        status = Json::object();
+    status.set("ok", Json::flag(true));
+    status.set("available", Json::flag(true));
+    status.set("writable", Json::flag(true));
+    sendMetricsJson(exchange, status.dump());
 }
 
 void HttpFrontDoor::setNativeDevtools(HttpExchange &exchange) const {
@@ -5396,6 +5459,17 @@ void HttpFrontDoor::expireStats(const std::string &group) const {
 
 void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
     const HttpRequest &request = exchange.request();
+    // The server is the TV app's alone, on 127.0.0.1 with no token. A request
+    // must come from the TV and name a loopback host, so a web page whose own
+    // name has been pointed at 127.0.0.1 is refused as well.
+    if (!loopbackRequest(request)) {
+        (void)exchange.respond(403,
+                               {{"Content-Type", "application/json"},
+                                {"Cache-Control", "no-store"},
+                                {"X-Content-Type-Options", "nosniff"}},
+                               "{\"ok\":false,\"error\":\"loopback only\"}");
+        return;
+    }
     if (request.uri == "/_internal/devtools") {
         setNativeDevtools(exchange);
         return;
@@ -5410,16 +5484,6 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
     }
     if (request.uri == "/_internal/mqtt/forget") {
         handleMqttForget(exchange);
-        return;
-    }
-    if (request.uri.compare(0, 5, "/api/") == 0 && request.uri != "/api/admin/login" &&
-        !requestIsAuthorized(request, config_.token)) {
-        (void)exchange.respond(401,
-                               {{"Content-Type", "application/json"},
-                                {"Cache-Control", "no-store"},
-                                {"X-Content-Type-Options", "nosniff"},
-                                {"Referrer-Policy", "no-referrer"}},
-                               "{\"ok\":false,\"error\":\"bad or missing token\"}");
         return;
     }
     if (request.uri == "/api/caps") {
@@ -5457,6 +5521,15 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
     }
     if (request.uri == "/api/services/toggle" && request.method == "POST") {
         setBackgroundService(exchange);
+        return;
+    }
+    if (request.uri == "/api/updates") {
+        if (request.method == "GET" || request.method == "HEAD")
+            sendUpdateBlock(exchange);
+        else if (request.method == "POST")
+            setUpdateBlock(exchange);
+        else
+            sendSetupError(exchange, 405, "method not allowed");
         return;
     }
     if (request.uri == "/api/prometheus/metrics" &&

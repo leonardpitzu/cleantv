@@ -62,7 +62,7 @@ void testDefaultsAndFirstSavePath(const std::string &root) {
     ConfigLoadResult result = ConfigLoader::load(optionsFor(root));
     check(!result.loaded, "missing config should leave defaults active");
     check(result.path == root + "/primary.json", "fresh install should write to primary path");
-    check(result.config.port == 8080 && result.config.host == "::" && result.config.token.empty() &&
+    check(result.config.port == 8080 && result.config.host == "127.0.0.1" && result.config.token.empty() &&
               result.config.allowControl && result.config.allowPower && !result.config.sideload,
           "default file-only config values changed");
 }

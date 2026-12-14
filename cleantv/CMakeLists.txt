@@ -245,9 +245,6 @@ if(BUILD_TESTING)
   add_test(NAME native-ha-golden
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ha_golden.py
       $<TARGET_FILE:native-ha-entity-catalogue-tests> $<TARGET_FILE:native-ha-discovery-tests>)
-  add_test(NAME native-ha-config-example
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ha_config_example.py)
-  set_tests_properties(native-ha-config-example PROPERTIES SKIP_RETURN_CODE 77)
   add_executable(native-app-icons-tests tests/app_icons.cpp)
   target_link_libraries(native-app-icons-tests PRIVATE cleantv_tv_services)
   target_compile_options(native-app-icons-tests PRIVATE -Wall -Wextra -Werror)

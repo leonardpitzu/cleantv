@@ -153,6 +153,8 @@ class HttpFrontDoor {
     void sendPrivacyProjection(HttpExchange &exchange) const;
     void sendBackgroundServices(HttpExchange &exchange) const;
     void setBackgroundService(HttpExchange &exchange) const;
+    void sendUpdateBlock(HttpExchange &exchange) const;
+    void setUpdateBlock(HttpExchange &exchange) const;
     bool applyBackgroundServiceState(
         const service::BackgroundServiceInfo &info, const std::string &id,
         bool disabled, Json &result, std::string &error) const;

@@ -9,11 +9,9 @@ namespace cleantv {
 namespace daemon {
 class HttpStaticAssets {
   public:
-    explicit HttpStaticAssets(std::string root, std::string version = "1");
-    bool assemblePage(const std::string &relative, std::string &page,
-                      std::string &missing) const;
-    // Returns true when the request was answered by the native static handler.
-    // A false result leaves the route for the transitional Node proxy.
+    // root holds ui.html and the ui/ folder it names.
+    explicit HttpStaticAssets(std::string root);
+    // Answers / with the TV app's page, its parts inline; false for any other path.
     bool handle(HttpExchange &exchange) const;
 
   private:
@@ -21,7 +19,6 @@ class HttpStaticAssets {
                 std::shared_ptr<const std::string> &gzipPage,
                 std::string &missing) const;
     std::string root_;
-    std::string version_;
     mutable std::mutex uiMutex_;
     mutable bool uiLoaded_ = false;
     mutable bool uiAvailable_ = false;

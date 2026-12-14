@@ -1162,7 +1162,8 @@ int main(int argc, char **argv) {
             }
 
             HttpServerOptions httpOptions;
-            httpOptions.host = loaded.config.host;
+            // Only the TV app on the TV itself talks to the server (no token).
+            httpOptions.host = "127.0.0.1";
             httpOptions.port = static_cast<unsigned short>(loaded.config.port);
             httpOptions.workerCount = 32;
             if (!httpServer.start(

@@ -1,5 +1,5 @@
-// The phone dashboard is assembled once, on the first request for it, and the TV
-// pages never need it (test/test-lazy-ui.js).
+// The TV app's page is assembled once, on the first request for /, with its
+// stylesheet and scripts inline; nothing else under the assets folder is served.
 #include "daemon/http_server.hpp"
 #include "daemon/http_static_assets.hpp"
 #include <cstdio>
@@ -56,49 +56,56 @@ bool gzipped(const std::string &body) {
 } // namespace
 
 int main() {
-    char pattern[] = "/tmp/cleantv-lazy-ui-XXXXXX";
+    char pattern[] = "/tmp/cleantv-static-XXXXXX";
     const std::string root = mkdtemp(pattern);
-    put(root + "/google-tv/pages/setup/index.html", "<html>TV setup</html>");
-    const HttpStaticAssets assets(root);
 
-    check(get(assets, "/assets/google-tv/pages/setup/index.html", false).status == 200,
-          "the TV setup page is served");
-    check(!get(assets, "/assets/dashboard.html", false).handled &&
-              !get(assets, "/assets/google-tv/pages/dashboard/index.html", false).handled,
-          "the retired TV browser dashboard has no route");
-    // ui.html appears only now: had a TV page request tried to load the phone page, it
-    // would have found it missing and kept it so.
+    {
+        HttpStaticAssets assets(root);
+        const Answer missing = get(assets, "/", false);
+        check(missing.handled && missing.status == 503, "a missing page answers 503");
+        check(has(missing.body, "ui.html"), "the 503 names the missing file");
+    }
+
     put(root + "/ui.html",
-        "<!doctype html><html><head><link rel=\"stylesheet\" href=\"/assets/ui/ui.css\"></head><body>"
-        "<script src=\"/assets/ui/core.js\"></script>\n<script src=\"/assets/ui/tabs.js\"></script>\n</body></html>");
-    put(root + "/ui/ui.css", "body{margin:0}");
-    put(root + "/ui/core.js", "var core=1;");
-    put(root + "/ui/tabs.js", "var tabs=1;");
+        "<!doctype html><html><head>\n<link rel=\"stylesheet\" href=\"/assets/ui/app.css\">\n</head><body>\n"
+        "<script src=\"/assets/ui/app.js\"></script>\n</body></html>\n");
+    {
+        HttpStaticAssets assets(root);
+        const Answer part = get(assets, "/", false);
+        check(part.status == 503 && has(part.body, "ui/app.css"), "a missing part answers 503 naming it");
+    }
 
-    const Answer first = get(assets, "/", true);
-    check(first.status == 200 && gzipped(first.body), "the first request for the phone page loads it, compressed");
-    const Answer plain = get(assets, "/index.html", false);
-    check(plain.status == 200 && !gzipped(plain.body) && has(plain.body, "<style>") && has(plain.body, "body{margin:0}") &&
-              has(plain.body, "var core=1;") && has(plain.body, "var tabs=1;") &&
-              !has(plain.body, "<script src=\"/assets/ui/"),
-          "styles and scripts are inlined, and a client that takes no gzip gets the page plain");
-    // The assembled page is reused: changing the parts changes nothing until a restart.
-    put(root + "/ui/core.js", "var core=2;");
-    check(has(get(assets, "/", false).body, "var core=1;"), "the assembled page is reused");
+    put(root + "/ui/app.css", "body{color:red}\n");
+    put(root + "/ui/app.js", "var cleanTvScript = 1;\n");
+    put(root + "/ui/secret.txt", "not served\n");
+    put(root + "/google-tv/pages/setup/index.html", "old page\n");
+    HttpStaticAssets assets(root);
 
-    // Missing assets are reported, and not looked for again on every request.
-    const std::string broken = root + "/broken";
-    put(broken + "/ui.html", "<html><head><link rel=\"stylesheet\" href=\"/assets/ui/ui.css\"></head></html>");
-    const HttpStaticAssets missing(broken);
-    const Answer failed = get(missing, "/", false);
-    check(failed.status == 503 && has(failed.body, "ui/ui.css"), "a page whose parts are missing is a 503 naming one");
-    put(broken + "/ui/ui.css", "body{}");
-    check(get(missing, "/", false).status == 503, "missing assets are not retried for every request");
+    const Answer page = get(assets, "/", false);
+    check(page.handled && page.status == 200, "/ answers 200");
+    check(has(page.body, "<style>\nbody{color:red}\n</style>"), "the stylesheet is inline");
+    check(has(page.body, "<script>\nvar cleanTvScript = 1;\n</script>"), "the script is inline");
+    check(!has(page.body, "/assets/ui/"), "no part is left to fetch");
 
-    runShell(("rm -rf '" + root + "'"));
+    const Answer index = get(assets, "/index.html", false);
+    check(index.status == 200 && index.body == page.body, "/index.html is the same page");
+
+    const Answer zipped = get(assets, "/", true);
+    check(zipped.status == 200 && gzipped(zipped.body), "the page is gzipped when the client accepts it");
+
+    const char *const notServed[] = {"/assets/ui/app.js", "/assets/ui/secret.txt", "/assets/ui.html",
+                                     "/assets/google-tv/pages/setup/index.html", "/ui.html",
+                                     "/assets/../ui.html"};
+    for (const char *uri : notServed) {
+        const Answer other = get(assets, uri, false);
+        check(!other.handled, (std::string("not served: ") + uri).c_str());
+    }
+
+    runShell("rm -rf '" + root + "'");
     if (failures) {
         std::printf("%d failure(s)\n", failures);
         return 1;
     }
+    std::printf("all passed\n");
     return 0;
 }

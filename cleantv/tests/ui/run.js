@@ -1,4 +1,4 @@
-// The dashboard's scripts and the boot hook, run on the host: node cleantv/tests/ui/run.js [filter]
+// The TV app's page, checked on the host: node cleantv/tests/ui/run.js [filter]
 'use strict';
 var child = require('child_process');
 var fs = require('fs');

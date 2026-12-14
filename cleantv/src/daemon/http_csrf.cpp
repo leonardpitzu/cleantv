@@ -54,7 +54,7 @@ const GuardedRoute kGuardedRoutes[] = {
     {"/api/backup/apps/clear", ContentTypeRule::JsonPrefix},
     {"/api/control", ContentTypeRule::JsonPrefix},
     {"/api/adblock/custom", ContentTypeRule::JsonPrefix},
-    {"/api/services/toggle", ContentTypeRule::JsonPrefix},
+    {"/api/updates", ContentTypeRule::JsonPrefix},
     {"/api/admin/unlock", ContentTypeRule::JsonPrefix},
     {"/api/admin/login", ContentTypeRule::JsonPrefix},
     {"/api/admin/lock", ContentTypeRule::JsonPrefix},

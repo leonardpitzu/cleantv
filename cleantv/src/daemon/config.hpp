@@ -8,7 +8,7 @@ namespace cleantv {
 namespace daemon {
 struct ServerConfig {
     int port = 8080;
-    std::string host = "::";
+    std::string host = "127.0.0.1";
     std::string token;
     bool allowControl = true;
     bool allowPower = true;
