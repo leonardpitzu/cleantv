@@ -106,8 +106,8 @@ start; see [Updating](https://leonardpitzu.github.io/cleantv/getting-started/man
 
 The site at [leonardpitzu.github.io/cleantv](https://leonardpitzu.github.io/cleantv/)
 is built from [docs/](docs/). Vulnerabilities are reported as set out in
-[SECURITY.md](SECURITY.md); [CONTRIBUTING.md](CONTRIBUTING.md) explains how
-to build, test and open a pull request.
+[SECURITY.md](SECURITY.md); [Contributing](https://leonardpitzu.github.io/cleantv/development/contributing/)
+explains how to build, test and open a pull request.
 
 ## Disclaimer
 
