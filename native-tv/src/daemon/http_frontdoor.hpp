@@ -35,6 +35,7 @@ class AdBlockManager;
 class Logger;
 class StateSubscriptions;
 class DevtoolsFirewall;
+class UpdateBlocker;
 class StatsCollector;
 
 
@@ -71,6 +72,8 @@ class HttpFrontDoor {
     // The device record, picture modes and sound outputs of the last stats read, for
     // Home Assistant's discovery; invalid before a read has run.
     Json mqttDiscoveryInputs() const;
+    // The firmware update block: blockTvUpdates switches it, and /api/updates reads it.
+    void setUpdateBlocker(UpdateBlocker *blocker) { updateBlocker_ = blocker; }
     // Binds (or removes) the stub over a switched-off background service's
     // programs, and its jail's copy where it has one.
     bool setServiceStubs(const service::BackgroundServiceInfo &info, const std::string &id,
@@ -213,6 +216,7 @@ class HttpFrontDoor {
     StateSubscriptions *stateSubscriptions_;
     AdBlockManager *adBlockManager_;
     DevtoolsFirewall *devtoolsFirewall_;
+    UpdateBlocker *updateBlocker_ = nullptr;
     EventLoop *eventLoop_;
     mutable std::unique_ptr<StatsCollector> statsCollector_;
     // Counts the writes invalidateStatsAfterWrite saw, so the OLED readings kept beside the

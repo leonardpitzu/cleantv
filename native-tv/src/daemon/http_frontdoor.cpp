@@ -1,4 +1,5 @@
 #include "daemon/http_frontdoor.hpp"
+#include "daemon/update_blocker.hpp"
 #include "daemon/adblock_manager.hpp"
 #include "core/json.hpp"
 #include "core/themes.hpp"
@@ -3350,6 +3351,12 @@ void HttpFrontDoor::setControl(HttpExchange &exchange) const {
                     const bool on = value.isBoolean() ? value.boolean()
                         : value.isString() &&
                             (value.string() == "on" || value.string() == "true");
+                    if (updateBlocker_) {
+                        operationResult = updateBlocker_->setBlocked(on);
+                        operationResult.set("ok", Json::flag(true));
+                        operationResult.set("tvUpdatesBlocked", Json::flag(on));
+                        return true;
+                    }
                     operationResult = adBlockManager_->setTvUpdatesBlocked(on);
                     return operationResult["ok"].isBoolean() &&
                            operationResult["ok"].boolean();

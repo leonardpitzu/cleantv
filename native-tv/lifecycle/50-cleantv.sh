@@ -115,6 +115,19 @@ else
   fi
 fi
 
+# The firmware update block's copy of the phone gateway's update interface,
+# without the calls that start an update. The gateway reads the file once, at
+# its start, so the copy is bound here, before it starts; the daemon binds it
+# when the block goes on, which counts from the next start. The mark tells the
+# daemon this boot's gateway read the copy.
+phone_interface=/usr/palm/services/com.webos.service.secondscreen.gateway/interfaces/com.webos.service.update.interface
+if [ -f /var/lib/cleantv/update.interface ] && [ -f "$phone_interface" ] &&
+   grep -q UPDATE_FROM_REMOTE_APP "$phone_interface" 2>/dev/null &&
+   mount --bind /var/lib/cleantv/update.interface "$phone_interface" 2>/dev/null; then
+  touch /tmp/cleantv-phone-boot
+  bootlog "phone apps kept from starting a firmware update"
+fi
+
 # sam reads each appinfo.json only when it scans, and restarting it to make it
 # scan is the one thing every black-picture report in #366 has in common.
 # Where configd has LG's blocked-app list, adding an id no app has and putting

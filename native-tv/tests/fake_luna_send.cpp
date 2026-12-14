@@ -136,6 +136,42 @@ int main(int argc, char **argv) {
         while (std::getline(previous, line))
             ++loggedCalls;
     }
+    // updates: webOS's support settings and the update service, kept in the JSON
+    // file NATIVETV_FAKE_LUNA_UPDATES ({"softwareUpdateEnable": "true",
+    // "automaticUpdate": "on", "status": "idle"}); a cancel sets status idle.
+    if (mode == "updates") {
+        const std::string statePath = environment("NATIVETV_FAKE_LUNA_UPDATES");
+        JsonFileLock lock(statePath);
+        Json state = readJsonFile(statePath);
+        if (!state.isObject()) state = Json::object();
+        reply.set("returnValue", Json::flag(true));
+        if (uri == "com.webos.settingsservice/getSystemSettings" &&
+            callPayload["category"].string() == "support") {
+            Json settings = Json::object();
+            const Json keys = callPayload["keys"];
+            for (size_t i = 0; keys.isArray() && keys[i].isString(); ++i)
+                if (state[keys[i].string()].isString())
+                    settings.set(keys[i].string(), state[keys[i].string()]);
+            reply.set("settings", settings);
+        } else if (uri == "com.webos.settingsservice/setSystemSettings" &&
+                   callPayload["category"].string() == "support" &&
+                   environment("NATIVETV_FAKE_LUNA_SETTINGS_FAIL") != "1") {
+            const Json settings = callPayload["settings"];
+            for (const char *key : {"softwareUpdateEnable", "automaticUpdate"})
+                if (settings[key].isString()) state.set(key, settings[key]);
+        } else if (uri == "com.webos.service.update/getStatus") {
+            reply.set("status", Json::text(state["status"].string("idle")));
+        } else if (uri == "com.webos.service.update/cancelUpdate") {
+            state.set("status", Json::text("idle"));
+            state.set("cancels", Json::numeric(state["cancels"].number(0) + 1));
+        } else {
+            reply.set("returnValue", Json::flag(false));
+            reply.set("errorText", Json::text("not in the updates stand-in: " + uri));
+        }
+        writeJsonFile(statePath, state);
+        std::cout << reply.dump() << '\n';
+        return 0;
+    }
     if (!detailPath.empty()) {
         std::ifstream previous(detailPath.c_str());
         std::string line;

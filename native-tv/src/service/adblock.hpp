@@ -31,6 +31,9 @@ bool adBlockIsSdpName(const std::string &name);
 // countries while the TV's is not known).
 bool adBlockBlocksClockServer(const std::vector<std::string> &blocked,
                               const std::string &country);
+// The update servers and LG Remote Support's, which the update block sinks.
+const std::vector<std::string> &adBlockUpdateHosts();
+const std::vector<std::string> &adBlockRemoteSupportHosts();
 std::vector<std::string> adBlockAds(const std::string &country);
 std::vector<std::string> adBlockPlatform(const std::string &country,
                                          const std::string &serverHost,

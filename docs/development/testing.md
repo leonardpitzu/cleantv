@@ -346,6 +346,13 @@ regenerated). `test_native_services_keeper_runs_at_start_only_when_switched_on` 
 the daemon with and without `TVWEB_NATIVE_SERVICES=1`. The Alexa key on JavaScript-filter firmware is part of
 `test_native_apps_list_projection_and_context_fallback` (saved and written to configd like Netflix, no app block).
 
+`native-update-blocker` (`tests/update_blocker.cpp`) runs the firmware update block on a fake root, with the stand-in
+`luna-send` in its `updates` mode (LG's `support` settings and the updater's status, kept in the file
+`NATIVETV_FAKE_LUNA_UPDATES`) and a scripted iptables: the first check applying every layer and a second changing nothing,
+the 30 s guard cancelling a download but not an install or a USB update, switching off putting back the settings, and
+an iptables without `-w`. `daemon_runtime.py` sets `TVWEB_UPDATE_BLOCK=0`, so the daemons it starts leave the block out
+of the luna calls those tests record.
+
 `native-mqtt-client` (`tests/mqtt_client.cpp`) also runs its cases against a scripted broker, one thread
 per connection: CONNACK 4 and 5 are reported as "bad username or password" and "not authorized", a PINGRESP replaces the
 connect time as the latency, a broker that never answers a ping is dropped and the client connects again, and a broker

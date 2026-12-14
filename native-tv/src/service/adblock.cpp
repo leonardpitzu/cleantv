@@ -190,7 +190,14 @@ const std::vector<std::string> kSdpVariantCountries = {
 };
 const std::vector<std::string> kUpdateHosts = {
     "snu.lge.com", "nsu.lge.com", "snu-dev.lge.com", "su-dev.lge.com",
-    "su.lge.com", "su-ssl.lge.com"
+    "su.lge.com", "su-ssl.lge.com", "ngfts.lge.com"
+};
+// LG Remote Support (remotediag), also in the Ads & telemetry tier: blocked
+// with the updates whatever the ad-block level, as FW Block does.
+const std::vector<std::string> kRemoteSupportHosts = {
+    "rone-aic.lge.com", "rone-eic.lge.com", "rone-kic.lge.com",
+    "rone-saic.lge.com", "rone-tv-aic.lge.com", "rone-tv-cic.lge.com",
+    "rone-tv-eic.lge.com", "rone-tv-kic.lge.com", "rone-tv-saic.lge.com"
 };
 const std::vector<std::string> kCustomSinkAddresses = {
     "0.0.0.0", "127.0.0.1", "::", "::1"
@@ -570,13 +577,17 @@ std::string adBlockHostsTable(const std::string &mode,
            << "ff02::1\tip6-allnodes\n"
            << "ff02::2\tip6-allrouters\n\n"
            << kMarker << '\n';
-    for (const std::string &host : adBlockList(
-             mode, country, serverHost, sdpGraceActive, custom))
+    const std::vector<std::string> listed = adBlockList(
+        mode, country, serverHost, sdpGraceActive, custom);
+    for (const std::string &host : listed)
         sinkhole(output, host);
     if (tvUpdatesBlocked) {
         output << "\n# TV software updates, blocked by the flag the Homebrew Channel also uses\n";
         for (const std::string &host : kUpdateHosts)
             sinkhole(output, host);
+        for (const std::string &host : kRemoteSupportHosts)
+            if (std::find(listed.begin(), listed.end(), host) == listed.end())
+                sinkhole(output, host);
     }
     if (!foreignLines.empty()) {
         output << "\n" << kKeptHeader << "\n";
@@ -593,10 +604,21 @@ std::vector<std::string> adBlockExportNames(const std::string &mode,
                                             const AdBlockCustomList *custom,
                                             bool tvUpdatesBlocked) {
     std::vector<std::string> names = adBlockList(mode, country, serverHost, false, custom);
-    if (tvUpdatesBlocked)
+    if (tvUpdatesBlocked) {
         for (const std::string &host : kUpdateHosts)
             appendUnique(names, host);
+        for (const std::string &host : kRemoteSupportHosts)
+            appendUnique(names, host);
+    }
     return names;
+}
+
+const std::vector<std::string> &adBlockUpdateHosts() {
+    return kUpdateHosts;
+}
+
+const std::vector<std::string> &adBlockRemoteSupportHosts() {
+    return kRemoteSupportHosts;
 }
 
 std::string adBlockExport(const std::string &format,

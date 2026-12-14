@@ -3,6 +3,7 @@
 #include "daemon/apps_state.hpp"
 #include "daemon/config.hpp"
 #include "daemon/devtools_firewall.hpp"
+#include "daemon/update_blocker.hpp"
 #include "daemon/services_keeper.hpp"
 #include "daemon/event_loop.hpp"
 #include "daemon/hdmi_seen.hpp"
@@ -44,6 +45,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fcntl.h>
 #include <condition_variable>
 #include <deque>
@@ -58,6 +60,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include <sys/mount.h>
 #include <unistd.h>
 
 namespace {
@@ -691,6 +694,7 @@ int main(int argc, char **argv) {
         std::unique_ptr<AdBlockManager> adBlockManager;
         std::unique_ptr<DevtoolsFirewall> devtoolsFirewall;
         std::unique_ptr<ServicesKeeper> servicesKeeper;
+        std::unique_ptr<UpdateBlocker> updateBlocker;
         std::function<Json()> mqttStandingProvider;
         std::unique_ptr<HttpFrontDoor> frontDoor;
         HttpServer httpServer;
@@ -1211,6 +1215,67 @@ int main(int argc, char **argv) {
                 };
                 (void)loop.scheduleAfter(std::chrono::milliseconds(30000), enforce);
                 (void)loop.scheduleEvery(std::chrono::minutes(5), enforce);
+            }
+            // FW Block's layers against firmware updates: the full check at
+            // start and every 10 minutes, the look for a download every 30 s.
+            // TVWEB_UPDATE_BLOCK=0 leaves them out, for tests that record
+            // every luna call.
+            const char *updateBlockSwitch = std::getenv("TVWEB_UPDATE_BLOCK");
+            if (!updateBlockSwitch || std::string(updateBlockSwitch) != "0") {
+                UpdateBlockerDeps updateDeps;
+                updateDeps.systemRoot = systemRoot;
+                updateDeps.dataRoot = dataDirectory();
+                updateDeps.luna = [&luna](const std::string &uri, const Json &payload) {
+                    struct Reply {
+                        std::mutex mutex;
+                        std::condition_variable done;
+                        bool complete = false;
+                        Json response;
+                    };
+                    const std::shared_ptr<Reply> reply = std::make_shared<Reply>();
+                    if (!luna.call(uri, payload, [reply](const LunaReply &value) {
+                            std::lock_guard<std::mutex> lock(reply->mutex);
+                            if (value.error.empty()) reply->response = value.response;
+                            reply->complete = true;
+                            reply->done.notify_one();
+                        }, "", false, std::chrono::milliseconds(5000)))
+                        return Json();
+                    std::unique_lock<std::mutex> lock(reply->mutex);
+                    if (!reply->done.wait_for(lock, std::chrono::seconds(8),
+                                              [&reply] { return reply->complete; }))
+                        return Json();
+                    return reply->response;
+                };
+                updateDeps.run = [&children](const std::vector<std::string> &arguments) {
+                    ChildOptions options;
+                    options.arguments = arguments;
+                    options.timeout = std::chrono::milliseconds(8000);
+                    options.maximumOutputBytes = 16 * 1024;
+                    const ChildResult result = children.run(options);
+                    return result.error.empty() && !result.timedOut ? result.exitCode : -1;
+                };
+                updateDeps.blockHosts = [&adBlockManager](bool blocked) {
+                    return adBlockManager &&
+                           adBlockManager->setTvUpdatesBlocked(blocked)["ok"].boolean(false);
+                };
+                updateDeps.bindMount = [](const std::string &source, const std::string &target) {
+                    return ::mount(source.c_str(), target.c_str(), nullptr, MS_BIND, nullptr) == 0;
+                };
+                updateDeps.unmount = [](const std::string &target) {
+                    return ::umount2(target.c_str(), 0) == 0;
+                };
+                updateDeps.now = []() { return static_cast<int64_t>(std::time(nullptr)); };
+                updateDeps.log = [&logger](const std::string &message) { logger.info(message); };
+                updateBlocker.reset(new UpdateBlocker(std::move(updateDeps)));
+                frontDoor->setUpdateBlocker(updateBlocker.get());
+                const auto updateCheck = [&loop, &updateBlocker]() {
+                    (void)loop.submitBlocking([&updateBlocker]() { (void)updateBlocker->check(); });
+                };
+                updateCheck();
+                (void)loop.scheduleEvery(std::chrono::minutes(10), updateCheck);
+                (void)loop.scheduleEvery(std::chrono::seconds(30), [&loop, &updateBlocker]() {
+                    (void)loop.submitBlocking([&updateBlocker]() { updateBlocker->guard(); });
+                });
             }
             const char *nativeStateEnabled = std::getenv("TVWEB_NATIVE_STATE");
             if (nativeStateEnabled && std::string(nativeStateEnabled) == "1") {

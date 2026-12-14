@@ -24,6 +24,11 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import unittest
 
+# The firmware update block's checks make luna and iptables calls of their own,
+# which would land in the calls these tests record; tests/update_blocker.cpp
+# covers them.
+os.environ["TVWEB_UPDATE_BLOCK"] = "0"
+
 # The version the daemon is built with, so a release bump does not touch the tests.
 BUILT_VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
 

@@ -430,9 +430,21 @@ int main() {
               "the full export adds the platform hosts");
         const std::vector<std::string> withUpdates =
             adBlockExportNames("ads", "gb", "", nullptr, true);
+        size_t updateOnly = 0;
+        std::vector<std::string> updateNames = adBlockUpdateHosts();
+        for (const std::string &name : adBlockRemoteSupportHosts()) updateNames.push_back(name);
+        for (const std::string &name : updateNames)
+            if (!has(ads, name)) ++updateOnly;
         check(has(withUpdates, "snu.lge.com") && has(withUpdates, "nsu.lge.com") &&
-                  has(withUpdates, "snu-dev.lge.com") && withUpdates.size() == ads.size() + 6,
+                  has(withUpdates, "snu-dev.lge.com") && has(withUpdates, "ngfts.lge.com") &&
+                  updateOnly == adBlockUpdateHosts().size() &&
+                  withUpdates.size() == ads.size() + updateOnly,
               "the TV software update servers are exported while they are blocked");
+        const std::vector<std::string> fullWithUpdates =
+            adBlockExportNames("full", "gb", "", nullptr, true);
+        for (const std::string &name : adBlockRemoteSupportHosts())
+            check(has(fullWithUpdates, name),
+                  "the Remote Support servers are exported with the update servers: " + name);
         check(std::set<std::string>(withUpdates.begin(), withUpdates.end()).size() ==
                   withUpdates.size(),
               "an exported list has no name twice");

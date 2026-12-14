@@ -54,6 +54,7 @@ add_library(nativetv_daemon
   src/daemon/stats_collector.cpp
   src/daemon/hostname_cache.cpp
   src/daemon/services_keeper.cpp
+  src/daemon/update_blocker.cpp
   src/daemon/event_loop.cpp src/daemon/heartbeat.cpp src/daemon/json_file.cpp
   src/daemon/hdmi_seen.cpp src/daemon/last_app.cpp src/daemon/apps_state.cpp
   src/daemon/media_seen.cpp
@@ -411,6 +412,13 @@ if(BUILD_TESTING)
   target_compile_options(native-services-keeper-tests PRIVATE -Wall -Wextra -Werror)
   target_compile_definitions(native-services-keeper-tests PRIVATE NATIVETV_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
   add_test(NAME native-services-keeper COMMAND native-services-keeper-tests)
+  add_executable(native-update-blocker-tests tests/update_blocker.cpp)
+  target_link_libraries(native-update-blocker-tests PRIVATE nativetv_daemon)
+  target_compile_options(native-update-blocker-tests PRIVATE -Wall -Wextra -Werror)
+  target_compile_definitions(native-update-blocker-tests PRIVATE
+    NATIVETV_FAKE_LUNA_SEND="$<TARGET_FILE:native-fake-luna-send>")
+  add_dependencies(native-update-blocker-tests native-fake-luna-send)
+  add_test(NAME native-update-blocker COMMAND native-update-blocker-tests)
   add_executable(native-stats-fields-tests tests/stats_fields.cpp)
   target_link_libraries(native-stats-fields-tests PRIVATE nativetv_tv_services)
   target_compile_options(native-stats-fields-tests PRIVATE -Wall -Wextra -Werror)
