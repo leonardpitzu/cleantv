@@ -16,6 +16,45 @@ flowchart TD
     Worker --> Proc[Read-only procfs/sysfs and filesystem counters]
 ```
 
+## Code map
+
+Paths are from the repository root.
+
+- `cleantv/src/daemon/main.cpp` - entry point: config, wiring the modules
+  together, the MQTT bridge, the state subscriptions, the update blocker's
+  timers and the heartbeat.
+- `cleantv/src/daemon/http_frontdoor.cpp` - every HTTP route and the loopback
+  check; `http_static_assets.cpp` puts `cleantv/web/ui/` back inline into
+  `ui.html`.
+- `cleantv/src/daemon/` otherwise, one concern each: `update_blocker` (the
+  firmware update block's layers), `adblock_manager` (the hosts table),
+  `services_keeper` (background services held off), `devtools_firewall`,
+  `luna` and `child_process` (luna-send calls, subscriptions and the spacing
+  of child starts), `state_subscriptions` (live state), `stats_collector`
+  (`/api/stats`), `mqtt_*` and `ha_*` (the MQTT client, topics, Home Assistant
+  discovery and telemetry), `ntp_client`, `syslog_forwarder`.
+- `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
+  `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
+  `config_settings`, `piccap`, `system_metrics`, and the process and system
+  metrics worker.
+- `cleantv/src/domain/` - `names` (raw TV values as display strings) and `say`
+  (server-side messages); `cleantv/src/core/` - JSON and small shared helpers.
+- `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: four
+  tabs (Updates, Privacy, Services, MQTT) on a left rail, driven by the remote.
+  `hbc/app/index.html` is the Homebrew Channel app that sets up the server and
+  opens it.
+- `cleantv/lifecycle/` - `cleantvctl` (start, stop and watchdog on the TV),
+  `50-cleantv.sh` (the boot hook), `install-app.sh` and `deploy.sh` (installs
+  over SSH; its `FILES` list must name every file the TV needs).
+- `hbc/` and `scripts/build-ipk.py` - the Homebrew Channel package.
+- `cleantv/tools/runtime_payload.py` stages the runtime and its ABI and hash
+  manifest for the SSH and Homebrew packages; `cleantv/contract/routes.json`
+  lists every route and its owner.
+- `cleantv/tests/` - C++ unit tests, `daemon_runtime.py` (the daemon against a
+  stand-in `luna-send`), `contract/` (route manifest, CSRF policy), `ui/` (the
+  TV app's script run on the host) and `fixtures/tv/`, real stats from a B8
+  (webOS 4), a CX (webOS 5), a G4 and a C4 (webOS 9).
+
 ## Boundaries
 
 - `core` owns JSON values and small shared helpers.

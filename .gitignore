@@ -17,3 +17,7 @@ cleantv/lifecycle/config*.json
 .idea/
 .serena/
 .direnv/
+# Agent instructions and memory (local only, never published).
+AGENTS.md
+CLAUDE.md
+.claude/

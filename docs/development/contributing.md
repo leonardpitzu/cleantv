@@ -1,8 +1,8 @@
 # Contributing
 
 The server is a C++14 daemon in `cleantv/`; no Node runs on the TV, and the
-build needs none. The [layout](https://github.com/leonardpitzu/cleantv/blob/main/CLAUDE.md#code-map)
-and [module boundaries](https://github.com/leonardpitzu/cleantv/blob/main/cleantv/ARCHITECTURE.md)
+build needs none. The [code map](https://github.com/leonardpitzu/cleantv/blob/main/cleantv/ARCHITECTURE.md#code-map)
+and [module boundaries](https://github.com/leonardpitzu/cleantv/blob/main/cleantv/ARCHITECTURE.md#boundaries)
 say where a change goes.
 
 ## Building and testing
