@@ -16,6 +16,9 @@ one C++ daemon, started at boot, and is controlled from the cleanTV app on the
 TV's home screen. It listens on 127.0.0.1 only, so nothing on the network can
 reach it. LG's own Home screen stays as it is.
 
+cleanTV is built on [Native Tv](https://github.com/ihtisham1211/native-tv) by
+Ihtisham Arif; see [Credits](#credits).
+
 ## Features
 
 * **[Blocks LG's firmware updates](https://leonardpitzu.github.io/cleantv/administration/tv-changes/#firmware-updates)**,
@@ -104,14 +107,22 @@ start, a voided warranty or lost data. It is an independent project, not
 affiliated with or endorsed by LG Electronics; webOS is a trademark of LG
 Electronics.
 
-## Licence and credits
+## Credits
 
-MIT, see [LICENSE](LICENSE). cleanTV is made from
-[Native Tv](https://github.com/ihtisham1211/native-tv), cut down to the parts
-above, with the update blocking of
-[FW Block](https://github.com/ohmybahgosh/WEBOS-FW-BLOCK) built in; Native Tv
-grew out of Rory Gallagher's
-[Glasshouse](https://github.com/rorygallagher2024/glasshouse). All three are
-MIT, and their notices are kept in [LICENSE](LICENSE) and [NOTICE](NOTICE).
+* **[Native Tv](https://github.com/ihtisham1211/native-tv)** by Ihtisham Arif
+  and its contributors is where cleanTV comes from. The daemon, the hosts
+  blocker, LG's privacy and background-service controls, the Home Assistant
+  bridge and the tests are Native Tv's work, cut down here to those parts and
+  without Native Tv's own home screen. The git history keeps its commits and
+  authors.
+* **[FW Block](https://github.com/ohmybahgosh/WEBOS-FW-BLOCK)** by
+  OhMyBahGosh is the source of the layers that block LG's firmware updates.
+* **[Glasshouse](https://github.com/rorygallagher2024/glasshouse)** by Rory
+  Gallagher is the project Native Tv grew out of.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Native Tv, FW Block and Glasshouse are MIT too;
+their copyright notices are kept in [LICENSE](LICENSE) and [NOTICE](NOTICE).
 Bundled third-party work and its licences are in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

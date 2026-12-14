@@ -28,8 +28,8 @@ it has no password. LG's own Home screen stays as it is.
 
 ## Credits
 
-cleanTV is made from [Native Tv](https://github.com/ihtisham1211/native-tv)
-(MIT), cut down to the parts above, with the update blocking of
-[FW Block](https://github.com/ohmybahgosh/WEBOS-FW-BLOCK) (MIT) built in.
-Native Tv grew out of Rory Gallagher's
+cleanTV is built on [Native Tv](https://github.com/ihtisham1211/native-tv)
+(MIT) by Ihtisham Arif and its contributors, cut down to the parts above, with
+the update blocking of [FW Block](https://github.com/ohmybahgosh/WEBOS-FW-BLOCK)
+(MIT) by OhMyBahGosh built in. Native Tv grew out of Rory Gallagher's
 [Glasshouse](https://github.com/rorygallagher2024/glasshouse) (MIT).
