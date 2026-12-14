@@ -46,6 +46,17 @@ void testSimpleCommandMappings() {
               "power command did not map to a value-less action");
     }
 
+    command = route("power_switch", " on ");
+    check(command.valid && command.action == "powerOn" &&
+          !command.payload["value"].valid() && !command.refreshTelemetry,
+          "power switch ON did not map to powerOn");
+    command = route("power_switch", "OFF");
+    check(command.valid && command.action == "powerOff" &&
+          !command.payload["value"].valid() && !command.refreshTelemetry,
+          "power switch OFF did not map to powerOff");
+    command = route("power_switch", "toggle");
+    check(!command.valid, "power switch acted on a payload other than ON or OFF");
+
     command = route("mute", " on ");
     check(command.valid && command.payload["value"].isBoolean() &&
           command.payload["value"].boolean() && command.refreshTelemetry,

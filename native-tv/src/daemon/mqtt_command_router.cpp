@@ -101,6 +101,14 @@ MqttControlCommand routeMqttControlTopic(const std::string &topic,
     } else if (action == "reboot" || action == "powerOff" || action == "powerOn") {
         controlValue = Json();
         result.refreshTelemetry = false;
+    } else if (action == "power_switch") {
+        // Only the switch's own payloads: anything else must not turn the TV off.
+        const std::string state = upper(value);
+        if (state != "ON" && state != "OFF")
+            return result;
+        result.action = state == "ON" ? "powerOn" : "powerOff";
+        controlValue = Json();
+        result.refreshTelemetry = false;
     } else if (action == "mute") {
         result.refreshTelemetry = true;
         controlValue = Json::flag(upper(value) == "ON");

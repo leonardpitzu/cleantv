@@ -371,14 +371,14 @@ switch:
           # Wakes a TV that is still up in Active Standby, which ignores the
           # packet above. Unavailable while the TV is asleep, hence the
           # continue_on_error.
-          - action: button.press
+          - action: switch.turn_on
             continue_on_error: true
             target:
-              entity_id: button.lg_tv_power_on
+              entity_id: switch.lg_tv_power_switch
         turn_off:
-          - action: button.press
+          - action: switch.turn_off
             target:
-              entity_id: button.lg_tv_power_off
+              entity_id: switch.lg_tv_power_switch
         icon_template: mdi:television
 ```
 
