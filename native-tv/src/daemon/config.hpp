@@ -56,9 +56,6 @@ class ConfigStore {
     bool patchObjectSection(const std::string &section, const Json &patch,
                             Json *updatedSection = nullptr,
                             std::string *error = nullptr) const;
-    bool patchBackupSettings(const Json &patch,
-                             std::string *error = nullptr,
-                             Json *changedFields = nullptr) const;
 
   private:
     std::string path_;

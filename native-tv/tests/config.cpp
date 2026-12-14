@@ -316,65 +316,6 @@ void testObjectSectionPatchPreservesConfig(const std::string &root) {
               saved.value["screenTime"]["action"].string() == "act",
           "native config store lost the update made while it waited");
 
-    const Json backupPatch = Json::parse(
-        "{\"logging\":{\"level\":\"debug\"},"
-        "\"screenTime\":{\"dailyMinutes\":60}} ");
-    Json changedBackupFields = Json::array();
-    check(store.patchBackupSettings(backupPatch, &error, &changedBackupFields),
-          "native backup config patch failed: " + error);
-    check(changedBackupFields.size() == 2 &&
-              changedBackupFields[0].string() == "logging.level" &&
-              changedBackupFields[1].string() == "screenTime.dailyMinutes",
-          "native backup config patch did not report its changed fields in order");
-    saved = JsonFile(path).load();
-    check(saved.found && saved.value["logging"]["level"].string() == "debug" &&
-              saved.value["screenTime"]["dailyMinutes"].number() == 60 &&
-              saved.value["screenTime"]["customPolicy"].string() == "kept" &&
-              saved.value["token"].string() == "kept" &&
-              saved.value["custom"].number() == 7,
-          "native backup config patch changed unrelated settings or lost a section");
-    Json unchangedBackupFields = Json::array();
-    check(store.patchBackupSettings(backupPatch, &error, &unchangedBackupFields) &&
-              unchangedBackupFields.size() == 0,
-          "native backup config patch reported already-matching fields as changed");
-    // A setting the file leaves out stands at the server's default: restoring the
-    // default changes nothing (a restore would otherwise always restart the server).
-    {
-        const std::string defaultsPath = path + ".defaults";
-        {
-            std::ofstream out(defaultsPath);
-            out << "{\"token\":\"kept\"}";
-        }
-        ConfigStore defaultsStore(defaultsPath);
-        Json defaultsChanged = Json::array();
-        check(defaultsStore.patchBackupSettings(Json::parse(
-                  "{\"logging\":{\"level\":\"info\"},\"syslog\":{\"port\":514,"
-                  "\"redact\":true,\"sources\":[\"system\",\"nativetv\"]},"
-                  "\"history\":{\"enabled\":false},"
-                  "\"screenTime\":{\"dailyMinutes\":0,\"action\":\"off\",\"apps\":{}},"
-                  "\"volumeCeiling\":{\"enabled\":false,\"maxVolume\":100,"
-                  "\"nightMaxVolume\":100,\"nightStart\":\"\",\"startupVolume\":-1}}"),
-                  &error, &defaultsChanged) && defaultsChanged.size() == 0,
-              "restoring settings that equal the defaults was reported as a change");
-        check(defaultsStore.patchBackupSettings(Json::parse(
-                  "{\"syslog\":{\"port\":515}}"), &error, &defaultsChanged) &&
-                  defaultsChanged.size() == 1,
-              "a setting that differs from its default was not reported as a change");
-        check(defaultsStore.patchBackupSettings(Json::parse(
-                  "{\"volumeCeiling\":{\"maxVolume\":50}}"), &error, &defaultsChanged) &&
-                  defaultsChanged.size() == 1 &&
-                  defaultsChanged[0].string() == "volumeCeiling.maxVolume",
-              "a volume ceiling that differs from its default was not reported as a change");
-        unlink(defaultsPath.c_str());
-    }
-    check(!store.patchBackupSettings(Json::parse(
-              "{\"mqtt\":{\"password\":\"restore-me\"}}"), &error),
-          "native backup config patch accepted a private section");
-    check(!store.patchBackupSettings(Json::parse(
-              "{\"logging\":false}"), &error),
-          "native backup config patch accepted a non-object subsection");
-    check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
-          "native backup config patch did not keep config permissions private");
 }
 
 void testNetworkDebuggerWritePreservesConfig(const std::string &root) {

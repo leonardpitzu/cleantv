@@ -2,7 +2,6 @@
 #include "core/themes.hpp"
 #include "daemon/json_file.hpp"
 #include "daemon/paths.hpp"
-#include "service/volume_ceiling.hpp"
 #include <cerrno>
 #include <cmath>
 #include <csignal>
@@ -512,118 +511,5 @@ bool ConfigStore::patchObjectSection(const std::string &section, const Json &pat
     return true;
 }
 
-namespace {
-// DEFAULTS in legacy tvweb.js for the settings a backup carries; invalid for
-// the ones the server has no default for.
-Json backupSettingDefault(const std::string &section, const std::string &key) {
-    if (section == "logging" && key == "level") return Json::text("info");
-    if (section == "syslog") {
-        if (key == "server") return Json::text("");
-        if (key == "port") return Json::numeric(514);
-        if (key == "redact") return Json::flag(true);
-        if (key == "sources") return Json::parse("[\"system\",\"nativetv\"]");
-    }
-    if (section == "ntp") {
-        if (key == "server") return Json::text("");
-        if (key == "port") return Json::numeric(123);
-    }
-    if (section == "history" && key == "enabled") return Json::flag(false);
-    if (section == "backup" && key == "daily") return Json::flag(false);
-    if (section == "tvTheme" && key == "id") return Json::text(kDefaultTheme);
-    if (section == "screenTime") {
-        if (key == "enabled") return Json::flag(false);
-        if (key == "dailyMinutes" || key == "idleMinutes") return Json::numeric(0);
-        if (key == "bedtimeStart" || key == "bedtimeEnd") return Json::text("");
-        if (key == "action") return Json::text("off");
-        if (key == "appAction") return Json::text("home");
-        if (key == "apps") return Json::object();
-    }
-    if (section == "volumeCeiling") return service::volumeCeilingSettings(Json::object())[key];
-    return Json();
-}
-} // namespace
-
-bool ConfigStore::patchBackupSettings(const Json &patch, std::string *error,
-                                      Json *changedFields) const {
-    if (error)
-        error->clear();
-    if (changedFields)
-        *changedFields = Json::array();
-    if (!patch.isObject()) {
-        if (error)
-            *error = "backup config patch must be an object";
-        return false;
-    }
-    const char *const allowedSections[] = {
-        "logging", "syslog", "ntp", "history", "backup", "screenTime",
-        "volumeCeiling", "prometheus", "update", "tvTheme"
-    };
-    for (const std::string &section : patch.keys()) {
-        bool allowed = false;
-        for (const char *candidate : allowedSections)
-            if (section == candidate) allowed = true;
-        if (!allowed || !patch[section].isObject()) {
-            if (error)
-                *error = "backup config patch contains an unsupported section";
-            return false;
-        }
-    }
-    if (patch.keys().empty())
-        return true;
-
-    ConfigFileLock lock(path_);
-    if (!lock.acquired()) {
-        if (error)
-            *error = lock.error();
-        return false;
-    }
-    JsonFile store(path_);
-    JsonFileResult loaded = store.load();
-    if (!loaded.error.empty()) {
-        if (error)
-            *error = loaded.error;
-        return false;
-    }
-    Json document = loaded.found ? loaded.value : Json::object();
-    if (!document.isObject()) {
-        if (error)
-            *error = "config document must be a JSON object";
-        return false;
-    }
-    bool anyChanged = false;
-    for (const std::string &section : patch.keys()) {
-        Json existing = document[section];
-        if (!existing.isObject())
-            existing = Json::object();
-        const Json changes = patch[section];
-        bool sectionChanged = false;
-        for (const std::string &key : changes.keys()) {
-            // A setting the file leaves out stands at the server's default, so
-            // restoring the default is no change (and needs no restart).
-            const Json current = existing.has(key) ? existing[key]
-                                                   : backupSettingDefault(section, key);
-            if (current.valid() &&
-                (current.dump() == changes[key].dump() ||
-                 (current.isNumber() && changes[key].isNumber() &&
-                  current.number() == changes[key].number())))
-                continue;
-            existing.set(key, changes[key]);
-            sectionChanged = true;
-            anyChanged = true;
-            if (changedFields)
-                changedFields->add(Json::text(section + "." + key));
-        }
-        if (sectionChanged)
-            document.set(section, existing);
-    }
-    if (!anyChanged)
-        return true;
-    if (!store.save(document, error)) {
-        if (changedFields)
-            *changedFields = Json::array();
-        return false;
-    }
-    return true;
-}
 } // namespace daemon
 } // namespace nativetv

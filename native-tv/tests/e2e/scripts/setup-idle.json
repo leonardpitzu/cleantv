@@ -1,1 +1,0 @@
-[{"at":5000,"checkpoint":"awake"},{"at":29000,"checkpoint":"before-dim"},{"at":34000,"checkpoint":"dimmed"},{"at":35000,"key":"down"},{"at":35010,"checkpoint":"after-first-key"},{"at":36500,"checkpoint":"awake-again"},{"at":36700,"key":"down"},{"at":37500,"checkpoint":"second-key"}]

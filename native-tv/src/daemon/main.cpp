@@ -1,25 +1,10 @@
 #include "daemon/child_process.hpp"
 #include "daemon/adblock_manager.hpp"
-#include "daemon/app_tile_manager.hpp"
 #include "daemon/apps_state.hpp"
 #include "daemon/config.hpp"
-#include "daemon/daily_backup_scheduler.hpp"
 #include "daemon/devtools_firewall.hpp"
-#include "daemon/home_probe_gate.hpp"
-#include "daemon/home_screen_manager.hpp"
-#include "daemon/home_boot_manager.hpp"
-#include "daemon/home_orchestrator.hpp"
-#include "daemon/home_restore_manager.hpp"
-#include "daemon/home_takeover_manager.hpp"
-#include "daemon/home_takeover_lifecycle.hpp"
-#include "daemon/screensaver_control.hpp"
-#include "daemon/screensaver_manager.hpp"
-#include "daemon/launcher_sync.hpp"
-#include "daemon/retired_files.hpp"
 #include "daemon/services_keeper.hpp"
-#include "daemon/tv_app_manager.hpp"
 #include "daemon/event_loop.hpp"
-#include "daemon/game_frame_rate.hpp"
 #include "daemon/hdmi_seen.hpp"
 #include "daemon/ha_discovery.hpp"
 #include "daemon/heartbeat.hpp"
@@ -38,25 +23,16 @@
 #include "daemon/mqtt_topics.hpp"
 #include "daemon/remote_battery.hpp"
 #include "daemon/remote_buttons.hpp"
-#include "daemon/remote_button_log_watcher.hpp"
-#include "daemon/remote_keys_reconciler.hpp"
-#include "daemon/sam_rescan_manager.hpp"
-#include "daemon/screen_time_enforcer.hpp"
 #include "daemon/state_node_bridge.hpp"
 #include "daemon/state_subscriptions.hpp"
-#include "daemon/volume_ceiling_enforcer.hpp"
 #include "daemon/syslog_forwarder.hpp"
 #include "domain/names.hpp"
 #include "domain/say_translation.hpp"
-#include "platform/client_config.hpp"
-#include "service/home_status.hpp"
 #include "service/piccap.hpp"
 #include "service/adblock_store.hpp"
 #include "service/history_recorder.hpp"
 #include "service/lg_settings.hpp"
 #include "service/oled_care.hpp"
-#include "service/remote_keys.hpp"
-#include "service/release_check.hpp"
 #include "service/sound_outputs.hpp"
 #include <algorithm>
 #include <atomic>
@@ -108,12 +84,6 @@ void usage(std::ostream &output) {
            << "                         [--node-port PORT: forward to a Node upstream, tests only]\n"
            << "                         [--proc-root PATH] [--system-root PATH]\n"
            << "                         [--cpu-window-ms MS] [--restore-adblock]\n"
-           << "                         [--release-home | --takeover-home | "
-              "--restore-home-screen | --reconcile-screensaver | "
-              "--reconcile-app-tiles | --open-home-at-boot | "
-              "--show-home-starting-notice | "
-              "--restore-nativetv-home]\n"
-           << "                         [--restore-remote-keys] [--blank-home-layout]\n"
            << "       nativetv-daemon --help\n";
 }
 
@@ -189,190 +159,6 @@ bool mqttConfigured(const nativetv::Json &document) {
     const nativetv::Json mqtt = document["mqtt"];
     return mqtt["enabled"].boolean() && mqtt["host"].isString() &&
            !mqtt["host"].string().empty();
-}
-
-nativetv::Json restoreHomeScreen(HomeScreenManager &homeScreen,
-                                   CommandPolicyExecutor &policy,
-                                   const CommandPolicyContext &context) {
-    const Json tracked = homeScreen.state()["addedInputs"];
-    for (const std::string &id : tracked.keys()) {
-        Json payload = Json::object();
-        payload.set("launchPointId", tracked[id]);
-        struct Completion {
-            std::mutex mutex;
-            std::condition_variable condition;
-            bool done = false;
-        };
-        const std::shared_ptr<Completion> completion = std::make_shared<Completion>();
-        CommandPolicySpec command;
-        command.action = "home-screen.luna.restore-input";
-        command.uri = "com.webos.applicationManager/removeLaunchPoint";
-        command.payload = payload;
-        command.timeout = std::chrono::milliseconds(5000);
-        command.requiresControl = false;
-        command.resource = "home-screen-launch-points";
-        const CommandDecision decision = policy.submit(
-            command, context, false, [completion](const LunaReply &reply) {
-                std::lock_guard<std::mutex> lock(completion->mutex);
-                (void)reply;
-                completion->done = true;
-                completion->condition.notify_one();
-            });
-        if (decision.kind != CommandDecisionKind::Queued)
-            continue;
-        std::unique_lock<std::mutex> lock(completion->mutex);
-        (void)completion->condition.wait_for(
-            lock, std::chrono::milliseconds(6000),
-            [completion]() { return completion->done; });
-    }
-
-    const Json cleared = homeScreen.setAddedInputs(Json::object());
-    if (!cleared["ok"].isBoolean() || !cleared["ok"].boolean())
-        return cleared;
-    return homeScreen.restore();
-}
-
-bool waitForPolicyLuna(CommandPolicyExecutor &policy,
-                       const CommandPolicyContext &context,
-                       const std::string &action, const std::string &uri,
-                       const Json &payload, const std::string &resource,
-                       std::chrono::milliseconds timeout, LunaReply &reply) {
-    struct Completion {
-        std::mutex mutex;
-        std::condition_variable condition;
-        bool done = false;
-        LunaReply reply;
-    };
-    const std::shared_ptr<Completion> completion = std::make_shared<Completion>();
-    CommandPolicySpec command;
-    command.action = action;
-    command.uri = uri;
-    command.payload = payload;
-    command.timeout = timeout;
-    command.requiresControl = false;
-    command.resource = resource;
-    const CommandDecision decision = policy.submit(
-        command, context, false, [completion](const LunaReply &value) {
-            std::lock_guard<std::mutex> lock(completion->mutex);
-            completion->reply = value;
-            completion->done = true;
-            completion->condition.notify_one();
-        });
-    if (decision.kind != CommandDecisionKind::Queued) {
-        reply = LunaReply{};
-        reply.error = decision.reason;
-        return false;
-    }
-    std::unique_lock<std::mutex> lock(completion->mutex);
-    if (!completion->condition.wait_for(
-            lock, timeout + std::chrono::milliseconds(1000),
-            [completion]() { return completion->done; })) {
-        reply = LunaReply{};
-        reply.error = "command policy completion timed out";
-        return false;
-    }
-    reply = completion->reply;
-    return !reply.timedOut && reply.error.empty() && reply.response.isObject();
-}
-
-bool restoreJavaScriptRemoteKeys(CommandPolicyExecutor &policy,
-                                 const CommandPolicyContext &context,
-                                 const std::string &systemRoot,
-                                 std::string &error) {
-    error.clear();
-    std::string dataRoot = dataDirectory();
-    while (dataRoot.size() > 1 && dataRoot.back() == '/')
-        dataRoot.pop_back();
-    const std::string mapPath = dataRoot + "/remotekeys.json";
-    const std::string lgPath = dataRoot + "/remotekeys-lg.json";
-    const std::string filterPath = dataRoot + "/remotekeys-filter.js";
-    const auto exists = [](const std::string &path) {
-        return access(path.c_str(), F_OK) == 0;
-    };
-    if (!exists(mapPath) && !exists(filterPath) && !exists(lgPath))
-        return true;
-    if (!nativetv::service::hasJavaScriptRemoteKeys(systemRoot) || exists(lgPath)) {
-        error = "this remote-key restore still requires the compatibility handler";
-        return false;
-    }
-
-    if (unlink(mapPath.c_str()) != 0 && errno != ENOENT) {
-        error = "could not remove the saved remote-key map";
-        return false;
-    }
-
-    Json mapValue = Json::object();
-    mapValue.set("keys", Json::object());
-    Json configs = Json::object();
-    configs.set("nativetv.remoteKeys", mapValue);
-    Json setPayload = Json::object();
-    setPayload.set("configs", configs);
-    LunaReply setMapReply;
-    if (!waitForPolicyLuna(policy, context, "remoteKeys.restore-map",
-            "com.webos.service.config/setConfigs", setPayload, "remote-keys",
-            std::chrono::milliseconds(5000), setMapReply) ||
-        !setMapReply.response["returnValue"].boolean()) {
-        error = setMapReply.error.empty()
-            ? "configd did not clear the remote-key map" : setMapReply.error;
-        return false;
-    }
-
-    Json getPayload = Json::object();
-    Json configNames = Json::array();
-    configNames.add(Json::text("com.webos.surfacemanager.keyFilters"));
-    getPayload.set("configNames", configNames);
-    LunaReply chainReply;
-    if (!waitForPolicyLuna(policy, context, "remoteKeys.restore-read-chain",
-            "com.webos.service.config/getConfigs", getPayload, "remote-keys",
-            std::chrono::milliseconds(5000), chainReply) ||
-        !chainReply.response["returnValue"].boolean() ||
-        !chainReply.response["configs"]["com.webos.surfacemanager.keyFilters"].isArray()) {
-        error = chainReply.error.empty()
-            ? "configd did not return the remote-key filter chain" : chainReply.error;
-        return false;
-    }
-
-    Json rest = Json::array();
-    bool hadFilter = false;
-    const Json chain = chainReply.response["configs"][
-        "com.webos.surfacemanager.keyFilters"];
-    for (const Json &entry : chain.items()) {
-        if (entry["file"].isString() && entry["file"].string() == filterPath) {
-            hadFilter = true;
-            continue;
-        }
-        rest.add(entry);
-    }
-    if (hadFilter) {
-        Json chainConfigs = Json::object();
-        chainConfigs.set("com.webos.surfacemanager.keyFilters", rest);
-        Json chainPayload = Json::object();
-        chainPayload.set("configs", chainConfigs);
-        LunaReply chainWriteReply;
-        if (!waitForPolicyLuna(policy, context,
-                "remoteKeys.restore-chain",
-                "com.webos.service.config/setConfigs", chainPayload,
-                "remote-keys", std::chrono::milliseconds(5000),
-                chainWriteReply) ||
-            !chainWriteReply.response["returnValue"].boolean()) {
-            error = chainWriteReply.error.empty()
-                ? "configd did not remove the Native Tv remote-key filter"
-                : chainWriteReply.error;
-            return false;
-        }
-    }
-    if (unlink(filterPath.c_str()) != 0 && errno != ENOENT) {
-        error = "could not remove the Native Tv remote-key filter file";
-        return false;
-    }
-    return true;
-}
-
-bool restoreNativeRemoteKeys(HttpFrontDoor &frontDoor,
-                             const std::string &dataRoot,
-                             std::string &error) {
-    (void)dataRoot;  // the front door has it
-    return frontDoor.restoreNativeRemoteKeys(error);
 }
 
 nativetv::daemon::MqttClientOptions mqttShadowOptions(
@@ -756,16 +542,6 @@ int main(int argc, char **argv) {
         unsigned cpuWindowMs = 5000;
         bool listen = false;
         bool restoreAdBlock = false;
-        bool releaseHome = false;
-        bool takeoverHome = false;
-        bool restoreHome = false;
-        bool restoreNativeTvHome = false;
-        bool restoreRemoteKeys = false;
-        bool reconcileScreensaver = false;
-        bool reconcileAppTiles = false;
-        bool openHomeAtBoot = false;
-        bool showHomeStartingNotice = false;
-        bool blankHomeLayout = false;
         for (int index = 1; index < argc; ++index) {
             const std::string argument = argv[index];
             if (argument == "--help" || argument == "-h") {
@@ -800,37 +576,12 @@ int main(int argc, char **argv) {
                 listen = true;
             else if (argument == "--restore-adblock")
                 restoreAdBlock = true;
-            else if (argument == "--release-home")
-                releaseHome = true;
-            else if (argument == "--takeover-home")
-                takeoverHome = true;
-            else if (argument == "--restore-home-screen")
-                restoreHome = true;
-            else if (argument == "--restore-nativetv-home")
-                restoreNativeTvHome = true;
-            else if (argument == "--restore-remote-keys")
-                restoreRemoteKeys = true;
-            else if (argument == "--reconcile-screensaver")
-                reconcileScreensaver = true;
-            else if (argument == "--reconcile-app-tiles")
-                reconcileAppTiles = true;
-            else if (argument == "--open-home-at-boot")
-                openHomeAtBoot = true;
-            else if (argument == "--show-home-starting-notice")
-                showHomeStartingNotice = true;
-            else if (argument == "--blank-home-layout")
-                blankHomeLayout = true;
             else
                 throw std::runtime_error("unknown argument: " + argument);
         }
 
         if (restoreAdBlock) {
-            if (listen || releaseHome || takeoverHome || restoreHome ||
-                restoreNativeTvHome ||
-                restoreRemoteKeys || reconcileScreensaver || reconcileAppTiles ||
-                openHomeAtBoot ||
-                showHomeStartingNotice ||
-                blankHomeLayout)
+            if (listen)
                 throw std::runtime_error(
                     "--restore-adblock cannot be combined with another operation");
             service::AdBlockStore adBlock(dataDirectory(), systemRoot);
@@ -840,25 +591,6 @@ int main(int argc, char **argv) {
                                          (error.empty() ? std::string() : ": " + error));
             return 0;
         }
-        if ((releaseHome || takeoverHome || restoreHome || restoreNativeTvHome ||
-             restoreRemoteKeys ||
-             reconcileScreensaver || reconcileAppTiles || openHomeAtBoot ||
-             showHomeStartingNotice) && listen)
-            throw std::runtime_error("one-shot operations cannot start the HTTP front door");
-        const unsigned homeOperationCount = static_cast<unsigned>(releaseHome) +
-            static_cast<unsigned>(takeoverHome) + static_cast<unsigned>(restoreHome);
-        const unsigned oneShotOperationCount = homeOperationCount +
-            static_cast<unsigned>(restoreNativeTvHome) +
-            static_cast<unsigned>(restoreRemoteKeys) +
-            static_cast<unsigned>(reconcileScreensaver) +
-            static_cast<unsigned>(reconcileAppTiles) +
-            static_cast<unsigned>(openHomeAtBoot) +
-            static_cast<unsigned>(showHomeStartingNotice);
-        if (oneShotOperationCount > 1)
-            throw std::runtime_error("one-shot operations are mutually exclusive");
-        if (blankHomeLayout && !takeoverHome)
-            throw std::runtime_error("--blank-home-layout requires --takeover-home");
-
         // The daemon is the whole server unless a Node upstream is named with
         // --node-port (tests of the forwarding) or TVWEB_NODE_FREE=0 says so.
         if (listen && !nodePortGiven && !std::getenv("TVWEB_NODE_FREE"))
@@ -867,11 +599,6 @@ int main(int argc, char **argv) {
             applyNodeFreeEnvironment();
 
         ConfigLoadResult firstLoad = ConfigLoader::load(configOptions);
-        // Node's start-up migration is not run once Node is gone: an install that
-        // had tile hiding on keeps it allowed.
-        if (firstLoad.loaded &&
-            migrateTileHidingConfig(firstLoad.path, firstLoad.config.document, dataDirectory()))
-            firstLoad = ConfigLoader::load(configOptions);
         if (firstLoad.loaded &&
             migrateLegacyConfig(firstLoad.path, firstLoad.config.document))
             firstLoad = ConfigLoader::load(configOptions);
@@ -954,288 +681,22 @@ int main(int argc, char **argv) {
         std::unique_ptr<MqttTelemetryPublisher> mqttShadowTelemetryPublisher;
         std::unique_ptr<MqttAvailabilityPublisher> mqttShadowAvailability;
         std::unique_ptr<RemoteButtonsReader> remoteButtonsReader;
-        std::unique_ptr<RemoteHomeHoldTimer> remoteHomeHoldTimer;
-        std::unique_ptr<RemoteButtonLogWatcher> remoteButtonLogWatcher;
-        std::unique_ptr<RemoteKeysReconciler> nativeRemoteKeysReconciler;
         std::unique_ptr<MqttCommandDispatcher> mqttShadowCommandDispatcher;
         const std::shared_ptr<std::atomic<bool>> mqttShadowErrorLogged =
             std::make_shared<std::atomic<bool>>(false);
         std::unique_ptr<service::HistoryRecorder> historyRecorder;
-        std::unique_ptr<ScreenTimeEnforcer> screenTimeEnforcer;
-        std::unique_ptr<VolumeCeilingEnforcer> volumeCeilingEnforcer;
-        // What the remote's reader thread tells about key presses: set once the enforcer exists.
-        std::atomic<ScreenTimeEnforcer *> screenTimeActivity{nullptr};
         std::unique_ptr<SyslogForwarder> syslogForwarder;
         std::unique_ptr<NtpClient> ntpClient;
-        std::unique_ptr<GameFrameRate> gameFrameRate;
         std::unique_ptr<RemoteBattery> remoteBattery;
         std::unique_ptr<AdBlockManager> adBlockManager;
         std::unique_ptr<DevtoolsFirewall> devtoolsFirewall;
-        std::unique_ptr<ScreensaverManager> screensaverManager;
-        std::unique_ptr<HomeScreenManager> homeScreenManager;
-        std::unique_ptr<HomeTakeoverManager> homeTakeoverManager;
-        std::unique_ptr<HomeTakeoverLifecycleManager> homeTakeoverLifecycleManager;
-        std::unique_ptr<SamRescanManager> samRescanManager;
-        std::unique_ptr<AppTileManager> appTileManager;
-        std::unique_ptr<TvAppManager> tvAppManager;
         std::unique_ptr<ServicesKeeper> servicesKeeper;
         std::function<Json()> mqttStandingProvider;
         std::unique_ptr<HttpFrontDoor> frontDoor;
-        std::unique_ptr<DailyBackupScheduler> dailyBackupScheduler;
-        std::unique_ptr<service::ReleaseChecker> releaseChecker;
-        std::unique_ptr<DailyBackupScheduler> releaseCheckScheduler;
         HttpServer httpServer;
-        HttpServer phoneHandoffServer;
-        HttpServer iconHttpServer;
-        if (openHomeAtBoot) {
-            HomeBootManager homeBootManager(luna, dataDirectory(), systemRoot, &logger);
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            try {
-                result = homeBootManager.openAtBoot();
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : "could not evaluate Home boot launch policy");
-            return 0;
-        }
-        if (showHomeStartingNotice) {
-            HomeBootManager homeBootManager(luna, dataDirectory(), systemRoot, &logger);
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            try {
-                result = homeBootManager.showStartingNotice();
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : "could not show the Home startup notice");
-            return 0;
-        }
-        if (restoreRemoteKeys) {
-            std::thread loopThread([&loop]() { loop.run(); });
-            CommandPolicyContext context;
-            context.allowControl = loaded.config.allowControl;
-            context.allowPower = loaded.config.allowPower;
-            const Json firmware = loaded.config.document["device"]["sw_version"];
-            if (firmware.isString()) context.firmwareVersion = firmware.string();
-            std::string error;
-            bool restored = false;
-            try {
-                if (nativetv::service::hasJavaScriptRemoteKeys(systemRoot)) {
-                    restored = restoreJavaScriptRemoteKeys(
-                        commandPolicy, context, systemRoot, error);
-                } else {
-                    HttpProxy nativeProxy(HttpProxyOptions{});
-                    HttpProxy nativeHandoffProxy(HttpProxyOptions{});
-                    frontDoor.reset(new HttpFrontDoor(
-                        loaded.config, NATIVETV_SERVER_VERSION, dataDirectory(),
-                        loaded.path, std::move(nativeProxy),
-                        std::move(nativeHandoffProxy), luna, children, assetsRoot,
-                        procRoot, systemRoot, cpuWindowMs, &logger, nullptr,
-                        nullptr, &commandPolicy));
-                    restored = restoreNativeRemoteKeys(
-                        *frontDoor, dataDirectory(), error);
-                }
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!restored)
-                throw std::runtime_error(error.empty()
-                    ? "could not restore LG remote-key settings" : error);
-            return 0;
-        }
-        if (reconcileScreensaver) {
-            screensaverManager.reset(new ScreensaverManager(
-                children, luna, systemRoot, assetsRoot, &logger));
-            samRescanManager.reset(new SamRescanManager(
-                commandPolicy, children, systemRoot, &logger));
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            try {
-                CommandPolicyContext context;
-                context.allowControl = loaded.config.allowControl;
-                context.allowPower = loaded.config.allowPower;
-                const Json firmware = loaded.config.document["device"]["sw_version"];
-                if (firmware.isString()) context.firmwareVersion = firmware.string();
-                const bool allowExperimental =
-                    loaded.config.document["allowExperimentalScreensavers"].boolean() ||
-                    loaded.config.document["allowOnWebos10"].boolean();
-                result = screensaverManager->reconcileBoot(
-                    *samRescanManager, context, allowExperimental);
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : "could not reconcile the screen saver at boot");
-            return 0;
-        }
-        if (reconcileAppTiles) {
-            appTileManager.reset(new AppTileManager(
-                children, systemRoot, dataDirectory()));
-            samRescanManager.reset(new SamRescanManager(
-                commandPolicy, children, systemRoot, &logger));
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            try {
-                CommandPolicyContext context;
-                context.allowControl = loaded.config.allowControl;
-                context.allowPower = loaded.config.allowPower;
-                const Json firmware = loaded.config.document["device"]["sw_version"];
-                if (firmware.isString()) context.firmwareVersion = firmware.string();
-                result = appTileManager->restoreHiddenAppsAtBoot(
-                    loaded.config.document, *samRescanManager, context);
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : "could not reconcile hidden app tiles at boot");
-            return 0;
-        }
-        if (listen || releaseHome || takeoverHome || restoreHome ||
-            restoreNativeTvHome) {
-            homeScreenManager.reset(new HomeScreenManager(
-                children, systemRoot, dataDirectory(), procRoot,
-                loaded.config.document["allowHomeLayout"].boolean()));
-            homeTakeoverManager.reset(new HomeTakeoverManager(
-                children, assetsRoot + "/dashboard-app",
-                dataDirectory() + "/home-takeover", systemRoot));
-            samRescanManager.reset(new SamRescanManager(commandPolicy, children,
-                                                        systemRoot, &logger));
-            homeTakeoverLifecycleManager.reset(new HomeTakeoverLifecycleManager(
-                *homeScreenManager, *homeTakeoverManager, *samRescanManager,
-                luna, systemRoot));
-        }
-
-        if (restoreNativeTvHome) {
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            try {
-                CommandPolicyContext context;
-                context.allowControl = loaded.config.allowControl;
-                context.allowPower = loaded.config.allowPower;
-                const Json firmware = loaded.config.document["device"]["sw_version"];
-                if (firmware.isString()) context.firmwareVersion = firmware.string();
-                HomeRestoreManager manager(*homeTakeoverLifecycleManager,
-                    commandPolicy, dataDirectory());
-                result = manager.restore(context);
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : "could not restore Native Tv Home");
-            return 0;
-        }
-
-        if (releaseHome || takeoverHome || restoreHome) {
-            bool blankStartLayout = blankHomeLayout;
-            if (takeoverHome) {
-                const JsonFileResult homeSettings =
-                    JsonFile(dataDirectory() + "/home.json", 256 * 1024).load();
-                if (!homeSettings.found || !homeSettings.value.isObject() ||
-                    !homeSettings.value["enabled"].boolean()) {
-                    logger.info("Home takeover skipped: Native Tv Home is disabled");
-                    return 3;
-                }
-                if (!homeScreenManager->supportsTakeover(
-                        service::experimentalHomeAllowed(loaded.config.document))) {
-                    logger.info("Home takeover skipped: firmware is unsupported or experimental Home is disabled");
-                    return 4;
-                }
-                if (!blankStartLayout &&
-                    homeSettings.value["hideLgHomeAtStart"].boolean() &&
-                    homeScreenManager->isWebos9())
-                    blankStartLayout = true;
-            }
-            std::thread loopThread([&loop]() { loop.run(); });
-            Json result;
-            Json refusal;
-            try {
-                CommandPolicyContext context;
-                context.allowControl = loaded.config.allowControl;
-                context.allowPower = loaded.config.allowPower;
-                const Json firmware = loaded.config.document["device"]["sw_version"];
-                if (firmware.isString())
-                    context.firmwareVersion = firmware.string();
-                if (takeoverHome) {
-                    // Native Tv Home is the native client: it has to be able to draw.
-                    HomeProbeGate probeGate(children, homeProbeOptions(loaded.config.document,
-                                                                       systemRoot, dataDirectory(),
-                                                                       assetsRoot));
-                    const Json probe = probeGate.verdict(false);
-                    if (!probe["ok"].boolean()) refusal = probe;
-                }
-                if (refusal.valid()) {
-                    // Nothing to take; the result below is not read.
-                } else if (restoreHome)
-                    result = restoreHomeScreen(*homeScreenManager, commandPolicy, context);
-                else if (takeoverHome)
-                    result = homeTakeoverLifecycleManager->takeover(blankStartLayout, context);
-                else
-                    result = homeTakeoverLifecycleManager->release(context);
-            } catch (...) {
-                loop.stop();
-                loopThread.join();
-                throw;
-            }
-            loop.stop();
-            loopThread.join();
-            if (refusal.valid()) {
-                logger.info("Home takeover skipped: the native client is refused, " +
-                            refusal["class"].string() + " (exit " +
-                            std::to_string(static_cast<int>(refusal["exit"].number(-1))) + ")");
-                return 4;
-            }
-            if (!result["ok"].isBoolean() || !result["ok"].boolean())
-                throw std::runtime_error(result["error"].isString()
-                    ? result["error"].string()
-                    : (restoreHome ? "could not restore LG's Home screen"
-                       : (takeoverHome ? "could not take over LG Home"
-                                       : "could not release LG Home takeover")));
-            return 0;
-        }
         if (listen) {
             devtoolsFirewall.reset(new DevtoolsFirewall(children, systemRoot,
                                                          procRoot, &logger));
-            screensaverManager.reset(new ScreensaverManager(children, luna, systemRoot,
-                                                              assetsRoot, &logger));
-            screensaverManager->reconcileStartup();
-            appTileManager.reset(new AppTileManager(children, systemRoot, dataDirectory()));
             adBlockManager.reset(new AdBlockManager(loop, luna, dataDirectory(),
                                                      systemRoot, &logger));
             std::string adBlockError;
@@ -1243,28 +704,8 @@ int main(int argc, char **argv) {
                 throw std::runtime_error("could not restore the ad-block hosts table" +
                                          (adBlockError.empty() ? std::string()
                                                                : ": " + adBlockError));
-            if (loaded.config.port == 65535)
-                throw std::runtime_error(
-                    "the native phone handoff listener needs the public port plus one");
-            const bool iconServerEnabled = loaded.config.document["iconServer"].isBoolean() &&
-                                           loaded.config.document["iconServer"].boolean();
-            if (iconServerEnabled && loaded.config.port > 65533)
-                throw std::runtime_error(
-                    "the native app icon listener needs the public port plus two");
             const bool noNode = environmentEnabled("TVWEB_NODE_FREE");
-            if (!noNode && nodePort == 65535)
-                throw std::runtime_error(
-                    "the private Node handoff listener needs the Node port plus one");
-            const unsigned short publicHandoffPort =
-                static_cast<unsigned short>(loaded.config.port + 1);
-            const unsigned short nodeHandoffPort = static_cast<unsigned short>(nodePort + 1);
-            const unsigned short iconPort = iconServerEnabled
-                ? static_cast<unsigned short>(loaded.config.port + 2) : 0;
-            if (!noNode &&
-                (nodePort == loaded.config.port || nodePort == publicHandoffPort ||
-                 nodeHandoffPort == loaded.config.port || nodeHandoffPort == publicHandoffPort ||
-                 (iconServerEnabled &&
-                  (nodePort == iconPort || nodeHandoffPort == iconPort))))
+            if (!noNode && nodePort == loaded.config.port)
                 throw std::runtime_error(
                     "public and private HTTP listener ports must not overlap");
 
@@ -1603,85 +1044,10 @@ int main(int argc, char **argv) {
                 }
                 if (inputDevicesPath) remoteOptions.inputDevicesPath = inputDevicesPath;
                 if (inputLogPath) remoteOptions.inputLogPath = inputLogPath;
-                if (nativeRemoteInputConfigured && stateBridge) {
-                    remoteHomeHoldTimer.reset(new RemoteHomeHoldTimer(
-                        loop, [&frontDoor, &stateBridge, &loop, &logger]() {
-                            if (!frontDoor) {
-                                if (stateBridge)
-                                    stateBridge->publishRemoteInput(
-                                        "home-held", 773, true);
-                                return;
-                            }
-                            if (!loop.submitBlocking([&frontDoor, &stateBridge, &logger]() {
-                                    if (!frontDoor) {
-                                        if (stateBridge)
-                                            stateBridge->publishRemoteInput(
-                                                "home-held", 773, true);
-                                        return;
-                                    }
-                                    const Json result =
-                                        frontDoor->openLgHomeFromRemoteInput();
-                                    if (!result["ok"].boolean()) {
-                                        logger.warning("native Home hold: " +
-                                            result["error"].string());
-                                        if (stateBridge)
-                                            stateBridge->publishRemoteInput(
-                                                "home-held", 773, true);
-                                    }
-                                })) {
-                                logger.warning("native Home hold: worker queue is full; "
-                                               "using Node fallback");
-                                if (stateBridge)
-                                    stateBridge->publishRemoteInput(
-                                        "home-held", 773, true);
-                            }
-                        }, EventLoop::Milliseconds(1200),
-                        [&frontDoor, &stateBridge, &loop, &logger]() {
-                            if (!frontDoor) {
-                                if (stateBridge)
-                                    stateBridge->publishRemoteInput(
-                                        "home-short", 773, true);
-                                return;
-                            }
-                            if (!loop.submitBlocking([&frontDoor, &stateBridge, &logger]() {
-                                    if (!frontDoor) {
-                                        if (stateBridge)
-                                            stateBridge->publishRemoteInput(
-                                                "home-short", 773, true);
-                                        return;
-                                    }
-                                    const Json result = frontDoor->
-                                        returnNativeTvHomeFromRemoteInput();
-                                    if (!result["ok"].boolean())
-                                        logger.warning("native Home short press: " +
-                                            result["error"].string());
-                                    if ((!result["ok"].boolean() ||
-                                         result["ignored"].boolean() ||
-                                         result["fallback"].boolean()) && stateBridge)
-                                        stateBridge->publishRemoteInput(
-                                            "home-short", 773, true);
-                                })) {
-                                logger.warning("native Home short press: worker queue is full; "
-                                               "using Node fallback");
-                                if (stateBridge)
-                                    stateBridge->publishRemoteInput(
-                                        "home-short", 773, true);
-                            }
-                        }));
-                }
                 remoteButtonsReader.reset(new RemoteButtonsReader(
                     [&stateBridge, &mqttShadowClient, &mqttShadowTopics,
-                     &remoteHomeHoldTimer, &screensaverManager, &screenTimeActivity,
                      nativeRemoteInputConfigured](const RemoteButtonEvent &event) {
-                        if (nativeRemoteInputConfigured && event.pressed && screensaverManager)
-                            screensaverManager->remoteKeyPressed();
-                        if (event.pressed)
-                            if (ScreenTimeEnforcer *enforcer = screenTimeActivity.load())
-                                enforcer->noteActivity();
                         if (nativeRemoteInputConfigured && stateBridge) {
-                            if (event.type == RemoteButtonEventType::HomeKey &&
-                                remoteHomeHoldTimer)
-                                remoteHomeHoldTimer->onKeyEvent(event.pressed);
                             const char *type = event.type == RemoteButtonEventType::HomeKey
                                 ? "home" : event.type == RemoteButtonEventType::Button
                                     ? "button" : "key";
@@ -1699,25 +1065,6 @@ int main(int argc, char **argv) {
                             mqttShadowTopics->eventsButton(), payload.dump(), false);
                     }, std::move(remoteOptions)));
             }
-            if (nativeRemoteInputConfigured &&
-                !service::hasJavaScriptRemoteKeys(systemRoot)) {
-                RemoteButtonLogWatcherOptions logOptions;
-                const char *systemLogPath =
-                    std::getenv("TVWEB_REMOTE_KEYS_LOG_PATH");
-                if (systemLogPath) logOptions.logPath = systemLogPath;
-                logOptions.watchAi = true;
-                CommandPolicyContext policyContext;
-                policyContext.allowControl = loaded.config.allowControl;
-                policyContext.allowPower = loaded.config.allowPower;
-                const Json firmware = loaded.config.document["device"]["sw_version"];
-                if (firmware.isString())
-                    policyContext.firmwareVersion = firmware.string();
-                remoteButtonLogWatcher.reset(new RemoteButtonLogWatcher(
-                    commandPolicy, policyContext, dataDirectory(), &logger,
-                    std::move(logOptions)));
-                if (!remoteButtonLogWatcher->start())
-                    logger.warning("native remote keys: button log watcher unavailable");
-            }
             remoteBattery.reset(new RemoteBattery(loop, luna, dataDirectory(), systemRoot,
                                                   &logger));
             const char *nativeHistoryEnabled = std::getenv("TVWEB_NATIVE_HISTORY");
@@ -1729,51 +1076,17 @@ int main(int argc, char **argv) {
             }
             stateSubscriptions->cache().onChange(
                 [&stateBridge, &syslogForwarder, &stateSubscriptions, &historyRecorder,
-                 &remoteBattery, &nativeRemoteKeysReconciler, &frontDoor, &loop,
-                 &mqttShadowAvailability](
+                 &remoteBattery, &frontDoor, &loop, &mqttShadowAvailability](
                     const state::Event &event) {
                 if (stateBridge)
                     stateBridge->publish(event);
                 if (frontDoor) frontDoor->expireStats(event.group);
-                // HDMI tile titles on webOS 9's Home follow CEC names, which EIM
-                // cannot announce: read again when Home opens, and once CEC
-                // devices have had time to announce themselves after the TV
-                // switches on. Never in standby.
-                const auto refreshHomeTitles = [&frontDoor, &loop, &stateSubscriptions]() {
-                    if (!stateSubscriptions) return;
-                    const Json systemOn = stateSubscriptions->snapshot()["power"]["systemOn"];
-                    if (systemOn.isBoolean() && !systemOn.boolean()) return;
-                    (void)loop.submitBlocking([&frontDoor]() {
-                        if (frontDoor) frontDoor->refreshHomeInputTitles();
-                    });
-                };
-                // The wake open and auto launch's follow of the screen (home.js).
-                if (frontDoor) {
-                    if (HomeOrchestrator *orchestrator = frontDoor->homeOrchestrator()) {
-                        if (event.group == "application" && event.key == "app_id")
-                            orchestrator->onForeground(event.value.isString() ? event.value.string()
-                                                                              : std::string());
-                        if (event.group == "power" && event.key == "screenOn")
-                            orchestrator->onScreen(event.value.isBoolean() && event.value.boolean());
-                        if (event.group == "power" && event.key == "state")
-                            orchestrator->onPowerState(event.value.isString() ? event.value.string()
-                                                                              : std::string());
-                    }
-                }
-                if (event.group == "surface" && event.key == "control_app_id" &&
-                    event.value.isString() && event.value.string() == "com.webos.app.home")
-                    refreshHomeTitles();
+                // LG's own start-up switches some settings on again.
                 if (event.group == "power" && event.key == "systemOn" &&
-                    event.value.isBoolean() && event.value.boolean()) {
-                    (void)loop.scheduleAfter(std::chrono::milliseconds(20000), refreshHomeTitles);
-                    // And what LG's own start-up switched on again.
+                    event.value.isBoolean() && event.value.boolean())
                     (void)loop.submitBlocking([&frontDoor]() {
-                        if (frontDoor) {
-                            frontDoor->resendPreload();
-                            frontDoor->reapplyHeldSettings();
-                        }
+                        if (frontDoor) frontDoor->reapplyHeldSettings();
                     });
-                }
                 if (syslogForwarder && event.group == "power" && event.key == "state")
                     syslogForwarder->flush();
                 if (historyRecorder && stateSubscriptions)
@@ -1781,80 +1094,26 @@ int main(int argc, char **argv) {
                 if (remoteBattery && event.group == "power" && event.key == "systemOn" &&
                     event.value.isBoolean())
                     remoteBattery->setPowerOn(event.value.boolean());
-                if (nativeRemoteKeysReconciler && event.group == "power" &&
-                    event.key == "state")
-                    nativeRemoteKeysReconciler->powerChanged();
                 if (mqttShadowAvailability && event.group == "power" &&
                     event.key == "systemOn" && event.value.isBoolean())
                     mqttShadowAvailability->setSystemOn(event.value.boolean());
             });
-            const char *nativeScreenTimeEnabled = std::getenv("TVWEB_NATIVE_SCREENTIME");
-            if (nativeScreenTimeEnabled && std::string(nativeScreenTimeEnabled) == "1") {
-                const char *nativeStateEnabled = std::getenv("TVWEB_NATIVE_STATE");
-                if (!historyRecorder || !stateSubscriptions || !nativeStateEnabled ||
-                    std::string(nativeStateEnabled) != "1")
-                    throw std::runtime_error(
-                        "native screen-time enforcement requires native state and history");
-                ScreenTimeTimings timings;
-                timings.idleSaverInputAvailable = [&remoteButtonsReader, nativeRemoteInputConfigured]() {
-                    return nativeRemoteInputConfigured && remoteButtonsReader && remoteButtonsReader->running();
-                };
-                timings.idleSaverStateLive = [&stateSubscriptions]() {
-                    return stateSubscriptions->isLive("power") && stateSubscriptions->isLive("application") &&
-                           stateSubscriptions->isLive("media");
-                };
-                screenTimeEnforcer.reset(new ScreenTimeEnforcer(
-                    loop, stateSubscriptions->cache(), *historyRecorder, luna,
-                    dataDirectory(), procRoot, systemRoot,
-                    loaded.config.document["screenTime"], loaded.config.allowControl,
-                    loaded.config.allowPower, &logger, timings,
-                    &commandPolicy));
-                screenTimeActivity.store(screenTimeEnforcer.get());
-                const int shortSaver = service::shortScreenSaverMinutes(
-                    loaded.config.document["screensaverIdleMinutes"]);
-                if (shortSaver && !screenTimeEnforcer->setIdleScreensaverMinutes(shortSaver))
-                    logger.warning("screensaver: could not apply idle start time");
-            }
-            if (stateSubscriptions)
-                volumeCeilingEnforcer.reset(new VolumeCeilingEnforcer(
-                    loop, stateSubscriptions->cache(), luna, procRoot,
-                    loaded.config.document["volumeCeiling"], loaded.config.allowControl,
-                    &logger, VolumeCeilingTimings(), &commandPolicy));
             HttpProxy proxy(std::move(proxyOptions), nodeFreeHooks);
-            HttpProxyOptions handoffProxyOptions;
-            handoffProxyOptions.port = nodeHandoffPort;
-            handoffProxyOptions.maximumBodyBytes = 16 * 1024;
-            handoffProxyOptions.sharedSecret = secret ? secret : "";
-            HttpProxy handoffProxy(std::move(handoffProxyOptions), nodeFreeHooks);
             std::string proxyError;
             if (!proxy.valid(proxyError))
                 throw std::runtime_error(proxyError +
                                          "; export TVWEB_PROXY_SECRET for both daemon and Node");
-            if (!handoffProxy.valid(proxyError))
-                throw std::runtime_error(proxyError +
-                                         "; export TVWEB_PROXY_SECRET for both daemon and Node");
-            gameFrameRate.reset(new GameFrameRate(loop, luna, &logger));
             frontDoor.reset(new HttpFrontDoor(loaded.config, NATIVETV_SERVER_VERSION,
                                               dataDirectory(), loaded.path, std::move(proxy),
-                                              std::move(handoffProxy), luna, children, assetsRoot,
-                                              procRoot, systemRoot, cpuWindowMs, &logger,
-                                              historyRecorder.get(), screenTimeEnforcer.get(),
-                                              &commandPolicy, gameFrameRate.get(),
-                                              stateSubscriptions.get(), adBlockManager.get(),
-                                              devtoolsFirewall.get(),
-                                              screensaverManager.get(),
-                                              homeScreenManager.get(),
-                                              samRescanManager.get(),
-                                              appTileManager.get(), {}, {},
-                                              homeTakeoverLifecycleManager.get(),
-                                              &loop, volumeCeilingEnforcer.get()));
+                                              luna, children, assetsRoot, procRoot, systemRoot,
+                                              cpuWindowMs, &logger, historyRecorder.get(),
+                                              &commandPolicy, stateSubscriptions.get(),
+                                              adBlockManager.get(), devtoolsFirewall.get(),
+                                              &loop));
             if (nodeFreeHooks) {
                 nodeFreeHooks->restart = [&frontDoor](bool checkOnly, int &status, std::string &body,
                                                       std::string &error) {
                     return frontDoor->nodeFreeRestart(checkOnly, status, body, error);
-                };
-                nodeFreeHooks->setupContext = [&frontDoor](bool demo, Json &context, std::string &error) {
-                    return frontDoor->nodeFreeSetupContext(demo, context, error);
                 };
                 nodeFreeHooks->historyOverlay = [&frontDoor](int64_t fromMs, int64_t toMs, const Json &ids,
                                                              Json &overlay, std::string &error) {
@@ -1879,8 +1138,6 @@ int main(int argc, char **argv) {
                     mqttShadowClient->stop();
                     return topics.size();
                 });
-            tvAppManager.reset(new TvAppManager(children, assetsRoot));
-            frontDoor->setTvAppManager(tvAppManager.get());
             // Only a forwarder that exists has a status to report, and the
             // Server tab's NTP save waits only on a client that is running.
             frontDoor->setStatusProviders(
@@ -1889,19 +1146,6 @@ int main(int argc, char **argv) {
                 syslogForwarder
                     ? std::function<Json()>([&syslogForwarder]() { return syslogForwarder->status(); })
                     : std::function<Json()>());
-
-            if (nativeRemoteInputConfigured && nativeStateConfigured &&
-                !service::hasJavaScriptRemoteKeys(systemRoot)) {
-                nativeRemoteKeysReconciler.reset(new RemoteKeysReconciler(
-                    loop, luna,
-                    [&frontDoor](bool &wrote, std::string &error) {
-                        if (!frontDoor) {
-                            error = "native HTTP front door is unavailable";
-                            return false;
-                        }
-                        return frontDoor->reconcileNativeRemoteKeys(wrote, error);
-                    }, &logger));
-            }
 
             if (nativeMqttDiscovery && mqttShadowClient && mqttShadowTopics &&
                 mqttShadowTelemetryPublisher) {
@@ -1923,105 +1167,12 @@ int main(int argc, char **argv) {
                     proxyError))
                 throw std::runtime_error("could not start HTTP front door: " + proxyError);
             logger.info("startup: HTTP front door listening " + sinceStart() + " after main()");
-            HttpServerOptions handoffOptions;
-            handoffOptions.host = loaded.config.host;
-            handoffOptions.port = publicHandoffPort;
-            handoffOptions.workerCount = 8;
-            if (!phoneHandoffServer.start(
-                    handoffOptions,
-                    [&frontDoor](HttpExchange &exchange) {
-                        frontDoor->handlePhoneHandoff(exchange);
-                    },
-                    proxyError))
-                throw std::runtime_error("could not start phone setup listener: " + proxyError);
-            if (iconServerEnabled) {
-                HttpServerOptions iconOptions;
-                iconOptions.host = loaded.config.host == "0.0.0.0" ? "0.0.0.0" : "::";
-                iconOptions.port = iconPort;
-                iconOptions.workerCount = 4;
-                if (!iconHttpServer.start(
-                        iconOptions,
-                        [&frontDoor](HttpExchange &exchange) {
-                            frontDoor->handleLanIcon(exchange);
-                        },
-                        proxyError))
-                    throw std::runtime_error("could not start app icon listener: " + proxyError);
-            }
-            std::string clientConfigError;
-            if (!writeClientServerPort(
-                    clientServerConfigPathForDataRoot(dataDirectory()),
-                    static_cast<unsigned>(loaded.config.port), &clientConfigError))
-                logger.warning("native client port config could not be published: " +
-                               clientConfigError);
-            dailyBackupScheduler.reset(new DailyBackupScheduler(
-                loop,
-                [&frontDoor](std::string &error) {
-                    return frontDoor && frontDoor->createDailyBackupIfDue(error);
-                },
-                &logger));
-            if (!dailyBackupScheduler->start())
-                throw std::runtime_error("could not schedule native daily backups");
-            // Asks GitHub for the newest release when the Server tab's button is
-            // pressed, and daily once "update": {"check": true} is set. It only
-            // reports; installing stays with the Homebrew Channel.
-            releaseChecker.reset(new service::ReleaseChecker(
-                NATIVETV_SERVER_VERSION,
-                service::fetchOverCurl(std::string("tvweb/") + NATIVETV_SERVER_VERSION,
-                                       [fetchIp = loaded.config.document["fetch"]["ip"].string()]() {
-                                           return fetchIp;
-                                       }),
-                []() {
-                    return static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(
-                        std::chrono::steady_clock::now().time_since_epoch()).count());
-                }));
-            frontDoor->setReleaseChecker(releaseChecker.get());
-            releaseCheckScheduler.reset(new DailyBackupScheduler(
-                loop,
-                [&frontDoor](std::string &error) {
-                    return frontDoor && frontDoor->checkReleaseIfDue(error);
-                },
-                &logger, DailyBackupTimings(), "release check"));
-            if (!releaseCheckScheduler->start())
-                logger.warning("release check: could not schedule the daily check");
             if (httpServer.usingIpv4Fallback())
                 logger.warning("HTTP dual-stack listener unavailable; using IPv4-only fallback");
 
-            // The server directory holds assets/ and lib/; files an earlier
-            // release installed and this one drops are removed at every start.
-            const size_t retiredGone = removeRetiredFiles(
-                assetsRoot.substr(0, assetsRoot.find_last_of('/')));
-            if (retiredGone)
-                logger.info("server: removed " + std::to_string(retiredGone) +
-                            " file(s) an earlier release installed");
-            if (removeRetiredApps((systemRoot == "/" ? std::string() : systemRoot) +
-                                  "/media/developer/apps/usr/palm"))
-                logger.info("apps: removed the developer client com.tvweb.native an earlier release staged");
-
-            // The launcher apps carry the dashboard port in their page; an
-            // update or a changed "port" leaves it out of step, so it is
-            // rewritten at every start (as apps.js syncLauncherPort did).
-            for (const std::string &id : syncLauncherPort(
-                     loaded.config.port,
-                     (systemRoot == "/" ? std::string() : systemRoot) +
-                         "/media/developer/apps/usr/palm/applications"))
-                logger.info("apps: " + id + " now opens the dashboard on port " +
-                            std::to_string(loaded.config.port));
-
-            // The Homebrew Channel app is the tile, so the one deploy.sh added
-            // goes; boot is the moment, as nothing is open and it is never
-            // removed while open. Otherwise the tile's packaged copy is
-            // brought up to date with this release; a removed app stays removed.
-            // A saver an earlier run launched may still be showing; only this
-            // process can close it.
+            // Settings LG's own start-up switches back on are written off again.
             (void)loop.submitBlocking([&frontDoor]() {
                 if (frontDoor) frontDoor->runStartupTasks();
-            });
-            // What home.js did at start: what earlier builds left, taking LG's
-            // Home's place, the starting notice. Off until validated on a TV (Node
-            // does it otherwise).
-            (void)loop.submitBlocking([&frontDoor]() {
-                HomeOrchestrator *orchestrator = frontDoor ? frontDoor->homeOrchestrator() : nullptr;
-                if (orchestrator) orchestrator->start();
             });
             // What services.js does besides the toggle: retire old entries, bind
             // the stubs of the services switched off, and stop one that came
@@ -2061,25 +1212,10 @@ int main(int argc, char **argv) {
                 (void)loop.scheduleAfter(std::chrono::milliseconds(30000), enforce);
                 (void)loop.scheduleEvery(std::chrono::minutes(5), enforce);
             }
-            (void)loop.submitBlocking([&tvAppManager, &frontDoor, &logger, fromHbc = access(
-                (dataDirectory() + "/.from-homebrew-channel").c_str(), F_OK) == 0]() {
-                if (!tvAppManager) return;
-                const Json result = fromHbc ? tvAppManager->run("retire")
-                                            : tvAppManager->refreshInstalled();
-                if (frontDoor && (result["retired"].boolean() || result["refreshed"].boolean()))
-                    frontDoor->noteInstalledAppsChanged();
-                if (fromHbc && result["retired"].boolean())
-                    logger.info("tvapp: old tile removed; Homebrew Channel replaces it");
-                else if (!fromHbc && result["refreshed"].boolean() && result["ok"].boolean())
-                    logger.info("tvapp: refreshed to current release");
-            });
-
             const char *nativeStateEnabled = std::getenv("TVWEB_NATIVE_STATE");
             if (nativeStateEnabled && std::string(nativeStateEnabled) == "1") {
                 if (!loop.post([&loop, &luna, &stateSubscriptions, &historyRecorder, &remoteBattery,
-                                &screenTimeEnforcer, &volumeCeilingEnforcer, &mqttShadowClient,
-                                &mqttShadowAvailability,
-                                &nativeRemoteKeysReconciler,
+                                &mqttShadowClient, &mqttShadowAvailability,
                                 &mqttShadowTopics, &mqttShadowPublisher,
                                 &mqttShadowTelemetryPublisher,
                                 &remoteButtonsReader, &mqttShadowCommandDispatcher,
@@ -2095,19 +1231,13 @@ int main(int argc, char **argv) {
                         std::unique_ptr<RemoteBattery> *batteryRef = &remoteBattery;
                         std::unique_ptr<service::HistoryRecorder> *historyRef =
                             &historyRecorder;
-                        std::unique_ptr<ScreenTimeEnforcer> *screenTimeRef =
-                            &screenTimeEnforcer;
-                        std::unique_ptr<VolumeCeilingEnforcer> *volumeCeilingRef =
-                            &volumeCeilingEnforcer;
-                        std::unique_ptr<RemoteKeysReconciler> *remoteKeysRef =
-                            &nativeRemoteKeysReconciler;
                         Logger *loggerRef = &logger;
                         const std::shared_ptr<bool> stateGroupsStarted =
                             std::make_shared<bool>(false);
                         const std::shared_ptr<std::function<void()>> startStateGroups =
                             std::make_shared<std::function<void()>>();
                         *startStateGroups = [subscriptionsRef, batteryRef, historyRef,
-                                             screenTimeRef, volumeCeilingRef, remoteKeysRef, loggerRef,
+                                             loggerRef,
                                              stateGroupsStarted,
                                              mqttEnabled]() {
                             if (*stateGroupsStarted)
@@ -2120,13 +1250,6 @@ int main(int argc, char **argv) {
                                     "remote battery: could not start native poller");
                             if (*historyRef)
                                 (*historyRef)->start((*subscriptionsRef)->snapshot());
-                            if (*screenTimeRef)
-                                (void)(*screenTimeRef)->start();
-                            if (*volumeCeilingRef)
-                                (void)(*volumeCeilingRef)->start();
-                            if (*remoteKeysRef && !(*remoteKeysRef)->start())
-                                loggerRef->warning(
-                                    "remotekeys: native reapplication manager could not start");
                             if (mqttEnabled) {
                                 (void)(*subscriptionsRef)->startGroup("surface");
                                 (void)(*subscriptionsRef)->startGroup("focus");
@@ -2485,13 +1608,9 @@ int main(int argc, char **argv) {
         bool shutdownStarted = false;
         const EventLoop::TimerId signalPoll =
             loop.scheduleEvery(EventLoop::Milliseconds(250),
-            [&loop, &stateSubscriptions, &historyRecorder, &screenTimeEnforcer,
-             &volumeCeilingEnforcer, &remoteBattery, &gameFrameRate, &adBlockManager,
-             &dailyBackupScheduler, &releaseCheckScheduler, &mqttShadowClient, &mqttShadowPublisher,
+            [&loop, &stateSubscriptions, &historyRecorder, &remoteBattery, &adBlockManager,
+             &mqttShadowClient, &mqttShadowPublisher,
              &mqttShadowTelemetryPublisher, &remoteButtonsReader,
-             &remoteHomeHoldTimer,
-             &remoteButtonLogWatcher,
-             &nativeRemoteKeysReconciler,
              &mqttShadowCommandDispatcher, &shutdownStarted, &logger,
              supervised, supervisorPid]() {
                 if (shutdownRequested || (supervised && getppid() != supervisorPid)) {
@@ -2499,12 +1618,6 @@ int main(int argc, char **argv) {
                         shutdownStarted = true;
                         if (remoteButtonsReader)
                             remoteButtonsReader->stop();
-                        if (remoteHomeHoldTimer)
-                            remoteHomeHoldTimer->stop();
-                        if (remoteButtonLogWatcher)
-                            remoteButtonLogWatcher->stop();
-                        if (nativeRemoteKeysReconciler)
-                            nativeRemoteKeysReconciler->stop();
                         if (mqttShadowClient)
                             mqttShadowClient->stop();
                         if (mqttShadowCommandDispatcher)
@@ -2518,20 +1631,10 @@ int main(int argc, char **argv) {
                     // Cancel Luna children on the loop thread before stopping
                     // the loop; its worker pool drains those children as part
                     // of orderly shutdown.
-                    if (screenTimeEnforcer)
-                        screenTimeEnforcer->stop();
-                    if (volumeCeilingEnforcer)
-                        volumeCeilingEnforcer->stop();
                     if (remoteBattery)
                         remoteBattery->stop();
-                    if (gameFrameRate)
-                        gameFrameRate->stop();
                     if (adBlockManager)
                         adBlockManager->stop();
-                    if (dailyBackupScheduler)
-                        dailyBackupScheduler->stop();
-                    if (releaseCheckScheduler)
-                        releaseCheckScheduler->stop();
                     if (mqttShadowPublisher)
                         mqttShadowPublisher->stop();
                     if (mqttShadowTelemetryPublisher)
@@ -2562,9 +1665,6 @@ int main(int argc, char **argv) {
                     ", workers=" + std::to_string(workerCount) +
                     (listen ? ", HTTP front door=active" : ", HTTP front door=disabled") +
                     (supervised ? ", parent supervision=active" : "") +
-                    (listen ? ", phone handoff port=" +
-                                  std::to_string(phoneHandoffServer.boundPort())
-                            : "") +
                     ", HTTP engine=CivetWeb/" + HttpServer::libraryVersion());
         logger.info("startup: event loop running " + sinceStart() + " after main()");
         loop.run();
@@ -2572,10 +1672,6 @@ int main(int argc, char **argv) {
             mqttShadowCommandDispatcher->join();
         if (remoteButtonsReader)
             remoteButtonsReader->stop();
-        if (remoteHomeHoldTimer)
-            remoteHomeHoldTimer->stop();
-        if (remoteButtonLogWatcher)
-            remoteButtonLogWatcher->stop();
         if (mqttShadowClient)
             mqttShadowClient->stop();
         if (mqttShadowPublisher)
@@ -2586,8 +1682,6 @@ int main(int argc, char **argv) {
             ntpClient->stop();
         if (syslogForwarder)
             syslogForwarder->stop();
-        iconHttpServer.stop();
-        phoneHandoffServer.stop();
         httpServer.stop();
         heartbeat.stop();
         if (heartbeat.failed()) {
