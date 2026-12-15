@@ -40,21 +40,21 @@ void testLegacyServiceFallbackCase(const std::string &mode, const std::string &u
     loggerOptions.sink = [](LogLevel, const std::string &, bool) {};
     Logger logger(loggerOptions);
     LunaClientOptions options;
-    const char *previousLunaSend = std::getenv("TVWEB_LUNA_SEND");
+    const char *previousLunaSend = std::getenv("CLEANTV_LUNA_SEND");
     const bool hadPreviousLunaSend = previousLunaSend != nullptr;
     const std::string oldLunaSend = previousLunaSend ? previousLunaSend : "";
     if (mode == "legacy-settings")
         options.executable = CLEANTV_FAKE_LUNA_SEND;
     else
-        check(setenv("TVWEB_LUNA_SEND", CLEANTV_FAKE_LUNA_SEND, 1) == 0,
-              "could not set TVWEB_LUNA_SEND seam");
+        check(setenv("CLEANTV_LUNA_SEND", CLEANTV_FAKE_LUNA_SEND, 1) == 0,
+              "could not set CLEANTV_LUNA_SEND seam");
     options.environment.push_back("CLEANTV_FAKE_LUNA_MODE=" + mode);
     LunaClient luna(loop, children, &logger, options);
     if (mode != "legacy-settings") {
         int restoreResult = hadPreviousLunaSend
-                                ? setenv("TVWEB_LUNA_SEND", oldLunaSend.c_str(), 1)
-                                : unsetenv("TVWEB_LUNA_SEND");
-        check(restoreResult == 0, "could not restore TVWEB_LUNA_SEND seam");
+                                ? setenv("CLEANTV_LUNA_SEND", oldLunaSend.c_str(), 1)
+                                : unsetenv("CLEANTV_LUNA_SEND");
+        check(restoreResult == 0, "could not restore CLEANTV_LUNA_SEND seam");
     }
 
     std::mutex mutex;

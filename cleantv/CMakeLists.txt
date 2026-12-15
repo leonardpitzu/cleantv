@@ -16,6 +16,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_G
   add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wno-error=dangling-pointer>)
 endif()
 option(CLEANTV_SANITIZE "Enable host address and undefined-behavior sanitizers" OFF)
+if(NOT APPLE)
+  # Each function and object in its own section, so the link drops what nothing calls.
+  add_compile_options(-ffunction-sections -fdata-sections)
+endif()
 
 option(CLEANTV_STATIC_JSON "Embed json-c in TV executables" ${CMAKE_CROSSCOMPILING})
 set(CLEANTV_SDK_SYSROOT "" CACHE PATH "webOS SDK sysroot used to stage runtime libraries")
@@ -78,8 +82,7 @@ target_compile_definitions(civetweb PRIVATE USE_IPV6 NO_SSL NO_CGI NO_WEBSOCKET
 target_link_libraries(civetweb PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 add_library(cleantv_http_server src/daemon/http_auth.cpp src/daemon/http_csrf.cpp
   src/daemon/http_caps.cpp src/daemon/http_frontdoor.cpp
-  src/daemon/http_proxy.cpp src/daemon/http_server.cpp src/daemon/http_static_assets.cpp
-  src/daemon/state_node_bridge.cpp)
+  src/daemon/http_server.cpp src/daemon/http_static_assets.cpp)
 target_link_libraries(cleantv_http_server PUBLIC cleantv_daemon civetweb ZLIB::ZLIB)
 target_link_libraries(cleantv_http_server PUBLIC cleantv_history)
 target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
@@ -115,10 +118,16 @@ target_compile_definitions(cleantv-daemon PRIVATE
   CLEANTV_SERVER_VERSION="${CLEANTV_SERVER_VERSION}")
 target_compile_options(cleantv-daemon PRIVATE -Wall -Wextra -Werror)
 if(NOT APPLE)
-  target_link_options(cleantv-service PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
-  target_link_options(cleantv-daemon PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+  target_link_options(cleantv-service PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed
+    -Wl,--gc-sections)
+  target_link_options(cleantv-daemon PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed
+    -Wl,--gc-sections)
 endif()
 if(CMAKE_CROSSCOMPILING)
+  # The TV gets no debugger: without symbols and the static libraries' debug
+  # info, the binaries ship at a fraction of their size.
+  target_link_options(cleantv-service PRIVATE -s)
+  target_link_options(cleantv-daemon PRIVATE -s)
   set_target_properties(cleantv-service cleantv-daemon PROPERTIES
     BUILD_RPATH "$ORIGIN"
     BUILD_WITH_INSTALL_RPATH TRUE
@@ -371,11 +380,11 @@ if(BUILD_TESTING)
   target_link_libraries(native-adblock-tests PRIVATE cleantv_tv_services)
   target_compile_options(native-adblock-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-adblock COMMAND native-adblock-tests)
-  # Every manifest route answers with no Node behind the daemon and every switch on.
-  add_test(NAME native-probe-node-free
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/node-free-probe.py"
-            $<TARGET_FILE:cleantv-daemon> --flags=all --timeout=3 --fail-on-node)
-  set_tests_properties(native-probe-node-free PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+  # Every manifest route has a handler.
+  add_test(NAME native-route-probe
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/route-probe.py"
+            $<TARGET_FILE:cleantv-daemon> --timeout=3 --fail-on-missing)
+  set_tests_properties(native-route-probe PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
   add_executable(native-adblock-manager-tests tests/adblock_manager.cpp)
   target_link_libraries(native-adblock-manager-tests PRIVATE cleantv_daemon)
   target_compile_options(native-adblock-manager-tests PRIVATE -Wall -Wextra -Werror)

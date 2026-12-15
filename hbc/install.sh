@@ -18,12 +18,12 @@ HOOKDIR=/var/lib/webosbrew/init.d
 LS2_DEV=/var/luna-service2-dev
 LS_CONTROL=/usr/sbin/ls-control
 # What an update replaces, kept for a server that does not start. The names
-# after TVWEB_ are only moved by cleantv/tests/runtime_package.py.
+# after CLEANTV_ are only moved by cleantv/tests/runtime_package.py.
 PREV="$D/.previous"
-BEAT=${TVWEB_BEAT:-/var/run/cleantv.beat}
-PIDFILE=${TVWEB_PIDFILE:-/var/run/cleantv.pid}
-UP_WAIT=${TVWEB_UP_WAIT:-60}
-SETTLE=${TVWEB_UPDATE_SETTLE_SECONDS:-12}
+BEAT=${CLEANTV_BEAT:-/var/run/cleantv.beat}
+PIDFILE=${CLEANTV_PIDFILE:-/var/run/cleantv.pid}
+UP_WAIT=${CLEANTV_UP_WAIT:-60}
+SETTLE=${CLEANTV_UPDATE_SETTLE_SECONDS:-12}
 
 # Empty for a missing file. The redirect is opened before the command's own
 # 2>/dev/null applies, so the shell would report the missing file itself.

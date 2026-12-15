@@ -51,7 +51,7 @@ parallel. One case runs alone with:
 ```sh
 python3 cleantv/tests/daemon_runtime.py \
   cleantv/build-host-ninja/cleantv-daemon \
-  DaemonRuntimeTests.test_native_last_app_internal_bridge
+  DaemonRuntimeTests.test_native_unknown_paths_are_a_404
 ```
 
 ## The daemon

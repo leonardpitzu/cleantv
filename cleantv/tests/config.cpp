@@ -123,17 +123,17 @@ void testOverrideDoesNotUseFallback(const std::string &root) {
 
 void testDataDirectorySeam(const std::string &root) {
     const std::string directory = root + "/native-data";
-    const char *previous = std::getenv("TVWEB_DATA_DIR");
+    const char *previous = std::getenv("CLEANTV_DATA_DIR");
     const bool hadPrevious = previous != nullptr;
     const std::string oldValue = previous ? previous : "";
-    check(setenv("TVWEB_DATA_DIR", directory.c_str(), 1) == 0,
+    check(setenv("CLEANTV_DATA_DIR", directory.c_str(), 1) == 0,
           "could not set data directory test seam");
     ConfigLoadOptions options;
     int restoreResult =
-        hadPrevious ? setenv("TVWEB_DATA_DIR", oldValue.c_str(), 1) : unsetenv("TVWEB_DATA_DIR");
+        hadPrevious ? setenv("CLEANTV_DATA_DIR", oldValue.c_str(), 1) : unsetenv("CLEANTV_DATA_DIR");
     check(restoreResult == 0, "could not restore data directory test seam");
     check(options.primaryPath == directory + "/config.json",
-          "TVWEB_DATA_DIR should relocate the native config path");
+          "CLEANTV_DATA_DIR should relocate the native config path");
     check(options.fallbackPath == "./config.json",
           "relocating the data directory should preserve the local fallback path");
 }

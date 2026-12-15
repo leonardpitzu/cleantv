@@ -1513,7 +1513,7 @@ int main(int argc, char **argv) {
                callPayload["configNames"][size_t(0)].string() ==
                    "com.webos.surfacemanager.keyFilters") {
         Json entry = Json::object();
-        entry.set("file", Json::text(environment("TVWEB_DATA_DIR") +
+        entry.set("file", Json::text(environment("CLEANTV_DATA_DIR") +
                                       "/remotekeys-filter.js"));
         entry.set("handler", Json::text("handleCleanTVKeys"));
         Json chain = Json::array();

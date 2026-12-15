@@ -6,7 +6,6 @@
 #include <functional>
 #include <map>
 #include <mutex>
-#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -60,9 +59,6 @@ class MqttClient {
                  bool retained = false);
     bool subscribe(const std::string &topic, unsigned qos = 0);
     bool setWill(const std::string &payload);
-    // Every retained topic published and not since cleared, for removing this
-    // TV from Home Assistant and the broker on uninstall.
-    std::vector<std::string> retainedTopics() const;
     bool connected() const;
     long long latencyMilliseconds() const;
 
@@ -83,7 +79,6 @@ class MqttClient {
     std::condition_variable condition_;
     MqttClientOptions options_;
     std::map<std::string, unsigned> subscriptions_;
-    std::set<std::string> retained_;
     std::vector<Outbound> outbound_;
     MessageHandler messageHandler_;
     StateHandler connectedHandler_;

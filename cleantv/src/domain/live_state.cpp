@@ -68,7 +68,7 @@ Json mediaValue(const std::string &state, const Json &playerType, bool fullScree
     media.set("fullScreen", Json::flag(fullScreen));
     Json values = Json::object();
     // A media state is a compound public value. Encode it into one scalar so
-    // cache changes and the Node event bridge cannot expose a partial snapshot.
+    // a cache change cannot expose a partial snapshot.
     values.set("snapshot", Json::text(media.dump()));
     return values;
 }

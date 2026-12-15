@@ -2,7 +2,6 @@
 #include "daemon/child_process.hpp"
 #include "daemon/http_auth.hpp"
 #include "daemon/http_caps.hpp"
-#include "daemon/http_proxy.hpp"
 #include "domain/say.hpp"
 #include "domain/say_translation.hpp"
 #include <arpa/inet.h>
@@ -209,31 +208,11 @@ std::string readResponse(int socketFd) {
     }
 }
 
-std::string readHeadersOnly(int socketFd) {
-    std::string response;
-    while (response.find("\r\n\r\n") == std::string::npos)
-        response += receive(socketFd, 1);
-    return response;
-}
-
 std::string get(unsigned short port, const std::string &path, bool keepAlive = false) {
     const int socketFd = connectTo(port);
     try {
         sendAll(socketFd, "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: " +
                               (keepAlive ? "keep-alive" : "close") + "\r\n\r\n");
-        std::string response = readResponse(socketFd);
-        close(socketFd);
-        return response;
-    } catch (...) {
-        close(socketFd);
-        throw;
-    }
-}
-
-std::string request(unsigned short port, const std::string &wireRequest) {
-    const int socketFd = connectTo(port);
-    try {
-        sendAll(socketFd, wireRequest);
         std::string response = readResponse(socketFd);
         close(socketFd);
         return response;
@@ -515,248 +494,6 @@ void testIpv4OnlyAndDualStackFallback() {
     close(ipv6Only);
 }
 
-void testNodeProxy() {
-    const std::string secret = "native-node-proxy-test-secret-0123456789";
-    bool restartCheckSeen = false;
-    bool restartRequestSeen = false;
-    bool setupContextSeen = false;
-    bool nativeStatsSeen = false;
-    HttpServer node;
-    HttpServerOptions nodeOptions;
-    nodeOptions.host = "127.0.0.1";
-    nodeOptions.port = unusedPort();
-    nodeOptions.workerCount = 4;
-    nodeOptions.keepAliveTimeoutMs = 100;
-    nodeOptions.requestTimeoutMs = 1000;
-    std::string error;
-    check(
-        node.start(
-            nodeOptions,
-            [&secret, &restartCheckSeen, &restartRequestSeen,
-             &setupContextSeen, &nativeStatsSeen](HttpExchange &exchange) {
-                const HttpRequest &incoming = exchange.request();
-                std::string body;
-                char buffer[1024];
-                while (incoming.contentLength < 0 ||
-                       body.size() < static_cast<size_t>(incoming.contentLength)) {
-                    const int count = exchange.readBody(buffer, sizeof(buffer));
-                    if (count <= 0)
-                        break;
-                    body.append(buffer, static_cast<size_t>(count));
-                }
-                if (incoming.uri == "/_internal/reload-config") {
-                    const bool trusted = incoming.method == "POST" &&
-                                         incoming.header("x-cleantv-proxy-secret") == secret &&
-                                         incoming.header("x-cleantv-original-remote").empty() &&
-                                         incoming.contentLength == 0;
-                    (void)exchange.respond(trusted ? 200 : 403,
-                                           {{"Content-Type", "application/json"}},
-                                           trusted ? "{\"ok\":true}" : "{\"ok\":false}");
-                    return;
-                }
-                if (incoming.uri == "/_internal/setup-context") {
-                    const bool trusted = incoming.method == "POST" &&
-                                         incoming.header("x-cleantv-proxy-secret") == secret &&
-                                         incoming.header("x-cleantv-original-remote").empty() &&
-                                         incoming.contentLength == 0 &&
-                                         incoming.query == "demo=1";
-                    setupContextSeen = trusted;
-                    (void)exchange.respond(
-                        trusted ? 200 : 403, {{"Content-Type", "application/json"}},
-                        trusted ? "{\"homeAssistant\":{\"configured\":false,\"state\":\"disabled\"},\"handoff\":\"http://192.0.2.1:8081/?c=demo\",\"hostname\":null}"
-                                : "{\"ok\":false}");
-                    return;
-                }
-                if (incoming.uri == "/_internal/restart") {
-                    const bool trusted = incoming.method == "POST" &&
-                                         incoming.header("x-cleantv-proxy-secret") == secret &&
-                                         incoming.header("x-cleantv-original-remote").empty() &&
-                                         incoming.contentLength == 0;
-                    if (incoming.query == "check=1")
-                        restartCheckSeen = trusted;
-                    else if (incoming.query.empty())
-                        restartRequestSeen = trusted;
-                    (void)exchange.respond(trusted ? 200 : 403,
-                                           {{"Content-Type", "application/json"}},
-                                           trusted ? "{\"ok\":true}" : "{\"ok\":false}");
-                    return;
-                }
-                if (incoming.uri == "/_internal/native-stats") {
-                    const Json payload = Json::parse(body);
-                    const bool trusted = incoming.method == "POST" &&
-                                         incoming.header("x-cleantv-proxy-secret") == secret &&
-                                         incoming.header("x-cleantv-original-remote").empty() &&
-                                         incoming.header("content-type") == "application/json" &&
-                                         payload.isObject() && payload["system"]["ok"].boolean() &&
-                                         payload["withSettings"].boolean();
-                    nativeStatsSeen = trusted;
-                    (void)exchange.respond(trusted ? 200 : 403,
-                                           {{"Content-Type", "application/json"}},
-                                           trusted ? "{\"ok\":true,\"withSettings\":true}"
-                                                   : "{\"ok\":false}");
-                    return;
-                }
-                if (incoming.uri == "/api/setup") {
-                    Json setup = Json::object();
-                    setup.set("body", Json::parse(body));
-                    setup.set("peer", Json::text(incoming.header(
-                                             "x-cleantv-original-remote")));
-                    setup.set("secret", Json::text(incoming.header(
-                                               "x-cleantv-proxy-secret")));
-                    (void)exchange.respond(200, {{"Content-Type", "application/json"}},
-                                           setup.dump());
-                    return;
-                }
-                std::vector<HttpHeader> headers;
-                headers.push_back({"Content-Type", "application/octet-stream"});
-                headers.push_back(
-                    {"X-Original-Peer", incoming.header("x-cleantv-original-remote")});
-                headers.push_back({"X-Proxy-Secret", incoming.header("x-cleantv-proxy-secret")});
-                headers.push_back({"X-Forwarded-Range", incoming.header("range")});
-                headers.push_back(
-                    {"X-Request-Target",
-                     incoming.uri + (incoming.query.empty() ? "" : "?" + incoming.query)});
-                if (incoming.uri == "/not-modified") {
-                    if (exchange.beginResponse(
-                            304, {{"ETag", "\"cached\""}, {"Content-Length", "9"}}, -1))
-                        (void)exchange.finishResponse();
-                } else if (incoming.method == "HEAD")
-                    (void)exchange.respond(200, headers, "head-body");
-                else if (incoming.uri == "/partial")
-                    (void)exchange.respond(206, headers, "partial");
-                else
-                    (void)exchange.respond(200, headers, body);
-            },
-            error),
-        "Node proxy fixture failed to start: " + error);
-
-    HttpProxy proxy({"127.0.0.1", node.boundPort(), secret, 3000});
-    check(proxy.valid(error), "Node proxy rejected a valid loopback configuration: " + error);
-    Json setupContext;
-    check(proxy.requestNodeSetupContext(true, setupContext, error) &&
-              setupContextSeen &&
-              setupContext["homeAssistant"]["state"].string() == "disabled" &&
-              setupContext["handoff"].string() == "http://192.0.2.1:8081/?c=demo",
-          "native setup read should use the secret-only context bridge: " + error);
-    Json nativeSystem = Json::object();
-    nativeSystem.set("ok", Json::flag(true));
-    std::string nativeStats;
-    check(proxy.requestNodeStats(nativeSystem, true, nativeStats, error) &&
-              Json::parse(nativeStats)["withSettings"].boolean() && nativeStatsSeen,
-          "native stats should send the system snapshot through the secret-only Node bridge: " +
-              error);
-    check(proxy.requestNodeConfigReload(error),
-          "native config reload bridge should call Node directly with only its shared secret: " +
-              error);
-    int restartStatus = 0;
-    std::string restartBody;
-    check(proxy.requestNodeRestart(true, restartStatus, restartBody, error) &&
-              restartStatus == 200 && Json::parse(restartBody)["ok"].boolean() &&
-              restartCheckSeen,
-          "native restart preflight should use the secret-only Node bridge: " + error);
-    check(proxy.requestNodeRestart(false, restartStatus, restartBody, error) &&
-              restartStatus == 200 && Json::parse(restartBody)["ok"].boolean() &&
-              restartRequestSeen,
-          "native restart request should use the secret-only Node bridge: " + error);
-    HttpServer front;
-    HttpServerOptions frontOptions;
-    frontOptions.host = "::";
-    frontOptions.port = unusedPort();
-    frontOptions.workerCount = 4;
-    frontOptions.keepAliveTimeoutMs = 100;
-    frontOptions.requestTimeoutMs = 1000;
-    check(front.start(
-              frontOptions, [&proxy](HttpExchange &exchange) { (void)proxy.forward(exchange); },
-              error),
-          "front door fixture failed to start: " + error);
-
-    const std::string upload("multipart\r\n\0binary", 18);
-    std::string response =
-        request(front.boundPort(),
-                "POST /upload?mode=full HTTP/1.1\r\nHost: cleantv.local\r\n"
-                "Content-Type: application/octet-stream\r\nRange: bytes=0-4\r\nContent-Length: " +
-                    std::to_string(upload.size()) + "\r\nConnection: close\r\n\r\n" + upload);
-    const size_t bodyStart = response.find("\r\n\r\n");
-    check(bodyStart != std::string::npos && response.substr(bodyStart + 4) == upload,
-          "Node proxy should preserve streamed binary request bodies");
-    check(response.find("X-Original-Peer: ") != std::string::npos &&
-              response.find("X-Proxy-Secret: " + secret) != std::string::npos &&
-              response.find("X-Forwarded-Range: bytes=0-4") != std::string::npos &&
-              response.find("X-Request-Target: /upload?mode=full") != std::string::npos,
-          "Node proxy should forward trusted peer metadata, range and query");
-
-    response = request(front.boundPort(), "POST /chunked HTTP/1.1\r\nHost: cleantv.local\r\n"
-                                          "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
-                                          "4\r\nbody\r\n0\r\n\r\n");
-    check(response.find("\r\n\r\nbody") != std::string::npos,
-          "Node proxy should de-frame and stream chunked request bodies");
-
-    response = request(front.boundPort(),
-                       "GET /partial HTTP/1.1\r\nHost: cleantv.local\r\nRange: bytes=0-6\r\n"
-                       "Connection: close\r\n\r\n");
-    check(response.find("HTTP/1.1 206 Partial Content") == 0 &&
-              response.find("X-Forwarded-Range: bytes=0-6") != std::string::npos &&
-              response.find("\r\n\r\npartial") != std::string::npos,
-          "Node proxy should preserve partial response status, range and body");
-
-    const int head = connectTo(front.boundPort());
-    sendAll(head, "HEAD /head HTTP/1.1\r\nHost: cleantv.local\r\nConnection: close\r\n\r\n");
-    const std::string headResponse = readHeadersOnly(head);
-    close(head);
-    check(headResponse.find("HTTP/1.1 200 OK") == 0 &&
-              contentLength(headResponse.substr(0, headResponse.find("\r\n\r\n"))) == 9,
-          "Node proxy should preserve HEAD status and representation length without a body");
-
-    const int notModified = connectTo(front.boundPort());
-    sendAll(notModified, "GET /not-modified HTTP/1.1\r\nHost: cleantv.local\r\n"
-                         "Connection: close\r\n\r\n");
-    const std::string notModifiedResponse = readHeadersOnly(notModified);
-    close(notModified);
-    check(notModifiedResponse.find("HTTP/1.1 304 Not Modified") == 0 &&
-              notModifiedResponse.find("Content-Length: 9\r\n") != std::string::npos,
-          "Node proxy should preserve 304 representation length without sending a body");
-
-    front.stop();
-
-    HttpProxy unavailable({"127.0.0.1", unusedPort(), secret, 1000});
-    HttpServer failureFront;
-    frontOptions.port = unusedPort();
-    check(failureFront.start(
-              frontOptions,
-              [&unavailable](HttpExchange &exchange) { (void)unavailable.forward(exchange); },
-              error),
-          "failure fixture failed to start: " + error);
-    response = get(failureFront.boundPort(), "/api/stats");
-    check(response.find("HTTP/1.1 502 Bad Gateway") == 0 &&
-              response.find("\"ok\":false") != std::string::npos,
-          "a stopped Node backend should return the established JSON 502 shape");
-    failureFront.stop();
-
-    HttpProxy limited({"127.0.0.1", node.boundPort(), secret, 3000, 5});
-    HttpServer limitedFront;
-    frontOptions.port = unusedPort();
-    check(limitedFront.start(
-              frontOptions, [&limited](HttpExchange &exchange) { (void)limited.forward(exchange); },
-              error),
-          "body-limit fixture failed to start: " + error);
-    response =
-        request(limitedFront.boundPort(), "POST /chunked HTTP/1.1\r\nHost: cleantv.local\r\n"
-                                          "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
-                                          "6\r\n123456\r\n0\r\n\r\n");
-    check(response.find("HTTP/1.1 413") == 0 &&
-              response.find("request body too large") != std::string::npos,
-          "Node proxy should return 413 when a streamed chunked upload exceeds its limit");
-    limitedFront.stop();
-    node.stop();
-
-    HttpProxy external({"192.0.2.1", 8081, secret, 1000});
-    check(!external.valid(error) && error.find("loopback") != std::string::npos,
-          "Node proxy should reject a non-loopback upstream");
-    HttpProxy weakSecret({"127.0.0.1", 8081, "short", 1000});
-    check(!weakSecret.valid(error) && error.find("32 safe characters") != std::string::npos,
-          "Node proxy should reject a short trust-bridge secret");
-}
-
 void testHttpAuthentication() {
     HttpRequest requestValue;
     requestValue.remoteAddress = "192.0.2.15";
@@ -882,7 +619,6 @@ int main() {
         testOptionBounds();
         testNativeCapabilities();
         testIpv4OnlyAndDualStackFallback();
-        testNodeProxy();
         testHttpAuthentication();
         testBufferedExchange();
         testTranslatedResponses();

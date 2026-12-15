@@ -18,9 +18,9 @@ SRC=${2:-/var/lib/cleantv/app}
 ID=$(sed -n 's/^ *"id": *"\([^"]*\)".*/\1/p' "$SRC/appinfo.json" 2>/dev/null | head -n 1)
 [ -n "$ID" ] || ID=io.github.leonardpitzu.cleantv
 VER=1.0.0
-# Where the developer install service puts an app. TVWEB_APPS_ROOT is for the
+# Where the developer install service puts an app. CLEANTV_APPS_ROOT is for the
 # tests, which run this script against a stand-in tree.
-APPS=${TVWEB_APPS_ROOT:-/media/developer/apps/usr/palm}
+APPS=${CLEANTV_APPS_ROOT:-/media/developer/apps/usr/palm}
 APPDIR=$APPS/applications/$ID
 PKGDIR=$APPS/packages/$ID
 

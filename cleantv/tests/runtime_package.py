@@ -386,21 +386,21 @@ class InstallerTests(unittest.TestCase):
         # stops its heartbeat after a second, and any other keeps running.
         self.beat = self.root / "cleantv.beat"
         self.pidfile = self.root / "cleantv.pid"
-        self.environment = dict(os.environ, TVWEB_BEAT=str(self.beat), TVWEB_PIDFILE=str(self.pidfile),
-                                TVWEB_UP_WAIT="2", TVWEB_UPDATE_SETTLE_SECONDS="3")
+        self.environment = dict(os.environ, CLEANTV_BEAT=str(self.beat), CLEANTV_PIDFILE=str(self.pidfile),
+                                CLEANTV_UP_WAIT="2", CLEANTV_UPDATE_SETTLE_SECONDS="3")
         self.put(self.source / "cleantvctl",
                  '#!/bin/sh\nhere=$(dirname "$0")\n'
                  'kind() { grep -q "$1" "$here/native/cleantv-daemon"; }\n'
                  'case "$1" in\n'
                  '  status) echo running ;;\n'
-                 '  restart) echo restart >> "$here/commands"; rm -f "$TVWEB_BEAT" "$TVWEB_PIDFILE"\n'
-                 '           [ -z "$TVWEB_TEST_RESTART_DELAY" ] || sleep "$TVWEB_TEST_RESTART_DELAY"\n'
+                 '  restart) echo restart >> "$here/commands"; rm -f "$CLEANTV_BEAT" "$CLEANTV_PIDFILE"\n'
+                 '           [ -z "$CLEANTV_TEST_RESTART_DELAY" ] || sleep "$CLEANTV_TEST_RESTART_DELAY"\n'
                  '           kind broken && exit 0\n'
                  '           life=30; kind crashing && life=1\n'
                  '           sleep "$life" >/dev/null 2>&1 &\n'
-                 '           echo $! > "$TVWEB_PIDFILE"; echo $! >> "$here/pids"; echo 1 > "$TVWEB_BEAT"\n'
-                 '           kind flapping && ( sleep 1; sleep 30 >/dev/null 2>&1 & echo $! > "$TVWEB_PIDFILE"; echo $! >> "$here/pids" ) >/dev/null 2>&1 &\n'
-                 '           kind stalled && ( sleep 1; rm -f "$TVWEB_BEAT" ) >/dev/null 2>&1 &\n'
+                 '           echo $! > "$CLEANTV_PIDFILE"; echo $! >> "$here/pids"; echo 1 > "$CLEANTV_BEAT"\n'
+                 '           kind flapping && ( sleep 1; sleep 30 >/dev/null 2>&1 & echo $! > "$CLEANTV_PIDFILE"; echo $! >> "$here/pids" ) >/dev/null 2>&1 &\n'
+                 '           kind stalled && ( sleep 1; rm -f "$CLEANTV_BEAT" ) >/dev/null 2>&1 &\n'
                  '           exit 0 ;;\n'
                  '  *) echo "$1" >> "$here/commands" ;;\n'
                  'esac\n', 0o755)
@@ -657,7 +657,7 @@ class InstallerTests(unittest.TestCase):
     def test_a_second_run_does_not_touch_an_install_that_is_being_made(self):
         # The launch page's run starts while the dashboard's is still waiting for its server.
         self.existing("9.0.0")
-        self.environment["TVWEB_TEST_RESTART_DELAY"] = "2"
+        self.environment["CLEANTV_TEST_RESTART_DELAY"] = "2"
         first = subprocess.Popen(["sh", str(self.script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  text=True, env=self.environment)
         lock = self.wait_for_lock()
@@ -712,7 +712,7 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(os.path.lexists(self.install / ".install.lock"), "after a rollback")
         # A run that is told to stop, while its server restarts, puts nothing in the way of the next.
         self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
-        self.environment["TVWEB_TEST_RESTART_DELAY"] = "1"
+        self.environment["CLEANTV_TEST_RESTART_DELAY"] = "1"
         run = subprocess.Popen(["sh", str(self.script), "update"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, env=self.environment)
         lock = self.wait_for_lock()

@@ -26,7 +26,7 @@ done
 # SYSTEMD_RUN_REFUSES makes it fail as it does where no scope can be made.
 cat > "$DIR/systemd-run" <<'EOF'
 #!/bin/sh
-echo "scoped=${TVWEB_SCOPED:-} $*" >> "$SCOPE_CALLS"
+echo "scoped=${CLEANTV_SCOPED:-} $*" >> "$SCOPE_CALLS"
 [ -n "$SYSTEMD_RUN_REFUSES" ] && exit 1
 while [ "$#" -gt 0 ]; do
   case "$1" in --scope|--unit=*) shift ;; *) break ;; esac
@@ -46,10 +46,10 @@ chmod 755 "$DIR/cleantv-daemon"
 mkdir "$DIR/palm"
 
 export PATH="$DIR/bin" SCOPE_CALLS="$DIR/scope-calls" DAEMON_CALLS="$DIR/daemon-calls"
-export TVWEB_DAEMON="$DIR/cleantv-daemon" TVWEB_SERVICE="$DIR/no-service" TVWEB_LOG="$DIR/cleantv.log"
-export TVWEB_PIDFILE="$DIR/cleantv.pid" TVWEB_WATCHPID="$DIR/cleantvwatch.pid" TVWEB_BEAT="$DIR/cleantv.beat"
-export TVWEB_RESTARTS="$DIR/cleantv.restarts" TVWEB_CONFIG="$DIR/config.json" TVWEB_NATIVE_ENV="$DIR/native.env"
-export TVWEB_PALM_APPS="$DIR/palm"
+export CLEANTV_DAEMON="$DIR/cleantv-daemon" CLEANTV_SERVICE="$DIR/no-service" CLEANTV_LOG="$DIR/cleantv.log"
+export CLEANTV_PIDFILE="$DIR/cleantv.pid" CLEANTV_WATCHPID="$DIR/cleantvwatch.pid" CLEANTV_BEAT="$DIR/cleantv.beat"
+export CLEANTV_RESTARTS="$DIR/cleantv.restarts" CLEANTV_CONFIG="$DIR/config.json" CLEANTV_NATIVE_ENV="$DIR/native.env"
+export CLEANTV_PALM_APPS="$DIR/palm"
 
 # Runs cleantvctl with the scope calls and daemon starts it makes counted. RUN_ENV holds
 # NAME=value words for this run alone.
@@ -85,12 +85,12 @@ for action in status stop; do
   run "$action"
   [ "$(scope_calls)" -eq 0 ] || fail "$action asked systemd-run for a scope"
 done
-RUN_ENV=TVWEB_SCOPED=1 run start
+RUN_ENV=CLEANTV_SCOPED=1 run start
 [ "$(scope_calls)" -eq 0 ] && [ "$(daemon_starts)" -eq 1 ] || fail "a start already in a scope made another"
 ok "stop, status and a start already in a scope do not ask for one"
 
 # --- off a TV, and where systemd-run is missing or refuses: where they are, once
-RUN_ENV=TVWEB_PALM_APPS="$DIR/no-palm" run start
+RUN_ENV=CLEANTV_PALM_APPS="$DIR/no-palm" run start
 [ "$(scope_calls)" -eq 0 ] && [ "$(daemon_starts)" -eq 1 ] || fail "a computer that is not a TV was given a scope"
 ok "off a TV nothing is scoped"
 

@@ -24,7 +24,7 @@ bool tileHidingCarriesOver(const Json &config, bool flagEnabled, const std::stri
 bool migrateTileHidingConfig(const std::string &configPath, const Json &config,
                              const std::string &dataRoot, std::string *error = nullptr);
 
-// Node's other start-up migration (tvweb.js migrateConfigFile; the PicCap one is
+// A start-up config migration (the PicCap one is
 // service::piccapConfigMigration): `allowOnWebos10` became
 // `allowExperimentalScreensavers`. True when the file changed.
 bool migrateLegacyConfig(const std::string &configPath, const Json &config,

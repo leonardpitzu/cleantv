@@ -18,7 +18,7 @@ and resolves each against a /api/stats response.
     ./scripts/check-entities.py <tv-ip> [--token TOKEN] [--stats FILE]
 
 A set with `token` configured - which the README recommends - answers /api/
-with 401, so pass the same token here. TVWEB_TOKEN works too, and is the
+with 401, so pass the same token here. CLEANTV_TOKEN works too, and is the
 better place for it: an argument is visible to every other process on the
 machine for as long as the run takes.
 
@@ -52,7 +52,7 @@ def take(flag):
 
 
 stats_file = take('--stats')
-token = take('--token') or os.environ.get('TVWEB_TOKEN')
+token = take('--token') or os.environ.get('CLEANTV_TOKEN')
 tv = args[0] if args else None
 
 if stats_file:
@@ -71,7 +71,7 @@ else:
             stats = json.load(r)
     except urllib.error.HTTPError as e:
         if e.code == 401:
-            sys.exit(f'{tv} rejected the request: pass --token, or set TVWEB_TOKEN, '
+            sys.exit(f'{tv} rejected the request: pass --token, or set CLEANTV_TOKEN, '
                      'to match `token` in its config.json')
         sys.exit(f'could not reach {tv}: {e}')
     except Exception as e:

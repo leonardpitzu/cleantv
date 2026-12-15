@@ -121,7 +121,7 @@ SyslogForwarder::SyslogForwarder(Json config, ChildProcessRunner &children, Logg
     const Json device = config["device"];
     deviceName_ = device["name"].string();
     if (options_.cleanTvLogPath.empty()) {
-        const char *configured = std::getenv("TVWEB_LOG");
+        const char *configured = std::getenv("CLEANTV_LOG");
         options_.cleanTvLogPath = configured && *configured
                                          ? configured
                                          : "/var/lib/cleantv/cleantv.log";

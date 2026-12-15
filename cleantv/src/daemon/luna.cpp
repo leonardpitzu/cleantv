@@ -44,7 +44,7 @@ LunaClient::LunaClient(EventLoop &loop, ChildProcessRunner &children, Logger *lo
                        LunaClientOptions options)
     : loop_(loop), children_(children), logger_(logger), options_(std::move(options)) {
     if (options_.executable.empty()) {
-        const char *configured = std::getenv("TVWEB_LUNA_SEND");
+        const char *configured = std::getenv("CLEANTV_LUNA_SEND");
         options_.executable = configured && *configured ? configured : "/usr/bin/luna-send";
     }
     aliases_.push_back({"com.webos.service.settings/", "com.webos.settingsservice/", 0});

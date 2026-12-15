@@ -214,7 +214,7 @@ double currentTimeMs() {
 }
 
 std::string pathFromEnvironment(const std::string &root) {
-    const char *configured = std::getenv("TVWEB_LOG");
+    const char *configured = std::getenv("CLEANTV_LOG");
     return configured && *configured ? configured : rootPath(root, "/var/lib/cleantv/cleantv.log");
 }
 

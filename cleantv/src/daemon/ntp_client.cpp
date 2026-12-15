@@ -59,17 +59,11 @@ bool NtpClient::watchConfig(const std::string &path, const Json &config) {
     return configTimer_ != 0;
 }
 
-void NtpClient::setStatusChanged(std::function<void(const Json &)> callback) {
-    statusChanged_ = std::move(callback);
-}
-
 bool NtpClient::startConfigured(const Json &config) {
     stopClient();
     service::NtpSettings settings;
-    if (!service::readNtpSettings(config, settings)) {
-        publishStatus();
+    if (!service::readNtpSettings(config, settings))
         return false;
-    }
     {
         std::lock_guard<std::mutex> lock(mutex_);
         settings_ = settings;
@@ -114,7 +108,6 @@ bool NtpClient::startConfigured(const Json &config) {
             subscription->stop();
     }
     syncOnLoop();
-    publishStatus();
     return true;
 }
 
@@ -132,7 +125,6 @@ void NtpClient::stop() {
     configPath_.clear();
     ntpConfigSnapshot_.clear();
     stopClient();
-    publishStatus();
 }
 
 void NtpClient::stopClient() {
@@ -197,11 +189,6 @@ void NtpClient::checkConfigFile() {
     if (logger_)
         logger_->info("ntp: settings changed; applying saved config");
     (void)startConfigured(config);
-}
-
-void NtpClient::publishStatus() const {
-    if (statusChanged_)
-        statusChanged_(status());
 }
 
 Json NtpClient::status() const {
@@ -291,14 +278,12 @@ void NtpClient::completeQuery(unsigned long long generation,
             hasNotTaken_ = false;
         }
     }
-    publishStatus();
     if (shouldSet) {
         setClock(generation, result.answer);
         return;
     }
     setError(generation, "");
     schedule(std::chrono::hours(1));
-    publishStatus();
 }
 
 void NtpClient::setClock(unsigned long long generation,
@@ -382,7 +367,6 @@ void NtpClient::clockSet(unsigned long long generation, const service::NtpAnswer
                       "), " + signedSeconds(answer.offsetMs) + " s");
     }
     schedule(std::chrono::hours(1));
-    publishStatus();
 }
 
 // The service said yes and the clock did not move: reported, not counted as set, and tried
@@ -402,7 +386,6 @@ void NtpClient::clockNotTaken(unsigned long long generation, double outMs,
                              signedSeconds(outMs) + " s out" +
                              (source.empty() ? "" : ", on its " + source + " time"));
     schedule(std::chrono::hours(1));
-    publishStatus();
 }
 
 void NtpClient::syncFailed(unsigned long long generation, const std::string &message) {
@@ -416,7 +399,6 @@ void NtpClient::syncFailed(unsigned long long generation, const std::string &mes
     }
     setError(generation, message);
     schedule(std::chrono::seconds(30));
-    publishStatus();
 }
 
 void NtpClient::setError(unsigned long long generation, const std::string &message) {

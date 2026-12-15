@@ -895,7 +895,7 @@ Json remoteInfo(const std::string &prefix, const std::string &dataRoot) {
     Json result = Json::object();
     // The pairing file contains model thresholds on newer webOS releases.
     // Prefer the last level reported by the remote when its saved address is
-    // compatible with the paired device, matching Node's cache semantics.
+    // compatible with the paired device.
     const Json saved = Json::parse(fileText(dataRoot + "/remote-battery.json"));
     const Json savedLevel = saved["level"];
     const std::string pairedMac = mac.string();

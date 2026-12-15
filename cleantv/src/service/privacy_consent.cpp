@@ -133,8 +133,8 @@ Json readAgreementGroups(const Json &licenseMapping, bool &foundAny) {
         const Json settingKey = entry["settingKey"];
         if (!settingKey.isString() || settingKey.string().empty()) continue;
         foundAny = true;
-        // Node uses `mandatory || generalSelectAll`; an empty array is truthy
-        // there, so the fallback is used only when mandatory is absent/null.
+        // `mandatory || generalSelectAll` with JavaScript truthiness: an empty
+        // array counts, so the fallback is used only when mandatory is absent/null.
         const Json mandatory = entry["mandatory"];
         const Json idsValue = mandatory.isArray() ? mandatory : entry["generalSelectAll"];
         std::vector<std::string> ids = stringItems(idsValue);

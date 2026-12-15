@@ -22,7 +22,6 @@ class NtpClient {
 
     bool start(const Json &config);
     bool watchConfig(const std::string &path, const Json &config);
-    void setStatusChanged(std::function<void(const Json &)> callback);
     void sync();
     void stop();
     Json status() const;
@@ -31,7 +30,6 @@ class NtpClient {
     bool startConfigured(const Json &config);
     void stopClient();
     void checkConfigFile();
-    void publishStatus() const;
     void syncOnLoop();
     void completeQuery(unsigned long long generation,
                        const service::NtpResult &result);
@@ -73,7 +71,6 @@ class NtpClient {
     std::string configPath_;
     std::string ntpConfigSnapshot_;
     std::string configStamp_; // fileStamp() of the config last read successfully
-    std::function<void(const Json &)> statusChanged_;
 };
 } // namespace daemon
 } // namespace cleantv

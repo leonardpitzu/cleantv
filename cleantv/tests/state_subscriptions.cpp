@@ -375,7 +375,7 @@ void testMediaSeenPersistence() {
     const std::string root = temporaryDirectory();
     const std::string markerPath = root + "/media_seen";
     {
-        ScopedEnvironment dataDirectory("TVWEB_DATA_DIR", root);
+        ScopedEnvironment dataDirectory("CLEANTV_DATA_DIR", root);
         runMediaPersistenceFixture("media-idle", "idle");
         check(access(markerPath.c_str(), F_OK) != 0,
               "an idle media snapshot must not create media_seen");
@@ -496,7 +496,7 @@ int main() {
     int result = EXIT_SUCCESS;
     try {
         {
-            ScopedEnvironment dataDirectory("TVWEB_DATA_DIR", dataRoot);
+            ScopedEnvironment dataDirectory("CLEANTV_DATA_DIR", dataRoot);
             testGroupsAndReferenceCounts();
             testLegacyAudioFallback();
             testLegacyMediaFallback();

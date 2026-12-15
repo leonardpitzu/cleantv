@@ -27,7 +27,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "Native capabilities, network origin and TV-only token disclosure (a loopback peer whose Host is localhost or a loopback address); Node keeps its copy for rollback. It carries `tvTheme`, the TV theme the client draws its first frame in."
+      "notes": "Native capabilities, network origin and TV-only token disclosure (a loopback peer whose Host is localhost or a loopback address). It carries `tvTheme`, the TV theme the client draws its first frame in."
     },
     {
       "paths": ["/api/update"],
@@ -36,7 +36,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "The shared server-status response, built in the daemon from config, the ad-block, devtools, Home layout, screen saver and history managers the NTP and syslog forwarders and the release check (the newest GitHub release, asked for only on request or by the opt-in daily check, with the state of an update that was started from the Server tab in its `update` object). The daemon block reports the daemon's own uptime, pid, port and resident size; the JavaScript heap fields are null. Other methods get a 405 JSON error; Node answered every method. It also names the TV theme (`tvTheme`) and the themes there are (`tvThemes`)."
+      "notes": "The shared server-status response, built in the daemon from config, the ad-block, devtools, Home layout, screen saver and history managers the NTP and syslog forwarders and the release check (the newest GitHub release, asked for only on request or by the opt-in daily check, with the state of an update that was started from the Server tab in its `update` object). The daemon block reports the daemon's own uptime, pid, port and resident size; the JavaScript heap fields are null. Other methods get a 405 JSON error. It also names the TV theme (`tvTheme`) and the themes there are (`tvThemes`)."
     },
     {
       "paths": ["/api/privacy"],
@@ -45,7 +45,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "The native projection reads consent flags and firmware agreement mappings, avoids starting on-demand ACR and ad-manager services, includes ad-block and TV-update state, and caches the legacy dashboard shape for 20 seconds. Node retains its handler as the route rollback path."
+      "notes": "The native projection reads consent flags and firmware agreement mappings, avoids starting on-demand ACR and ad-manager services, includes ad-block and TV-update state, and caches the dashboard shape for 20 seconds."
     },
     {
       "paths": ["/api/oledcare"],
@@ -54,7 +54,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "The daemon detects OLED panels, reads panel usage, compensation and refresher status, protection state and picture settings, and projects the legacy response. Results are cached for 30 seconds and invalidated by OLED protection, refresher, screen shift and logo dimming writes. If panel detection has an unavailable model-property service and no cached result, it forwards to Node to preserve the detector retry behavior. Other methods retain the Node fallback."
+      "notes": "The daemon detects OLED panels, reads panel usage, compensation and refresher status, protection state and picture settings, and projects the response. Results are cached for 30 seconds and invalidated by OLED protection, refresher, screen shift and logo dimming writes."
     },
     {
       "paths": ["/api/oledcare"],
@@ -63,7 +63,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "Methods other than GET and HEAD get a 405 JSON error. Node answered every method with the read-only body, and no client sends another."
+      "notes": "Methods other than GET and HEAD get a 405 JSON error."
     },
     {
       "paths": ["/api/lgsettings"],
@@ -72,7 +72,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "The daemon returns LG settings rows, TV-described choices and ranges, active HDMI status, category dimensions and the HDMI input-name map. Category settings and descriptions use the legacy two-minute cache. Other methods retain the Node fallback."
+      "notes": "The daemon returns LG settings rows, TV-described choices and ranges, active HDMI status, category dimensions and the HDMI input-name map. Category settings and descriptions are cached for two minutes."
     },
     {
       "paths": ["/api/lgsettings"],
@@ -81,7 +81,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "Methods other than GET and HEAD get a 405 JSON error. Node answered every method with the read-only body, and no client sends another."
+      "notes": "Methods other than GET and HEAD get a 405 JSON error."
     },
     {
       "paths": ["/api/prometheus/metrics"],
@@ -90,7 +90,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "When Prometheus is enabled, the daemon renders the legacy exposition format from the native system snapshot and a secret-guarded Node enrichment response for PicCap, syslog, NTP and screen-time totals. When disabled it returns 404; other methods retain the Node fallback."
+      "notes": "When Prometheus is enabled, the daemon renders the exposition format from its system snapshot, PicCap, syslog, NTP and screen-time totals. When disabled it returns 404."
     },
     {
       "paths": ["/api/history"],
@@ -99,7 +99,7 @@
       "csrf": "POST requires JSON, a TV-loopback peer and same-origin Origin/Host when Origin is present; controls must be enabled",
       "bodyLimit": {"max": 1024, "unit": "bytes"},
       "owner": "native",
-      "notes": "In managed native-front-door mode, GET and HEAD read monthly files and the daemon's live segment; Node supplies installed-app display titles only. TV-loopback POST controls enabled state and Clear. Other methods and legacy startup retain the Node fallback."
+      "notes": "GET and HEAD read the monthly files and the recorder's live segment (the files alone while the recorder is off), with the installed apps' names as titles. TV-loopback POST controls enabled state and Clear."
     },
     {
       "paths": ["/api/stats"],
@@ -108,7 +108,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "GET and HEAD collect the system snapshot, five-second system CPU window and network-rate delta in the daemon, then pass them to Node over the secret-guarded loopback enrichment endpoint for Luna and optional settings fields. reader=publish is loopback-only and uses independent daemon CPU/network baselines for Home Assistant. With TVWEB_NATIVE_STATS=1 the daemon's own collector (daemon/stats_collector) answers, including fast=1 (what is known, marked loading, while the first full read runs), with=settings and the PicCap row, and Node is not asked; without the flag Node's enrichment endpoint is used and fast=1 stays on Node. Other methods are a plain 405."
+      "notes": "GET and HEAD are answered by the daemon's stats collector (daemon/stats_collector): the system snapshot, five-second system CPU window, network-rate delta and the Luna reads, including fast=1 (what is known, marked loading, while the first full read runs), with=settings and the PicCap row. reader=publish is loopback-only and uses independent CPU/network baselines for Home Assistant. Other methods are a plain 405."
     },
     {
       "paths": ["/api/cpu"],
@@ -117,7 +117,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "GET and HEAD use the native five-second process CPU sampler in the daemon, coalescing concurrent reads. Other methods retain the Node fallback; Node keeps its implementation for rollback."
+      "notes": "GET and HEAD use the native five-second process CPU sampler in the daemon, coalescing concurrent reads. Other methods get 405."
     },
     {
       "paths": ["/api/logs"],
@@ -126,7 +126,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "GET and HEAD parse system, cleanTV and requested kernel logs in the daemon, including cursors, rotation, filtering and optional redaction. Other methods retain the Node fallback; Node keeps its implementation for rollback."
+      "notes": "GET and HEAD parse system, cleanTV and requested kernel logs in the daemon, including cursors, rotation, filtering and optional redaction. Other methods get 405."
     },
     {
       "paths": ["/api/processes"],
@@ -135,7 +135,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "GET and HEAD collect process memory directly through the native metrics library; all=1 or all=true returns every process. Other methods retain the legacy Node fallback. Node keeps its implementation for rollback."
+      "notes": "GET and HEAD collect process memory directly through the native metrics library; all=1 or all=true returns every process. Other methods get 405."
     },
     {
       "paths": ["/api/hdmi"],
@@ -144,7 +144,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "not enforced"},
       "owner": "native",
-      "notes": "GET and HEAD combine native HDMI procfs facts with the input-to-receiver map and current input/foreground state from Luna. Other methods retain the Node fallback; Node keeps its implementation for rollback."
+      "notes": "GET and HEAD combine native HDMI procfs facts with the input-to-receiver map and current input/foreground state from Luna. Other methods get 405."
     },
     {
       "paths": ["/api/adblock/export"],
@@ -162,7 +162,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "The daemon returns the legacy service catalogue, disabled list and running state. It probes the existing systemd/upstart manager with bounded child calls and detects on-demand processes from procfs."
+      "notes": "The daemon returns the service catalogue, disabled list and running state. It probes the existing systemd/upstart manager with bounded child calls and detects on-demand processes from procfs."
     },
     {
       "paths": ["/api/services/toggle"],
@@ -171,7 +171,7 @@
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
       "bodyLimit": {"max": 8192, "unit": "JS string code units"},
       "owner": "native",
-      "notes": "The daemon atomically persists the disabled list, refreshes the boot hook, applies runtime stubs, and stops or starts the selected service through the shared command-policy resource lock and audit. With TVWEB_NATIVE_SERVICES=1 the daemon also retires old list entries, rewrites the boot hook, binds the stubs and stops a switched-off service found running at start and every five minutes (daemon/services_keeper); otherwise Node's module does."
+      "notes": "The daemon atomically persists the disabled list, refreshes the boot hook, applies runtime stubs, and stops or starts the selected service through the shared command-policy resource lock and audit. The daemon also retires old list entries, rewrites the boot hook, binds the stubs and stops a switched-off service found running at start and every five minutes (daemon/services_keeper)."
     },
     {
       "paths": ["/api/updates"],
@@ -198,7 +198,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": 0, "unit": "bytes"},
       "owner": "native",
-      "notes": "Projects config-derived dashboard settings directly; the Home Assistant catalogue is the daemon's own; the MQTT connection status is the daemon's when it owns the bridge (TVWEB_NATIVE_MQTT_PRODUCTION: its own client's standing, or disabled while MQTT is off, or with TVWEB_NODE_FREE=1), and Node's (over the secret-guarded loopback context) otherwise."
+      "notes": "Projects config-derived dashboard settings, the Home Assistant entity catalogue and the MQTT client's connection status (disabled while MQTT is off)."
     },
     {
       "paths": ["/api/settings"],
@@ -207,7 +207,7 @@
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present; also requires allowControl",
       "bodyLimit": {"max": 8192, "unit": "JS string code units"},
       "owner": "native",
-      "notes": "Validates and merges only the dashboard-writable MQTT/device/icon settings under the shared config lock, preserves file-only security keys, checks install/restart readiness, and asks Node to restart. GET is native too, with only runtime status and the catalogue bridged from Node."
+      "notes": "Validates and merges only the dashboard-writable MQTT/device/icon settings under the shared config lock, preserves file-only security keys, then restarts the server through cleantvctl; a failed restart is a 502 with the settings saved."
     },
     {
       "paths": ["/api/control"],
@@ -216,7 +216,7 @@
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present",
       "bodyLimit": {"max": 4096, "unit": "JS string code units"},
       "owner": "native",
-      "notes": "Native handles volume, volumeStep, mute, screenOff, screenOn, powerOff, powerOn, input, supported rcu navigation keys and Home, playback/media keys, toast notifications, serviceMenuOpen, serviceMenuLock, oledProtection, refresherSchedule, refresherCancel, consent, acr, lgAds, limitAdTracking, clearAdCookies, resetAdId, adblock/setAdBlock/toggleAdBlock, blockTvUpdates, picture_mode/pictureMode, energySaving, backlight, standbyLight, logoLight, sound_output/soundOutput, launch_app/launchApp, launch_url/launchUrl, close_app/closeApp, and PicCap start/stop; screensaverMode remains Node-coordinated and bridges privileged staging and bind-mount changes to the secret-protected native endpoint; ad-block and update-block actions share the command-policy hosts-table lock and invalidate Node's privacy cache; consent uses the TV's agreement mapping, updates eulaStatus and eulaInfoNetwork together, preserves locked agreements, verifies the selected flag, and invalidates Node's privacy cache; acr writes Live Plus first when that setting exists, selects firmware ACR flags found in /usr/sbin/acr2 with acrAllowed fallback, applies shared-agreement rules, and invalidates Node's privacy cache; limitAdTracking writes the general lmt setting and verifies against the ad manager only when it is already running, so a stopped on-demand service is not started for verification; clearAdCookies refuses to query a stopped on-demand ad manager and runs inactivateCookies through command policy only while the service is active; resetAdId refuses to query a stopped on-demand ad manager, resets the identifier through command policy while active, reads it before and after, and invalidates Node's privacy cache; rcu Home launches com.webos.app.home and falls back to KEY_LEFTMETA input injection when unavailable, while unknown navigation values retain the Node fallback; playback/media preserve the legacy RCU input events and state-aware play/pause behavior; toast uses com.webos.app.home as both the notification source and Luna application id and caps its message at 120 UTF-16 units; serviceMenuOpen launches com.webos.app.factorywin with only ezAdjust or inStart, defaulting to ezAdjust; serviceMenuLock writes svcMenuFlag and verifies it with a read-back; oledProtection detects EPL or the system-property fallback, writes GSR/TPC and verifies the read-back; refresherSchedule/refresherCancel call requestClearPanelNoise with schedule/cancel_schedule, share the OLED panel command lock, and invalidate telemetry after the Luna result; power actions honor allowPower and preserve LG's state-check/retry behavior, PicCap is gated by installation and the webOS 3 minimum and refreshes status after the action, app-title lookup falls back to Node if unavailable, picture mode preserves LG's active settings dimension and Gallery refusal, and sound output retries LG's optical and TV-speaker aliases while waiting for audio routing. Malformed bodies, unsupported output scenarios, disabled power actions, and other actions are replayed to Node with the original body. setTvTheme saves a theme from the list (an unknown one is refused) and dismissTvThemeSuggestion ends the one-time offer of OLED Care; both mark the offer as made. checkRelease asks GitHub for the newest release, and installRelease (an admin action: the PIN session when one is set; an MQTT command for it is refused, as is starting it while an app install works) installs the version named in its value, only while it is the latest the last check found and the server came from the app package, downloading it, checking its SHA-256 against the release manifest's, installing it with the TV's app installer and running the app's install.sh, which restarts the server; its progress is the `release.update` object of `/api/update`."
+      "notes": "Native handles volume, volumeStep, mute, screenOff, screenOn, powerOff, powerOn, input, supported rcu navigation keys and Home, playback/media keys, toast notifications, serviceMenuOpen, serviceMenuLock, oledProtection, refresherSchedule, refresherCancel, consent, acr, lgAds, limitAdTracking, clearAdCookies, resetAdId, adblock/setAdBlock/toggleAdBlock, blockTvUpdates, picture_mode/pictureMode, energySaving, backlight, standbyLight, logoLight, sound_output/soundOutput, launch_app/launchApp, launch_url/launchUrl, close_app/closeApp, and PicCap start/stop; ad-block and update-block actions share the command-policy hosts-table lock and invalidate the privacy cache; consent uses the TV's agreement mapping, updates eulaStatus and eulaInfoNetwork together, preserves locked agreements, verifies the selected flag, and invalidates the privacy cache; acr writes Live Plus first when that setting exists, selects firmware ACR flags found in /usr/sbin/acr2 with acrAllowed fallback, applies shared-agreement rules, and invalidates the privacy cache; limitAdTracking writes the general lmt setting and verifies against the ad manager only when it is already running, so a stopped on-demand service is not started for verification; clearAdCookies refuses to query a stopped on-demand ad manager and runs inactivateCookies through command policy only while the service is active; resetAdId refuses to query a stopped on-demand ad manager, resets the identifier through command policy while active, reads it before and after, and invalidates the privacy cache; rcu Home launches com.webos.app.home and falls back to KEY_LEFTMETA input injection when unavailable; an unknown key is refused; playback/media send the RCU input events and state-aware play/pause behavior; toast uses com.webos.app.home as both the notification source and Luna application id and caps its message at 120 UTF-16 units; serviceMenuOpen launches com.webos.app.factorywin with only ezAdjust or inStart, defaulting to ezAdjust; serviceMenuLock writes svcMenuFlag and verifies it with a read-back; oledProtection detects EPL or the system-property fallback, writes GSR/TPC and verifies the read-back; refresherSchedule/refresherCancel call requestClearPanelNoise with schedule/cancel_schedule, share the OLED panel command lock, and invalidate telemetry after the Luna result; power actions honor allowPower and preserve LG's state-check/retry behavior, PicCap is gated by installation and the webOS 3 minimum and refreshes status after the action, picture mode preserves LG's active settings dimension and Gallery refusal, and sound output retries LG's optical and TV-speaker aliases while waiting for audio routing. Malformed bodies and unknown actions are refused with a JSON error. setTvTheme saves a theme from the list (an unknown one is refused) and dismissTvThemeSuggestion ends the one-time offer of OLED Care; both mark the offer as made. checkRelease asks GitHub for the newest release, and installRelease (an admin action: the PIN session when one is set; an MQTT command for it is refused, as is starting it while an app install works) installs the version named in its value, only while it is the latest the last check found and the server came from the app package, downloading it, checking its SHA-256 against the release manifest's, installing it with the TV's app installer and running the app's install.sh, which restarts the server; its progress is the `release.update` object of `/api/update`."
     },
     {
       "paths": ["/api/adblock/custom"],
@@ -225,7 +225,7 @@
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present; also requires allowControl",
       "bodyLimit": {"max": 1048576, "unit": "JS string code units"},
       "owner": "native",
-      "notes": "Native validates and applies uploaded, enabled, disabled and cleared custom host lists through the shared hosts-table store and the command-policy resource lock. Node retains the route as the fallback when the native front door is not active."
+      "notes": "Native validates and applies uploaded, enabled, disabled and cleared custom host lists through the shared hosts-table store and the command-policy resource lock."
     }
   ]
 }

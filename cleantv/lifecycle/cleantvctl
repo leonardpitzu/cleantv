@@ -9,26 +9,26 @@
 #
 # Usage: cleantvctl {start|stop|restart|status|watch}
 
-# Each can be moved by a TVWEB_ variable of the same name, which only
+# Each can be moved by a CLEANTV_ variable of the same name, which only
 # cleantv/tests/cleantvctl_test.sh and cleantvctl_scope_test.sh set: they run this
 # script against a stand-in daemon.
-LOG=${TVWEB_LOG:-/var/lib/cleantv/cleantv.log}
-PIDFILE=${TVWEB_PIDFILE:-/var/run/cleantv.pid}
-WATCHPID=${TVWEB_WATCHPID:-/var/run/cleantvwatch.pid}
-BEAT=${TVWEB_BEAT:-/var/run/cleantv.beat}
+LOG=${CLEANTV_LOG:-/var/lib/cleantv/cleantv.log}
+PIDFILE=${CLEANTV_PIDFILE:-/var/run/cleantv.pid}
+WATCHPID=${CLEANTV_WATCHPID:-/var/run/cleantvwatch.pid}
+BEAT=${CLEANTV_BEAT:-/var/run/cleantv.beat}
 # Restarts are recorded here rather than in $LOG, which is rotated - a
 # watchdog whose evidence is discarded with the next 256k of log is no use.
-RESTARTS=${TVWEB_RESTARTS:-/var/lib/cleantv/cleantv.restarts}
-DAEMON=${TVWEB_DAEMON:-/var/lib/cleantv/native/cleantv-daemon}
-SERVICE=${TVWEB_SERVICE:-/var/lib/cleantv/native/cleantv-service}
-CONFIG=${TVWEB_CONFIG:-/var/lib/cleantv/config.json}
-# TVWEB_* overrides for this TV, one NAME=value per line; read at each start.
-NATIVE_ENV=${TVWEB_NATIVE_ENV:-/var/lib/cleantv/native.env}
-ASSETS=${TVWEB_ASSETS:-/var/lib/cleantv/assets}
-PROC_ROOT=${TVWEB_PROC_ROOT:-/proc}
+RESTARTS=${CLEANTV_RESTARTS:-/var/lib/cleantv/cleantv.restarts}
+DAEMON=${CLEANTV_DAEMON:-/var/lib/cleantv/native/cleantv-daemon}
+SERVICE=${CLEANTV_SERVICE:-/var/lib/cleantv/native/cleantv-service}
+CONFIG=${CLEANTV_CONFIG:-/var/lib/cleantv/config.json}
+# CLEANTV_* overrides for this TV, one NAME=value per line; read at each start.
+NATIVE_ENV=${CLEANTV_NATIVE_ENV:-/var/lib/cleantv/native.env}
+ASSETS=${CLEANTV_ASSETS:-/var/lib/cleantv/assets}
+PROC_ROOT=${CLEANTV_PROC_ROOT:-/proc}
 # Where LG's apps are: what tells a TV from a computer (see the scope below).
-PALM_APPS=${TVWEB_PALM_APPS:-/usr/palm/applications}
-STUCK_SETTLE_MS=${TVWEB_STUCK_SETTLE_MS:-3000}
+PALM_APPS=${CLEANTV_PALM_APPS:-/usr/palm/applications}
+STUCK_SETTLE_MS=${CLEANTV_STUCK_SETTLE_MS:-3000}
 SELF=$(readlink -f "$0" 2>/dev/null || echo /var/lib/cleantv/cleantvctl)
 
 # Never keep the caller's working directory: if started from a directory that is
@@ -38,15 +38,15 @@ cd / || exit 1
 # How long the heartbeat may go unwritten before the daemon is considered
 # wedged. The daemon writes it every 20s, so this is five missed beats - long
 # enough that a busy TV delaying a timer is never mistaken for a hang.
-STALE=${TVWEB_STALE:-90}
-CHECK=${TVWEB_CHECK:-30}
+STALE=${CLEANTV_STALE:-90}
+CHECK=${CLEANTV_CHECK:-30}
 
 # In its first minutes a daemon has less slack: a child frozen between fork and
 # exec has stalled a start for good, and boot is when most children are
 # started. A shorter limit then brings the TV back in under two minutes rather
 # than two and a half. Measured from the pid file, which every start writes.
-STARTUP=${TVWEB_STARTUP:-300}
-STARTUP_STALE=${TVWEB_STARTUP_STALE:-45}
+STARTUP=${CLEANTV_STARTUP:-300}
+STARTUP_STALE=${CLEANTV_STARTUP_STALE:-45}
 
 # Log rotation. /var/lib is flash, and nothing else trims this file: a broker
 # the TV cannot reach, or a chatty automation, appends to it indefinitely.
@@ -314,12 +314,12 @@ watch_loop() {
 # itself). Where systemd-run is missing or refuses, they start where they are.
 case "$1" in
   start|restart)
-    if [ -z "$TVWEB_SCOPED" ] && [ -d "$PALM_APPS" ] && command -v systemd-run >/dev/null 2>&1 &&
+    if [ -z "$CLEANTV_SCOPED" ] && [ -d "$PALM_APPS" ] && command -v systemd-run >/dev/null 2>&1 &&
        ! grep -q 'cleantv' /proc/self/cgroup 2>/dev/null; then
       # Tried first with a command that does nothing, so the action itself runs
       # once, in the scope or, where none can be made, here.
       if systemd-run --scope --unit="cleantv-probe-$$" /bin/true >/dev/null 2>&1; then
-        TVWEB_SCOPED=1 exec systemd-run --scope --unit="cleantv-$$" /bin/sh "$SELF" "$@"
+        CLEANTV_SCOPED=1 exec systemd-run --scope --unit="cleantv-$$" /bin/sh "$SELF" "$@"
       fi
       echo "systemd-run did not start it in a scope of its own; starting it here"
     fi ;;

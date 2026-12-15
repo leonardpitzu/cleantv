@@ -209,7 +209,7 @@ void applyInstalledApps(Json &conf, const HaDiscoveryOptions &options) {
             appColors.set(id, Json::text(color));
     }
     attrs.set("app_ids", toId);
-    // Node builds app_ids first and appends optional maps afterwards.
+    // app_ids comes first and the optional maps after it.
     if (!options.iconBaseUrl.empty()) {
         Json ordered = Json::object();
         ordered.set("app_ids", toId);

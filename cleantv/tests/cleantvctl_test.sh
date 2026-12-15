@@ -20,7 +20,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-fail() { echo "FAIL: $1"; echo "--- restarts ---"; cat "$RESTARTS" 2>/dev/null; echo "--- log ---"; tail -n 20 "$TVWEB_LOG" 2>/dev/null; exit 1; }
+fail() { echo "FAIL: $1"; echo "--- restarts ---"; cat "$RESTARTS" 2>/dev/null; echo "--- log ---"; tail -n 20 "$CLEANTV_LOG" 2>/dev/null; exit 1; }
 ok() { echo "  ok $1"; }
 wait_for() { # description, test command, seconds
   n=0
@@ -33,16 +33,16 @@ mode() { printf '%s\n' "$1" > "$MODEFILE"; }
 
 # The stand-in daemon. Started with --listen it records how it was started,
 # what native.env gave it, and keeps the heartbeat the way MODEFILE says; any
-# other call is a one-shot that is recorded and exits with TVWEB_TEST_EXIT.
+# other call is a one-shot that is recorded and exits with CLEANTV_TEST_EXIT.
 DAEMON=$DIR/cleantv-daemon
 cat > "$DAEMON" <<'EOF'
 #!/bin/sh
 case "$*" in
   *--listen*) ;;
-  *) echo "$@" >> "$CALLS"; exit "${TVWEB_TEST_EXIT:-0}" ;;
+  *) echo "$@" >> "$CALLS"; exit "${CLEANTV_TEST_EXIT:-0}" ;;
 esac
 echo "$@" > "$MODEFILE.args"
-echo "$TVWEB_PROBE" > "$MODEFILE.probe"
+echo "$CLEANTV_PROBE" > "$MODEFILE.probe"
 while [ "$#" -gt 0 ]; do [ "$1" = --heartbeat ] && beat=$2; shift; done
 spawned=
 while true; do
@@ -62,16 +62,16 @@ done
 EOF
 chmod 755 "$DAEMON"
 
-export TVWEB_DAEMON=$DAEMON TVWEB_SERVICE=$DIR/no-service TVWEB_LOG=$DIR/cleantv.log
-export TVWEB_PIDFILE=$DIR/cleantv.pid TVWEB_WATCHPID=$DIR/cleantvwatch.pid TVWEB_BEAT=$DIR/cleantv.beat
-export TVWEB_RESTARTS=$DIR/cleantv.restarts TVWEB_CONFIG=$DIR/config.json TVWEB_ASSETS=$DIR/assets
-export TVWEB_NATIVE_ENV=$DIR/native.env
-export TVWEB_CHECK=2 TVWEB_STALE=4 TVWEB_STARTUP=0 TVWEB_STARTUP_STALE=4
+export CLEANTV_DAEMON=$DAEMON CLEANTV_SERVICE=$DIR/no-service CLEANTV_LOG=$DIR/cleantv.log
+export CLEANTV_PIDFILE=$DIR/cleantv.pid CLEANTV_WATCHPID=$DIR/cleantvwatch.pid CLEANTV_BEAT=$DIR/cleantv.beat
+export CLEANTV_RESTARTS=$DIR/cleantv.restarts CLEANTV_CONFIG=$DIR/config.json CLEANTV_ASSETS=$DIR/assets
+export CLEANTV_NATIVE_ENV=$DIR/native.env
+export CLEANTV_CHECK=2 CLEANTV_STALE=4 CLEANTV_STARTUP=0 CLEANTV_STARTUP_STALE=4
 export MODEFILE=$DIR/mode CALLS=$DIR/calls
-PIDFILE=$TVWEB_PIDFILE
-RESTARTS=$TVWEB_RESTARTS
-echo '{}' > "$TVWEB_CONFIG"
-printf 'TVWEB_PROBE=yes\n' > "$TVWEB_NATIVE_ENV"
+PIDFILE=$CLEANTV_PIDFILE
+RESTARTS=$CLEANTV_RESTARTS
+echo '{}' > "$CLEANTV_CONFIG"
+printf 'CLEANTV_PROBE=yes\n' > "$CLEANTV_NATIVE_ENV"
 
 ctl() { sh "$CTL" "$@"; }
 
@@ -108,12 +108,12 @@ rm -f "$CALLS"
 # --- start: the daemon, once, from /, with native.env
 mode beat
 ctl start >/dev/null
-wait_for "the daemon and its heartbeat" 'alive "$(pid)" && [ -n "$(cat "$TVWEB_BEAT" 2>/dev/null)" ] && [ -s "$MODEFILE.args" ]' 10
+wait_for "the daemon and its heartbeat" 'alive "$(pid)" && [ -n "$(cat "$CLEANTV_BEAT" 2>/dev/null)" ] && [ -s "$MODEFILE.args" ]' 10
 first=$(pid)
 ARGS=$(cat "$MODEFILE.args")
 tr '\0' ' ' < "/proc/$first/cmdline" | grep -qF "$DAEMON" || fail "the process started is not the daemon"
 case "$ARGS" in *--listen*--assets-root*|*--assets-root*--listen*) ;; *) fail "started with: $ARGS" ;; esac
-case "$ARGS" in *"--config $TVWEB_CONFIG"*"--heartbeat $TVWEB_BEAT"*) ;; *) fail "config and heartbeat missing from: $ARGS" ;; esac
+case "$ARGS" in *"--config $CLEANTV_CONFIG"*"--heartbeat $CLEANTV_BEAT"*) ;; *) fail "config and heartbeat missing from: $ARGS" ;; esac
 case "$ARGS" in *--node-port*) fail "a Node port was passed: $ARGS" ;; esac
 [ "$(cat "$MODEFILE.probe")" = yes ] || fail "native.env did not reach the daemon"
 ok "start runs only the daemon, with native.env's overrides"
@@ -125,7 +125,7 @@ copies=$(ps -eo args | grep -F "$DAEMON" | grep -v grep | grep -c -- '--listen')
 ok "a second start leaves the running daemon as the only one"
 
 [ "$(readlink "/proc/$first/cwd")" = / ] || fail "the daemon does not run from /"
-watch=$(cat "$TVWEB_WATCHPID" 2>/dev/null)
+watch=$(cat "$CLEANTV_WATCHPID" 2>/dev/null)
 [ -z "$watch" ] || [ "$(readlink "/proc/$watch/cwd")" = / ] || fail "the watchdog does not run from /"
 
 # --- a daemon that keeps beating is left alone
@@ -155,7 +155,7 @@ stuck=$(cat "$MODEFILE.child" 2>/dev/null)
 ok "a child stuck before exec is killed, and the daemon carries on"
 
 # --- a dead daemon's leftover copy is cleared before a new one starts
-"$DAEMON" --config "$TVWEB_CONFIG" --heartbeat "$DIR/other.beat" --listen >/dev/null 2>&1 &
+"$DAEMON" --config "$CLEANTV_CONFIG" --heartbeat "$DIR/other.beat" --listen >/dev/null 2>&1 &
 leftover=$!
 kill -9 "$second"
 wait_for "the restart after the daemon died" 'grep -q "process gone" "$RESTARTS" 2>/dev/null && [ "$(pid)" != "$second" ] && alive "$(pid)"' 30

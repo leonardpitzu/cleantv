@@ -298,18 +298,9 @@ bool MqttClient::publish(const std::string &topic, const std::string &payload,
     item.topic = topic;
     item.payload = payload;
     item.retained = retained;
-    if (retained) {
-        if (payload.empty()) retained_.erase(topic);
-        else retained_.insert(topic);
-    }
     outbound_.push_back(std::move(item));
     condition_.notify_one();
     return true;
-}
-
-std::vector<std::string> MqttClient::retainedTopics() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<std::string>(retained_.begin(), retained_.end());
 }
 
 bool MqttClient::subscribe(const std::string &topic, unsigned qos) {

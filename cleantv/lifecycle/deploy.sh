@@ -167,12 +167,12 @@ elif command -v md5 >/dev/null 2>&1; then
 fi
 
 # What runs on the TV once the bundle is there, whichever way it arrived. It
-# reports with TVWEB_ lines, which are how this script learns what happened.
+# reports with CLEANTV_ lines, which are how this script learns what happened.
 install_script() {
   cat <<EOF
 S=$STAGE
 D=/var/lib/cleantv
-fail() { echo "TVWEB_FAIL \$1"; cd /; rm -rf "\$S"; exit 1; }
+fail() { echo "CLEANTV_FAIL \$1"; cd /; rm -rf "\$S"; exit 1; }
 cd "\$S" || fail "the files did not arrive"
 if [ -n "$SUM" ] && [ "\$(md5sum < bundle.tar | cut -d' ' -f1)" != "$SUM" ]; then
   fail "the files arrived damaged"
@@ -205,7 +205,7 @@ if [ -n "$PERSIST" ]; then
     mv -f /var/lib/webosbrew/init.d/.50-cleantv.new /var/lib/webosbrew/init.d/50-cleantv &&
     echo "boot hook installed"
 fi
-echo "TVWEB_INSTALLED \$(wc -c < "\$D/cleantvctl")"
+echo "CLEANTV_INSTALLED \$(wc -c < "\$D/cleantvctl")"
 cd / && rm -rf "\$S"
 "\$D/cleantvctl" restart
 sleep 4
@@ -215,7 +215,7 @@ tail -6 "\$D/cleantv.log"
 # its heartbeat once it is up. A start takes a few seconds; it has a minute.
 n=0
 while [ "\$n" -lt 30 ] && [ ! -s /var/run/cleantv.beat ]; do sleep 2; n=\$((n + 1)); done
-[ -s /var/run/cleantv.beat ] && echo "TVWEB_UP"
+[ -s /var/run/cleantv.beat ] && echo "CLEANTV_UP"
 [ -n "$APP" ] && { sh "\$D/install-app.sh" install 2>&1 || true; }
 EOF
 }
@@ -290,19 +290,19 @@ EOF
   {
     # No prompts and no echo: otherwise every line sent comes straight back, and
     # the shell prints a continuation prompt for each line of the bundle.
-    printf 'PS1=; PS2=; stty -echo; echo __TVWEB_START__\n'
+    printf 'PS1=; PS2=; stty -echo; echo __CLEANTV_START__\n'
     sleep 1
-    printf "mkdir -p %s && base64 -d > %s/bundle.tar <<'__TVWEB_B64__'\n" "$STAGE" "$STAGE"
+    printf "mkdir -p %s && base64 -d > %s/bundle.tar <<'__CLEANTV_B64__'\n" "$STAGE" "$STAGE"
     base64 < "$WORK/bundle.tar" | fold -w 76
-    printf '__TVWEB_B64__\n'
-    printf "cat > %s/install.sh <<'__TVWEB_SH__'\n" "$STAGE"
+    printf '__CLEANTV_B64__\n'
+    printf "cat > %s/install.sh <<'__CLEANTV_SH__'\n" "$STAGE"
     install_script
-    printf '__TVWEB_SH__\n'
-    printf 'sh %s/install.sh; echo __TVWEB_DONE__; exit\n' "$STAGE"
+    printf '__CLEANTV_SH__\n'
+    printf 'sh %s/install.sh; echo __CLEANTV_DONE__; exit\n' "$STAGE"
   } >&3
 
   for _ in $(seq 1 150); do
-    grep -q '__TVWEB_DONE__' "$WORK/raw" 2>/dev/null && break
+    grep -q '__CLEANTV_DONE__' "$WORK/raw" 2>/dev/null && break
     sleep 1
   done
   exec 3>&-
@@ -311,7 +311,7 @@ EOF
   # Only what the TV printed once the install began: before that come telnet's
   # control bytes, the login banner and the first command echoed back.
   LC_ALL=C tr -cd '\11\12\40-\176' < "$WORK/raw" |
-    sed -n '/__TVWEB_START__/,$p' | grep -Ev '__TVWEB_(START|DONE)__' > "$WORK/out" || true
+    sed -n '/__CLEANTV_START__/,$p' | grep -Ev '__CLEANTV_(START|DONE)__' > "$WORK/out" || true
 }
 
 # ---------------------------------------------------------------- go
@@ -321,10 +321,10 @@ else
   deploy_telnet
 fi
 
-grep -v '^TVWEB_' "$WORK/out" | grep -v '^$' || true
+grep -v '^CLEANTV_' "$WORK/out" | grep -v '^$' || true
 
-fail=$(sed -n 's/^TVWEB_FAIL //p' "$WORK/out" | head -1)
-if [ -n "$fail" ] || ! grep -Eq '^TVWEB_INSTALLED [1-9][0-9]*' "$WORK/out"; then
+fail=$(sed -n 's/^CLEANTV_FAIL //p' "$WORK/out" | head -1)
+if [ -n "$fail" ] || ! grep -Eq '^CLEANTV_INSTALLED [1-9][0-9]*' "$WORK/out"; then
   cat >&2 <<EOF
 
 Nothing was installed: ${fail:-the TV did not confirm it received the files}.
@@ -334,7 +334,7 @@ EOF
 fi
 
 echo
-if ! grep -q '^TVWEB_UP' "$WORK/out"; then
+if ! grep -q '^CLEANTV_UP' "$WORK/out"; then
   cat >&2 <<EOF
 
 The files were installed, but the server did not start within a minute.

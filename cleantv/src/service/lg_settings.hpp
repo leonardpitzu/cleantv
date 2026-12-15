@@ -34,9 +34,7 @@ struct LgHeldSetting {
     Json off;
 };
 
-// The native control path owns the Game Optimizer settings first. Other LG
-// settings keep the Node fallback until their firmware-specific descriptors
-// move with the /api/lgsettings route.
+// The Game Optimizer settings' writes.
 LgSettingWrite lgGameSettingWrite(const Json &value);
 
 // Any dashboard or Game Optimizer row: the value the TV takes for the

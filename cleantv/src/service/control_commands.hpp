@@ -30,8 +30,8 @@ MuteRoute controlMuteRoute(const Json &volumeStatus, bool target);
 std::string controlToastMessage(const Json &value);
 // Maps service-menu names to the two keys accepted by LG's factory app.
 std::string controlServiceMenuTarget(const Json &value);
-// Returns the legacy network-input key code for a recognized RCU navigation
-// key, or zero so unported values can retain the Node fallback.
+// Returns the network-input key code for a recognized RCU navigation key, or
+// zero for an unknown one.
 int controlRemoteKeyCode(const Json &value);
 // True only for the legacy special Home action, which launches the Home app
 // and falls back to the webOS 3–5 Home ribbon key when the app is unavailable.

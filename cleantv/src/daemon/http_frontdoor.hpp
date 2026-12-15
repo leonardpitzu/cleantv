@@ -3,8 +3,8 @@
 #include "daemon/config.hpp"
 #include "daemon/command_policy.hpp"
 #include "daemon/http_auth.hpp"
+#include "daemon/http_server.hpp"
 #include "daemon/hostname_cache.hpp"
-#include "daemon/http_proxy.hpp"
 #include "daemon/http_static_assets.hpp"
 #include "service/cpu_windows.hpp"
 #include "service/lg_settings.hpp"
@@ -44,7 +44,7 @@ class StatsCollector;
 class HttpFrontDoor {
   public:
     HttpFrontDoor(ServerConfig config, std::string version, std::string dataRoot,
-                  std::string configPath, HttpProxy proxy, LunaClient &luna,
+                  std::string configPath, LunaClient &luna,
                   ChildProcessRunner &children, std::string assetsRoot,
                   std::string procRoot = "/proc", std::string systemRoot = "/",
                   unsigned cpuWindowMs = 5000, Logger *logger = nullptr,
@@ -61,10 +61,6 @@ class HttpFrontDoor {
     // An app was installed or removed outside an HTTP request: the next stats read lists the
     // apps again.
     void noteInstalledAppsChanged() const;
-    // What Node's private routes answer, for a start with no Node (see NodeFreeHooks).
-    bool nodeFreeRestart(bool checkOnly, int &status, std::string &body, std::string &error) const;
-    bool nodeFreeHistoryOverlay(int64_t fromMs, int64_t toMs, const Json &ids, Json &overlay,
-                                std::string &error) const;
     // The retained telemetry payload for Home Assistant from one system read
     // and LG's settings rows (legacy lib/mqtt-state.js publishPayload).
     // Blocking: run on a worker. Invalid when the read failed.
@@ -95,27 +91,20 @@ class HttpFrontDoor {
     // Whether GitHub has a newer release: the Server tab's Check button, and
     // the opt-in daily check (checkReleaseIfDue, run hourly).
     // Where the MQTT bridge stands, when the daemon owns it: {state, detail,
-    // sinceMs, lastPublishMs, latencyMs}. Without it /api/settings asks Node.
+    // sinceMs, lastPublishMs, latencyMs}. Without it the bridge stands as disabled.
     void setMqttStatusProvider(std::function<Json()> provider) { mqttStatus_ = std::move(provider); }
-    // Clears the retained topics the MQTT client published and disconnects it;
-    // returns how many it cleared. Called on uninstall, from Node.
-    void setMqttForget(std::function<size_t()> forget) { mqttForget_ = std::move(forget); }
     // Switching and triggering the screen saver; null until the managers it
     // needs are present.
     Json collectMqttLgSettings() const;
     Json executeMqttControl(const Json &payload) const;
 
   private:
-    void handleHdmiSeen(HttpExchange &exchange) const;
-    void handleLastApp(HttpExchange &exchange) const;
-    void handleMqttForget(HttpExchange &exchange) const;
-    void handleInstalledApps(HttpExchange &exchange) const;
     std::string collectCpuMetrics() const;
     Json withStatsWindows(const Json &system, const std::string &reader) const;
     void sendLogs(HttpExchange &exchange) const;
     void sendHdmiInputs(HttpExchange &exchange) const;
     Json serverStatus() const;
-    // /api/stats built here rather than by Node; null until the managers it
+    // /api/stats; null until the managers it
     // needs are present.
     StatsCollector *statsCollector() const;
     // What the main Home profile is called until the owner renames it: the TV's own series.
@@ -125,15 +114,15 @@ class HttpFrontDoor {
     // The cached reverse-DNS name of an address; a stale one is looked up behind
     // the answer, so a caller never waits on DNS.
     std::string localHostname(const std::string &address) const;
+    // /api/history's app names: the recorded titles, with the installed apps' names
+    // for the ids the history holds over them.
+    Json historyTitles(const Json &recorded, const Json &ids) const;
     // The TV's model: config.json's device.model, else what the TV reports (kept
     // once it has answered), as the server filled it in at start.
     std::string tvModelName() const;
-    // What /api/settings and the backup export need beyond the config file: the
-    // MQTT bridge's standing, the Home Assistant catalogue, the Home layout and
-    // the display version. False only if the standing is Node's and Node is down.
-    bool collectSettingsContext(Json &context, std::string &error, bool withStatus = true) const;
-    // The fields of GET /api/apps that are not the app list itself: tile hiding,
-    // services, preloading, Quick Access and the Home screen's parts and tiles.
+    // What /api/settings needs beyond the config file: the MQTT bridge's
+    // standing, the Home Assistant catalogue and the display version.
+    Json settingsContext() const;
     // The release version with the matching git build commit deploy.sh wrote.
     std::string displayVersion() const;
     // Restarts the server through cleantvctl after delayMs, as the port change
@@ -156,7 +145,6 @@ class HttpFrontDoor {
     bool applyBackgroundServiceState(
         const service::BackgroundServiceInfo &info, const std::string &id,
         bool disabled, Json &result, std::string &error) const;
-    void setNativeDevtools(HttpExchange &exchange) const;
     void invalidateOledCareCache() const;
     void invalidatePrivacyCache() const;
     // A write the TV accepted, from the dashboard or MQTT: the next stats read is made afresh.
@@ -170,7 +158,6 @@ class HttpFrontDoor {
     void setAcrControl(HttpExchange &exchange, const Json &value) const;
     void setLgAdsControl(HttpExchange &exchange, const Json &value) const;
     Json applyConsentChange(const std::string &key, bool enabled) const;
-    void invalidateNodeControlCaches() const;
     void setLimitAdTrackingControl(HttpExchange &exchange, const Json &value) const;
     void clearAdCookiesControl(HttpExchange &exchange) const;
     void resetAdIdControl(HttpExchange &exchange) const;
@@ -186,17 +173,13 @@ class HttpFrontDoor {
     mutable std::mutex appReposMutationMutex_;
     std::string dataRoot_;
     std::string configPath_;
-    std::string hdmiSeenPath_;
     std::string lastAppPath_;
     std::string hiddenAppsPath_;
-    std::string proxySecret_;
-    mutable std::mutex hdmiSeenMutex_;
     mutable std::mutex hdmiInputMutex_;
     mutable Json hdmiInputDevices_ = Json::array();
     mutable std::chrono::steady_clock::time_point hdmiInputScannedAt_;
     mutable bool hdmiInputScanComplete_ = false;
     mutable std::mutex lastAppMutex_;
-    std::function<size_t()> mqttForget_;
     mutable bool mqttLastAppLoaded_ = false;
     mutable std::string mqttLastApp_;
     mutable std::string mqttLastAppId_;
@@ -207,7 +190,6 @@ class HttpFrontDoor {
     mutable std::mutex appElevationRunMutex_;
     mutable std::mutex pendingBackupAppsMutex_;
     mutable std::mutex dailyBackupMutex_;
-    HttpProxy proxy_;
     LunaClient &luna_;
     ChildProcessRunner &children_;
     Logger *logger_;

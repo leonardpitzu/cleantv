@@ -435,7 +435,7 @@ std::string HistoryRecorder::keyForLocked(const Json &snapshot) const {
     const Json power = snapshot["power"];
     if (!power["systemOn"].isBoolean() || !power["systemOn"].boolean())
         return std::string();
-    // The panel state can update before the raw power label does; Node's
+    // The panel state can update before the raw power label does; the
     // history key uses this explicit field to stop counting watch time.
     if (!power["screenOn"].isBoolean() || !power["screenOn"].boolean())
         return "screen_off";

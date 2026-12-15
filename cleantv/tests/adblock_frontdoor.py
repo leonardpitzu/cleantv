@@ -1,6 +1,5 @@
-"""Exercise native ad-block routes against isolated state and a Node bridge."""
+"""Exercise native ad-block routes against isolated state."""
 import http.client
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -9,7 +8,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import unittest
 
@@ -34,38 +32,12 @@ def unused_port_pair(excluded=()):
     raise RuntimeError("could not reserve a test port pair")
 
 
-class NodeBridgeHandler(BaseHTTPRequestHandler):
-    secret = ""
-    invalidations = 0
-
-    def do_POST(self):
-        if self.path != "/_internal/native-state":
-            self.send_error(404)
-            return
-        if self.headers.get("X-CleanTV-Proxy-Secret") != self.secret:
-            self.send_error(403)
-            return
-        length = int(self.headers.get("Content-Length", "0"))
-        payload = json.loads(self.rfile.read(length) or b"{}")
-        if payload.get("type") != "invalidate" or payload.get("group") != "control":
-            self.send_error(400)
-            return
-        type(self).invalidations += 1
-        self.send_response(204)
-        self.end_headers()
-
-    def log_message(self, *_args):
-        pass
-
-
 class AdBlockFrontDoorTests(unittest.TestCase):
     def test_custom_list_and_control_routes_share_native_store(self):
         binary = Path(sys.argv[1]).resolve()
         fake_luna = binary.parent / "native-fake-luna-send"
         token = "adblock-route-test-token"
-        secret = "adblock-route-proxy-secret-0123456789abcdef"
         public_port = unused_port_pair()
-        node_port = unused_port_pair((public_port, public_port + 1))
 
         with tempfile.TemporaryDirectory(prefix="cleantv-adblock-route-") as folder:
             root = Path(folder)
@@ -85,16 +57,13 @@ class AdBlockFrontDoorTests(unittest.TestCase):
                 "allowControl": True,
             }))
 
-            NodeBridgeHandler.secret = secret
-            NodeBridgeHandler.invalidations = 0
-            node = ThreadingHTTPServer(("127.0.0.1", node_port), NodeBridgeHandler)
-            node_thread = threading.Thread(target=node.serve_forever, daemon=True)
-            node_thread.start()
-
             environment = os.environ.copy()
-            environment["TVWEB_LUNA_SEND"] = str(fake_luna)
-            environment["TVWEB_DATA_DIR"] = str(data)
-            environment["TVWEB_PROXY_SECRET"] = secret
+            environment["CLEANTV_LUNA_SEND"] = str(fake_luna)
+            environment["CLEANTV_DATA_DIR"] = str(data)
+            # The modules' own Luna and iptables calls are not this test's subject.
+            for switch in ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_SYSLOG", "CLEANTV_NTP",
+                           "CLEANTV_HISTORY", "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK"):
+                environment[switch] = "0"
             environment["CLEANTV_FAKE_LUNA_MODE"] = "adblock"
             environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
             restore = subprocess.run(
@@ -103,7 +72,7 @@ class AdBlockFrontDoorTests(unittest.TestCase):
             self.assertEqual(restore.returncode, 0, restore.stderr)
             process = subprocess.Popen(
                 [str(binary), "--config", str(config), "--heartbeat", str(heartbeat),
-                 "--workers", "4", "--listen", "--node-port", str(node_port),
+                 "--workers", "4", "--listen",
                  "--assets-root", str(assets), "--system-root", str(system)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env=environment)
@@ -181,16 +150,12 @@ class AdBlockFrontDoorTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertTrue(result["ok"])
                 self.assertFalse((data / "adblock_custom.json").exists())
-                self.assertGreaterEqual(NodeBridgeHandler.invalidations, 3)
             finally:
                 if process.poll() is None:
                     process.send_signal(signal.SIGTERM)
                     output, _ = process.communicate(timeout=6)
                 else:
                     output, _ = process.communicate(timeout=2)
-                node.shutdown()
-                node.server_close()
-                node_thread.join(timeout=2)
                 self.assertEqual(process.returncode, 0, output[-4000:])
 
 

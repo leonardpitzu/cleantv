@@ -91,7 +91,7 @@ Logger::Logger(LoggerOptions options) : options_(std::move(options)) {
         options_.process = "cleantv-daemon";
     std::string environmentLevel = options_.environmentLevel;
     if (environmentLevel.empty()) {
-        const char *environment = std::getenv("TVWEB_LOG_LEVEL");
+        const char *environment = std::getenv("CLEANTV_LOG_LEVEL");
         if (environment)
             environmentLevel = environment;
     }

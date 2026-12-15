@@ -93,10 +93,11 @@ Paths are from the repository root.
     change.
   - `cleantv-daemon` composes these as a resident process with signal-driven
     shutdown; shutdown cancels Luna children before the event loop drains its
-    workers. The HTTP proxy to a Node upstream is still compiled for the
-    daemon's tests and answers 502 when there is no upstream.
+    workers. Each module has a `CLEANTV_<NAME>=0` switch (`STATE`, `MQTT`,
+    `SYSLOG`, `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`) so a test can run
+    the daemon without it; all are on by default.
 
-`TVWEB_DATA_DIR` relocates the data root; `cleantv-service` takes procfs and
+`CLEANTV_DATA_DIR` relocates the data root; `cleantv-service` takes procfs and
 system-root arguments, and the event loop accepts an injected clock, so tests
 run the real modules against a fixture root.
 
