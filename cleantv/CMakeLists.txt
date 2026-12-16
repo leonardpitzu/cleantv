@@ -25,7 +25,6 @@ option(CLEANTV_STATIC_JSON "Embed json-c in TV executables" ${CMAKE_CROSSCOMPILI
 set(CLEANTV_SDK_SYSROOT "" CACHE PATH "webOS SDK sysroot used to stage runtime libraries")
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
-find_package(ZLIB REQUIRED)
 pkg_check_modules(JSON REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 add_library(cleantv_core src/core/json.cpp src/core/text.cpp
@@ -64,7 +63,7 @@ add_library(cleantv_daemon
   src/daemon/logger.cpp src/daemon/luna.cpp src/daemon/luna_bus.cpp
   src/daemon/mqtt_availability.cpp
   src/daemon/mqtt_client.cpp src/daemon/mqtt_command_router.cpp
-  src/daemon/ntp_client.cpp src/daemon/paths.cpp
+  src/daemon/paths.cpp
   src/daemon/mqtt_state_publisher.cpp src/daemon/mqtt_telemetry_publisher.cpp src/daemon/mqtt_publish_payload.cpp
   src/daemon/mqtt_topics.cpp
   src/daemon/remote_battery.cpp src/daemon/remote_buttons.cpp
@@ -87,11 +86,11 @@ target_link_libraries(cleantv_tv_core PUBLIC cleantv_daemon)
 target_compile_options(cleantv_tv_core PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_http_server src/daemon/http_auth.cpp src/daemon/http_csrf.cpp
   src/daemon/http_frontdoor.cpp src/daemon/http_server.cpp src/daemon/http_static_assets.cpp)
-target_link_libraries(cleantv_http_server PUBLIC cleantv_tv_core civetweb ZLIB::ZLIB)
+target_link_libraries(cleantv_http_server PUBLIC cleantv_tv_core civetweb)
 target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_metrics src/service/kernel_files.cpp
   src/service/system_metrics.cpp src/service/hdmi_inputs.cpp
-  src/service/ntp.cpp src/service/cpu_windows.cpp src/service/network_rates.cpp
+  src/service/cpu_windows.cpp src/service/network_rates.cpp
   src/service/oled_care.cpp)
 target_link_libraries(cleantv_metrics PUBLIC cleantv_core cleantv_names Threads::Threads)
 target_compile_options(cleantv_metrics PRIVATE -Wall -Wextra -Werror)
@@ -102,11 +101,11 @@ add_library(cleantv_tv_services src/service/control_commands.cpp
   src/service/config_settings.cpp src/service/remote_input.cpp
   src/service/background_services.cpp)
 target_link_libraries(cleantv_tv_services PUBLIC cleantv_core cleantv_names
-  PkgConfig::CURL ZLIB::ZLIB)
+  PkgConfig::CURL)
 target_compile_options(cleantv_tv_services PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(cleantv_daemon PUBLIC cleantv_metrics cleantv_tv_services)
 target_link_libraries(cleantv_tv_core PUBLIC cleantv_metrics cleantv_tv_services)
-add_executable(cleantv-daemon src/daemon/main.cpp)
+add_executable(cleantv-daemon src/daemon/main.cpp src/daemon/mqtt_bridge.cpp)
 target_link_libraries(cleantv-daemon PRIVATE cleantv_http_server)
 target_compile_definitions(cleantv-daemon PRIVATE
   CLEANTV_SERVER_VERSION="${CLEANTV_SERVER_VERSION}")
@@ -282,16 +281,6 @@ if(BUILD_TESTING)
   target_link_libraries(native-hdmi-inputs-tests PRIVATE cleantv_metrics)
   target_compile_options(native-hdmi-inputs-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-hdmi-inputs COMMAND native-hdmi-inputs-tests)
-  add_executable(native-ntp-tests tests/ntp.cpp)
-  target_link_libraries(native-ntp-tests PRIVATE cleantv_metrics)
-  target_compile_options(native-ntp-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-ntp COMMAND native-ntp-tests)
-  add_executable(native-ntp-client-tests tests/ntp_client.cpp)
-  target_link_libraries(native-ntp-client-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-ntp-client-tests PRIVATE -Wall -Wextra -Werror)
-  target_compile_definitions(native-ntp-client-tests PRIVATE
-    CLEANTV_FAKE_LUNA_SEND="$<TARGET_FILE:native-fake-luna-send>")
-  add_test(NAME native-ntp-client COMMAND native-ntp-client-tests)
   add_executable(native-cpu-windows-tests tests/cpu_windows.cpp)
   target_link_libraries(native-cpu-windows-tests PRIVATE cleantv_metrics)
   target_compile_options(native-cpu-windows-tests PRIVATE -Wall -Wextra -Werror)

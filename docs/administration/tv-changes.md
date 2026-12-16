@@ -53,7 +53,6 @@ end with the first reboot after uninstalling.
 | Switched-off background services | Binds a stub that exits at once over each one's program (`/var/lib/cleantv/service-off`, or `service-off.js` for a JavaScript service), then stops any running copy; ThinQ AI's copy in its LG jail is stubbed too. Stops any found running again every five minutes | Switching them back on, or a reboot after uninstalling |
 | Debugger closed to the network | Adds a firewall rule dropping port 9998 (WebAppMgr's DevTools, opened by Developer Mode) on every interface but loopback, at each start. Nothing on a TV without Developer Mode or whose kernel has no firewall | `"allowNetworkDebugger": true` in `config.json`, or `iptables -D INPUT -p tcp --dport 9998 ! -i lo -j DROP` |
 | Bluetooth speaker connected | Choosing **Bluetooth** or **TV Speaker + Bluetooth** as the sound output, from the TV app or Home Assistant, first connects a paired Bluetooth speaker when no Bluetooth audio device is connected, as LG's own Bluetooth menu does. With a device chosen for [Bluetooth reconnect](../apps/tv-app.md#bluetooth), the server connects it and sets the sound output to Bluetooth after a switch-on | Disconnecting it in LG's Bluetooth menu, or a reboot; reconnect stops with **Off** |
-| Clock set from an NTP server | With `ntp.server` in `config.json`, sets the TV's clock through its time service, hourly and when the TV switches on ([Network time](ntp.md)) | Emptying `ntp.server`. The clock stays as set until LG's next sync |
 
 ## Changes that stay
 

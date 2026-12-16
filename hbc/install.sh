@@ -281,6 +281,8 @@ if [ -n "$have" ]; then
   rm -f "$D/native/cleantv-service" "$D"/cleantv.log "$D"/cleantv.log.1 "$D"/cleantv.restarts \
     "$D"/adblock_hosts "$D"/discovery.json "$D"/oled.json "$D"/last_app.json "$D"/remote-battery.json \
     "$D"/*.last-good "$HOOKDIR"/../cleantv-boot.log "$HOOKDIR"/../cleantv-boot.log.old
+  # The page's parts before 1.8.1, which now come as one built file.
+  rm -rf "$D/assets/ui" "$D/assets/ui.html"
   result upgraded
 else
   result installed

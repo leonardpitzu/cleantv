@@ -9,22 +9,16 @@ namespace cleantv {
 namespace daemon {
 class HttpStaticAssets {
   public:
-    // root holds ui.html and the ui/ folder it names.
+    // root holds ui.html.gz, the TV app's page as tools/build_page.py builds it.
     explicit HttpStaticAssets(std::string root);
-    // Answers / with the TV app's page, its parts inline; false for any other path.
+    // Answers / with the page; false for any other path.
     bool handle(HttpExchange &exchange) const;
 
   private:
-    bool loadUi(std::shared_ptr<const std::string> &page,
-                std::shared_ptr<const std::string> &gzipPage,
-                std::string &missing) const;
+    std::shared_ptr<const std::string> page() const;
     std::string root_;
-    mutable std::mutex uiMutex_;
-    mutable bool uiLoaded_ = false;
-    mutable bool uiAvailable_ = false;
-    mutable std::shared_ptr<const std::string> uiPage_;
-    mutable std::shared_ptr<const std::string> uiGzipPage_;
-    mutable std::string uiMissing_;
+    mutable std::mutex pageMutex_;
+    mutable std::shared_ptr<const std::string> page_;
 };
 } // namespace daemon
 } // namespace cleantv

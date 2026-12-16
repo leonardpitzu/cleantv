@@ -362,14 +362,6 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
                                                  entity["id"].string()));
     }
 
-    // Entities the last release dropped, cleared for a TV updated from the one before.
-    static const char *const retired[][2] = {
-        // PicCap support and the watch history dropped (1.5.0).
-        {"switch", "piccap"}, {"sensor", "watch_time"}
-    };
-    for (const auto &entity : retired)
-        batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));
-
     for (const Json &item : templates.items()) {
         const std::string type = item["type"].string();
         const std::string id = item["id"].string();

@@ -1,5 +1,5 @@
-// The TV app's page is assembled once, on the first request for /, with its
-// stylesheet and scripts inline; nothing else under the assets folder is served.
+// The TV app's page is read once, as tools/build_page.py built it, and served
+// gzipped; nothing else under the assets folder is served.
 #include "daemon/http_server.hpp"
 #include "daemon/http_static_assets.hpp"
 #include <cstdio>
@@ -63,39 +63,31 @@ int main() {
         HttpStaticAssets assets(root);
         const Answer missing = get(assets, "/", false);
         check(missing.handled && missing.status == 503, "a missing page answers 503");
-        check(has(missing.body, "ui.html"), "the 503 names the missing file");
+        check(has(missing.body, "ui.html.gz"), "the 503 names the missing file");
     }
 
-    put(root + "/ui.html",
-        "<!doctype html><html><head>\n<link rel=\"stylesheet\" href=\"/assets/ui/app.css\">\n</head><body>\n"
-        "<script src=\"/assets/ui/app.js\"></script>\n</body></html>\n");
+    put(root + "/ui.html.gz", "<!doctype html>not gzipped\n");
     {
         HttpStaticAssets assets(root);
-        const Answer part = get(assets, "/", false);
-        check(part.status == 503 && has(part.body, "ui/app.css"), "a missing part answers 503 naming it");
+        check(get(assets, "/", false).status == 503, "a page that is not gzip answers 503");
     }
 
-    put(root + "/ui/app.css", "body{color:red}\n");
+    const std::string zippedPage("\x1f\x8b\x08\x00page", 8);
+    put(root + "/ui.html.gz", zippedPage);
     put(root + "/ui/app.js", "var cleanTvScript = 1;\n");
-    put(root + "/ui/secret.txt", "not served\n");
-    put(root + "/google-tv/pages/setup/index.html", "old page\n");
+    put(root + "/ui.html", "old page\n");
     HttpStaticAssets assets(root);
 
     const Answer page = get(assets, "/", false);
-    check(page.handled && page.status == 200, "/ answers 200");
-    check(has(page.body, "<style>\nbody{color:red}\n</style>"), "the stylesheet is inline");
-    check(has(page.body, "<script>\nvar cleanTvScript = 1;\n</script>"), "the script is inline");
-    check(!has(page.body, "/assets/ui/"), "no part is left to fetch");
+    check(page.handled && page.status == 200 && page.body == zippedPage,
+          "/ answers 200 with the built page as it is");
+    check(gzipped(get(assets, "/", true).body), "the page is gzipped either way");
 
     const Answer index = get(assets, "/index.html", false);
     check(index.status == 200 && index.body == page.body, "/index.html is the same page");
 
-    const Answer zipped = get(assets, "/", true);
-    check(zipped.status == 200 && gzipped(zipped.body), "the page is gzipped when the client accepts it");
-
-    const char *const notServed[] = {"/assets/ui/app.js", "/assets/ui/secret.txt", "/assets/ui.html",
-                                     "/assets/google-tv/pages/setup/index.html", "/ui.html",
-                                     "/assets/../ui.html"};
+    const char *const notServed[] = {"/assets/ui/app.js", "/assets/ui.html", "/ui.html.gz",
+                                     "/ui.html", "/assets/../ui.html.gz"};
     for (const char *uri : notServed) {
         const Answer other = get(assets, uri, false);
         check(!other.handled, (std::string("not served: ") + uri).c_str());

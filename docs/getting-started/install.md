@@ -103,7 +103,6 @@ the app's MQTT tab; the rest are set in the file, followed by
 | `device.id`, `device.name` | `lg_tv`, `LG webOS TV` | The MQTT device id and the name Home Assistant shows |
 | `panel` | detected | `"oled"` or `"lcd"`, where detection gets the panel wrong |
 | `logging.level` | `"info"` | `"quiet"`, `"info"` or `"debug"` |
-| `ntp` | off | A time server for the TV's clock ([Network time](../administration/ntp.md)) |
 | `allowNetworkDebugger` | `false` | Leaves Developer Mode's DevTools port 9998 open to the network |
 
 The server's log is `/tmp/cleantv/cleantv.log`; the boot hook's is

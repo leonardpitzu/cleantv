@@ -1,4 +1,5 @@
 """Runtime ABI/package contracts and Homebrew install/upgrade behavior."""
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -91,11 +92,13 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual((info["id"], info["version"], info["type"]),
                              ("io.github.leonardpitzu.cleantv", "9.1.0", "web"))
             self.assertTrue((app / "icon80.png").is_file() and (app / "icon130.png").is_file())
-            # The app's page, its scripts inline, and nothing of the old dashboard.
-            ui = (app / "payload/cleantv/assets/ui.html").read_text()
-            self.assertNotIn('<script src="/assets/ui/', ui)
-            self.assertFalse((app / "payload/cleantv/assets/ui/app.js").exists())
-            self.assertTrue((app / "payload/cleantv/assets/ui/app.css").is_file())
+            # The app's page as one gzipped file, its parts inline, and nothing else.
+            ui = gzip.decompress((app / "payload/cleantv/assets/ui.html.gz").read_bytes()).decode()
+            self.assertIn("<style>", ui)
+            self.assertIn("var TABS", ui)
+            self.assertNotIn("/assets/", ui)
+            self.assertEqual(sorted(p.name for p in (app / "payload/cleantv/assets").iterdir()),
+                             ["ui.html.gz"])
             self.assertFalse((app / "payload/cleantv/assets/dashboard-app").exists())
             # A missing build must fail locally, before SSH or telnet to the supplied address.
             deploy = subprocess.run(["bash", str(ROOT / "lifecycle/deploy.sh"),

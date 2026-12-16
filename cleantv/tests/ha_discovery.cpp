@@ -108,10 +108,7 @@ int main(int argc, char **argv) {
     }
     check(baseline.publish.size() == 69,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear == std::vector<std::string>({
-              "homeassistant/switch/lg_tv/piccap/config",
-              "homeassistant/sensor/lg_tv/watch_time/config"}),
-          "the entities the last release dropped were not cleared");
+    check(baseline.clear.empty(), "baseline discovery cleared an entity");
     check(baseline.publish.front().topic ==
               "homeassistant/sensor/lg_tv/system_health/config",
           "baseline discovery topic changed");
@@ -139,8 +136,7 @@ int main(int argc, char **argv) {
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 2,
-          "withheld and retired discovery topics were not scheduled for cleanup");
+    check(filtered.clear.empty(), "an entity the filters keep was scheduled for cleanup");
     // The Input select: connected inputs by the TV's names, Live TV, the apps
     // to watch with (no LG utilities, cleanTV or Homebrew Channel), Home; each once.
     HaDiscoveryOptions sources;

@@ -9,8 +9,9 @@ Each fails silently, which is why they are checked rather than remembered:
     nothing to notice. The entities are read from the discovery golden
     (cleantv/tests/fixtures/ha-golden.json), which the native-ha-golden test
     holds equal to what the daemon publishes.
-  * cleantv/lifecycle/deploy.sh copies a hardcoded FILES list. A file added
-    to cleantv/web and left out of it is simply never installed.
+  * cleantv/tools/build_page.py builds the installed page from the parts
+    cleantv/web/ui.html names. A file added to cleantv/web and not named
+    there is simply never installed.
   * docs/api/apps.json is the Homebrew Channel repository. An app id or title
     that differs from hbc/app/appinfo.json, or a manifestUrl that names
     another file than the one releases carry, leaves the Channel offering
@@ -29,7 +30,6 @@ problems = []
 # | `sensor` | `sensor.lg_tv_soc_temperature` | SoC Temperature | ... |
 ROW = re.compile(r'^\|\s*`(\w+)`\s*\|\s*`(\w+)\.lg_tv_(\w+)`', re.M)
 GOLDEN = root / 'cleantv' / 'tests' / 'fixtures' / 'ha-golden.json'
-DEPLOY = root / 'cleantv' / 'lifecycle' / 'deploy.sh'
 REPOSITORY = root / 'docs' / 'api' / 'apps.json'
 APPINFO = root / 'hbc' / 'app' / 'appinfo.json'
 
@@ -68,25 +68,16 @@ def check_entities(in_code, in_doc):
         problems.append('%s: no entity rows found - has the table changed shape?' % where)
 
 
-def check_deploy():
-    where = str(DEPLOY.relative_to(root))
-    deploy = DEPLOY.read_text(encoding='utf-8')
-    m = re.search(r'^FILES="(.*?)"', deploy, re.S | re.M)
-    if not m:
-        problems.append('%s: no FILES list found' % where)
-        return set()
-    listed = {f for f in m.group(1).replace('\\\n', ' ').split() if f.startswith('assets/')}
-    on_disk = set()
-    # The TV app is installed from cleantv/web (deploy.sh maps assets/ui*).
+def check_page_parts():
+    """Every file under cleantv/web is ui.html or a part ui.html names."""
     web = root / 'cleantv' / 'web'
-    if web.exists():
-        for f in web.rglob('*'):
-            if f.is_file():
-                on_disk.add('assets/' + str(f.relative_to(web)))
-    for missing in sorted(on_disk - listed):
-        problems.append('%s: %s is not in FILES, so it is never installed' % (where, missing))
-    for gone in sorted(listed - on_disk):
-        problems.append('%s: FILES lists %s, which does not exist' % (where, gone))
+    page = (web / 'ui.html').read_text(encoding='utf-8')
+    named = set(re.findall(r'"/assets/(ui/[\w./-]+)"', page))
+    on_disk = {str(f.relative_to(web)) for f in web.rglob('*') if f.is_file()} - {'ui.html'}
+    for missing in sorted(on_disk - named):
+        problems.append('cleantv/web/ui.html: does not name %s, so it is never installed' % missing)
+    for gone in sorted(named - on_disk):
+        problems.append('cleantv/web/ui.html: names %s, which does not exist' % gone)
     return on_disk
 
 
@@ -111,11 +102,11 @@ def check_repository():
 in_code = published()
 in_doc = documented()
 check_entities(in_code, in_doc)
-assets = check_deploy()
+parts = check_page_parts()
 check_repository()
 
 for p in problems:
     print(p)
-print('%d entities published, %d documented, %d assets in FILES, %d problem%s'
-      % (len(in_code), len(in_doc), len(assets), len(problems), '' if len(problems) == 1 else 's'))
+print('%d entities published, %d documented, %d page parts, %d problem%s'
+      % (len(in_code), len(in_doc), len(parts), len(problems), '' if len(problems) == 1 else 's'))
 sys.exit(1 if problems else 0)

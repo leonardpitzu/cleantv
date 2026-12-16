@@ -4,7 +4,7 @@
 
 namespace cleantv {
 
-// Milliseconds since the epoch. The wall clock moves when NTP or the TV sets it, so intervals
+// Milliseconds since the epoch. The wall clock moves when the TV sets it, so intervals
 // are measured with monotonicMilliseconds.
 long long wallMilliseconds();
 long long monotonicMilliseconds();

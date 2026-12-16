@@ -57,8 +57,8 @@ off is asked only for its power state.
 `native-csrf-policy` holds every route that changes something to its
 JSON-only rule, and `native-ui-suites` runs `cleantv/tests/ui/`: the TV app's
 markup and script agree on element ids and the five tabs, every route the
-script calls is in the manifest, and the page loads nothing the daemon does not
-put inline.
+script calls is in the manifest, and the page loads nothing the build does not
+put inline (`cleantv/tools/build_page.py`).
 
 Real captured TV data is in `cleantv/tests/fixtures/tv/`: stats from a B8
 (webOS 4), a CX (webOS 5), a G4 and a C4 (webOS 9).

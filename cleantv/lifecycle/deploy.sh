@@ -75,7 +75,7 @@ STAGE=/var/lib/cleantv/.deploy     # on the TV; beside the install so moves are 
 # Every file the TV needs besides the runtime (native/), the boot hook and the
 # app's launcher (app/), which are added below. scripts/build-ipk.py reads this
 # list too.
-FILES="cleantvctl install-app.sh assets/ui.html assets/ui/app.css assets/ui/app.js"
+FILES="cleantvctl install-app.sh assets/ui.html.gz"
 
 for t in tar base64 fold; do
   command -v "$t" >/dev/null 2>&1 && continue
@@ -96,12 +96,9 @@ mkdir -p "$WORK/b"
 for f in $FILES; do
   mkdir -p "$WORK/b/$(dirname "$f")"
   case "$f" in
-    assets/ui.html) source="$ROOT/web/ui.html" ;;
-    assets/ui/*) source="$ROOT/web/${f#assets/}" ;;
-    assets/*) source="$ROOT/$f" ;;
-    *) source="$DIR/$f" ;;
+    assets/ui.html.gz) python3 "$ROOT/tools/build_page.py" "$WORK/b/$f" ;;
+    *) cp "$DIR/$f" "$WORK/b/$f" ;;
   esac
-  cp "$source" "$WORK/b/$f"
 done
 cp "$DIR/50-cleantv.sh" "$WORK/b/50-cleantv.sh"
 cp "$ROOT/VERSION" "$WORK/b/VERSION"   # what the Homebrew Channel installer compares with its own
@@ -200,6 +197,8 @@ chmod +x "\$D/cleantvctl"
 rm -f "\$D/native/cleantv-service" "\$D"/cleantv.log "\$D"/cleantv.log.1 "\$D"/cleantv.restarts \\
   "\$D"/adblock_hosts "\$D"/discovery.json "\$D"/oled.json "\$D"/last_app.json "\$D"/remote-battery.json \\
   "\$D"/*.last-good /var/lib/webosbrew/cleantv-boot.log /var/lib/webosbrew/cleantv-boot.log.old
+# The page's parts before 1.8.1, which now come as one built file.
+rm -rf "\$D/assets/ui" "\$D/assets/ui.html"
 if [ -f "\$D/native/cleantv-daemon" ]; then
   chmod 755 "\$D/native/cleantv-daemon" || fail "could not make native runtimes executable"
 fi

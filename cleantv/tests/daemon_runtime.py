@@ -26,7 +26,7 @@ import unittest
 # Every module starts by default. Their own Luna and iptables calls would land
 # in the calls these tests record, so they are off here and a test switches on
 # the ones it is about; tests/update_blocker.cpp and the module tests cover them.
-MODULE_SWITCHES = ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_NTP",
+MODULE_SWITCHES = ("CLEANTV_STATE", "CLEANTV_MQTT",
                    "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK")
 for _switch in MODULE_SWITCHES:
     os.environ[_switch] = "0"
@@ -1730,13 +1730,15 @@ class DaemonRuntimeTests(unittest.TestCase):
                         process.communicate(timeout=3)
     def test_front_door_auth_routes_and_shutdown(self):
         binary = Path(sys.argv[1]).resolve()
-        sourceAssets = Path(__file__).resolve().parents[1] / "web"
+        buildPage = Path(__file__).resolve().parents[1] / "tools" / "build_page.py"
 
         port = unused_port_pair()
         with tempfile.TemporaryDirectory(prefix="cleantv-front-door-") as folder:
             root = Path(folder)
             assetsRoot = root / "assets"
-            shutil.copytree(str(sourceAssets), str(assetsRoot))
+            (assetsRoot / "ui").mkdir(parents=True)
+            subprocess.run([sys.executable, str(buildPage), str(assetsRoot / "ui.html.gz")],
+                           check=True)
             outside = root / "outside.js"
             outside.write_text("must not be served through an assets symlink")
             (assetsRoot / "ui" / "escape.js").symlink_to(outside)
@@ -1853,29 +1855,14 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertFalse(answered["ok"])
                 self.assertEqual(answered["error"], "unknown action")
 
-                # The first load builds and compresses the page: 0.1 s here, 3 s under ASan
-                # with libc++, about 40 s with libstdc++'s slower std::regex.
-                response = urlopen("http://127.0.0.1:%d/" % port, timeout=120)
-                page = response.read().decode("utf-8")
+                response = urlopen("http://127.0.0.1:%d/" % port, timeout=3)
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers.get("Cache-Control"), "no-store")
-                self.assertNotIn('<link rel="stylesheet" href="/assets/ui/', page)
-                self.assertNotIn('<script src="/assets/ui/', page)
+                self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
+                page = gzip.decompress(response.read()).decode("utf-8")
+                self.assertNotIn("/assets/ui/", page)
                 self.assertIn("<style>", page)
                 self.assertIn("<script>\n", page)
-                self.assertNotIn("ui.css", page)
-
-                compressedRequest = Request("http://127.0.0.1:%d/" % port,
-                                            headers={"Accept-Encoding": "gzip;q=0.5"})
-                response = urlopen(compressedRequest, timeout=3)
-                self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
-                self.assertEqual(response.headers.get("Vary"), "Accept-Encoding")
-                self.assertIn("<style>", gzip.decompress(response.read()).decode("utf-8"))
-                uncompressedRequest = Request("http://127.0.0.1:%d/" % port,
-                                              headers={"Accept-Encoding": "gzip;q=0"})
-                response = urlopen(uncompressedRequest, timeout=3)
-                self.assertIsNone(response.headers.get("Content-Encoding"))
-                self.assertIn("<style>", response.read().decode("utf-8"))
 
                 self.assertIn('id="tab-updates"', page)
 
@@ -1895,7 +1882,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 assertRejectedPost("/api/updates", "text/plain", "http://127.0.0.1:%d" % port, 415)
                 assertRejectedPost("/api/updates", "application/json", "http://evil.example", 403)
 
-                # The page is served inline; no asset path is served, a symlink out least of all.
+                # Only the page is served; no asset path, a symlink out least of all.
                 assertNotFound("/assets/ui/escape.js")
 
                 request = Request("http://127.0.0.1:%d/api/updates" % port, data=b"{}",

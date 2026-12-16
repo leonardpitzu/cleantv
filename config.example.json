@@ -23,11 +23,6 @@
   "logging": {
     "level": "info"
   },
-  "ntp": {
-    "enabled": false,
-    "server": "",
-    "port": 123
-  },
   "allowNetworkDebugger": false,
   "device": {
     "id": "lg_tv",

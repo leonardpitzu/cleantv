@@ -16,7 +16,7 @@
       "csrf": "not applicable",
       "bodyLimit": {"max": null, "unit": "not enforced"},
       "owner": "native",
-      "notes": "The daemon assembles the TV app's page from web/ui.html, its stylesheet and scripts under web/ui/ inline, and serves it gzipped and uncached. Nothing else under the assets folder is served."
+      "notes": "The TV app's page, built at packaging time from web/ui.html with its stylesheet and scripts inline (tools/build_page.py) and installed as assets/ui.html.gz; served as it is, gzipped and uncached. Nothing else under the assets folder is served."
     },
     {
       "paths": ["/api/caps"],

@@ -22,15 +22,18 @@ flowchart TD
 Paths are from the repository root.
 
 - `cleantv/src/daemon/main.cpp` - entry point: config, wiring the modules
-  together, the MQTT bridge, the state subscriptions, the update blocker's
-  timers and the heartbeat.
+  together, the state subscriptions, the update blocker's timers and the
+  heartbeat.
+- `cleantv/src/daemon/mqtt_bridge.cpp` - the MQTT side, over the core: the
+  broker connection, live state and telemetry, Home Assistant discovery, the
+  remote's buttons as events, and the commands that come in.
 - `cleantv/src/daemon/tv_core.cpp` - what the server does for the TV app and
   MQTT alike: the reads, settings, privacy and services changes, and the
   caches in front of LG's services; `control_actions.cpp` has one method per
   control command.
 - `cleantv/src/daemon/http_frontdoor.cpp` - every HTTP route and the loopback
-  check, over the core; `http_static_assets.cpp` puts `cleantv/web/ui/` back
-  inline into `ui.html`.
+  check, over the core; `http_static_assets.cpp` serves the TV app's page,
+  built and gzipped by `tools/build_page.py`.
 - `cleantv/src/daemon/` otherwise, one concern each: `update_blocker` (the
   firmware update block's layers), `adblock_manager` (the hosts table),
   `services_keeper` (background services held off), `devtools_firewall`,
@@ -38,7 +41,7 @@ Paths are from the repository root.
   the daemon's own bus connection or luna-send, and the spacing of child
   starts), `state_subscriptions` (live state), `stats_collector`
   (what the telemetry is built from), `mqtt_*` and `ha_*` (the MQTT client,
-  topics, Home Assistant discovery and telemetry), `ntp_client`.
+  topics, Home Assistant discovery and telemetry).
 - `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
   `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
   `config_settings`, `system_metrics`.
@@ -111,7 +114,7 @@ Paths are from the repository root.
   - `cleantv-daemon` composes these as a resident process with signal-driven
     shutdown; shutdown cancels Luna children before the event loop drains its
     workers. Each module has a `CLEANTV_<NAME>=0` switch (`STATE`, `MQTT`,
-    `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`, `LUNA_BUS`) so a
+    `SERVICES`, `UPDATE_BLOCK`, `LUNA_BUS`) so a
     test can run the daemon without it; all are on by default. A stand-in
     `luna-send` (`CLEANTV_LUNA_SEND`) keeps the bus off too.
 

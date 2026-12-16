@@ -35,7 +35,6 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NATIVE = os.path.join(ROOT, 'cleantv')
 LIFECYCLE = os.path.join(NATIVE, 'lifecycle')
-WEB = os.path.join(NATIVE, 'web')
 HBC = os.path.join(ROOT, 'hbc')
 DIST = os.path.join(ROOT, 'dist')
 
@@ -78,32 +77,17 @@ def read(path):
         return f.read()
 
 
-# The app's scripts, which ui.html names and the server puts back inline when it
-# serves the page (http_static_assets in the daemon). The package carries them
-# inline already: the Homebrew Channel's compatibility check reads every .js
-# file under the app, and one page in one file is all it needs to read.
-UI_SCRIPT = re.compile(r'^assets/ui/[\w-]+\.js$')
-UI_SCRIPTS_RUN = re.compile(r'(?:<script src="/assets/ui/[\w-]+\.js"></script>\n)+')
-
-
-def inline_ui_scripts(html):
-    """ui.html with its scripts in place, as the daemon serves it."""
-    def run(m):
-        names = re.findall(r'ui/[\w-]+\.js', m.group(0))
-        return '<script>\n' + ''.join(read(os.path.join(WEB, n)).decode('utf-8')
-                                       for n in names) + '</script>\n'
-    page, n = UI_SCRIPTS_RUN.subn(run, html.decode('utf-8'))
-    if not n:
-        sys.exit('assets/ui.html names no scripts to put inline')
-    return page.encode('utf-8')
+def load_tool(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, 'cleantv/tools', name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def stage(app, ver, native_build=None):
     """Lay out the app directory ares-package is given."""
     native_build = native_build or os.path.join(ROOT, 'cleantv/build-webos')
-    spec = importlib.util.spec_from_file_location('runtime_payload', os.path.join(ROOT, 'cleantv/tools/runtime_payload.py'))
-    runtime = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(runtime)
+    runtime = load_tool('runtime_payload')
     runtime.stage(native_build, os.path.join(app, 'payload/cleantv/native'))
     info = appinfo()
     info['version'] = ver
@@ -119,21 +103,19 @@ def stage(app, ver, native_build=None):
         put(os.path.join(app, icon), read(os.path.join(HBC, 'app', icon)), 0o644)
     put(os.path.join(app, 'payload', 'install.sh'), read(os.path.join(HBC, 'install.sh')), 0o755)
 
-    payload = [rel for rel in deploy_files() + ['50-cleantv.sh'] if not UI_SCRIPT.match(rel)]
+    payload = deploy_files() + ['50-cleantv.sh']
     # The version the Homebrew installer compares with the installed one.
     put(os.path.join(app, 'payload', 'cleantv', 'VERSION'), (ver + '\n').encode(), 0o644)
     for rel in payload:
-        if rel == 'assets/ui.html':
-            src = os.path.join(WEB, 'ui.html')
-        elif rel.startswith('assets/ui/'):
-            src = os.path.join(WEB, rel[len('assets/'):])
-        elif rel.startswith('assets/'):
-            src = os.path.join(NATIVE, rel)
+        if rel == 'assets/ui.html.gz':
+            # One gzipped file: the Homebrew Channel's compatibility check reads
+            # every .js file under the app, and this leaves it none to read.
+            data = load_tool('build_page').build()
         else:
             src = os.path.join(LIFECYCLE, rel)
-        if not os.path.isfile(src):
-            sys.exit('deploy.sh lists %s, which does not exist' % rel)
-        data = inline_ui_scripts(read(src)) if rel == 'assets/ui.html' else read(src)
+            if not os.path.isfile(src):
+                sys.exit('deploy.sh lists %s, which does not exist' % rel)
+            data = read(src)
         put(os.path.join(app, 'payload', 'cleantv', rel), data,
             0o755 if EXECUTABLE.search(rel) else 0o644)
     return sum(len(names) for _, _, names in os.walk(app))

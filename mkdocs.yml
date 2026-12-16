@@ -51,7 +51,6 @@ nav:
       - Security: administration/security.md
       - What LG's ACR does: administration/acr.md
       - What it changes on the TV: administration/tv-changes.md
-      - Network time (NTP): administration/ntp.md
   - Development:
       - Contributing: development/contributing.md
       - Testing and CI: development/testing.md

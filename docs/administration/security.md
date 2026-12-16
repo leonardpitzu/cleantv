@@ -100,8 +100,3 @@ but no longer authenticates the broker.
 **3. Network segmentation.** A VLAN on which the TV can reach only the broker
 is sound defence in depth, but it does not replace the ACL: the TV must reach
 the broker, so a stolen credential still works from inside the segment.
-
-## NTP
-
-NTP is neither encrypted nor authenticated. Anything that can answer in the
-time server's place can set the TV's clock. Use it only on a trusted network.

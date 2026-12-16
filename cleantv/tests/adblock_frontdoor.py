@@ -59,7 +59,7 @@ class AdBlockFrontDoorTests(unittest.TestCase):
             environment["CLEANTV_LUNA_SEND"] = str(fake_luna)
             environment["CLEANTV_DATA_DIR"] = str(data)
             # The modules' own Luna and iptables calls are not this test's subject.
-            for switch in ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_NTP",
+            for switch in ("CLEANTV_STATE", "CLEANTV_MQTT",
                            "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK"):
                 environment[switch] = "0"
             environment["CLEANTV_FAKE_LUNA_MODE"] = "adblock"

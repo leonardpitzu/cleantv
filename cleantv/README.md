@@ -17,7 +17,8 @@ src/domain/      Raw TV values as display strings, server-side messages
 src/service/     The logic the daemon calls, testable without a TV
 tests/           Unit tests, the daemon against a stand-in luna-send, contract and UI checks
 third_party/     CivetWeb (a submodule at an upstream release), json-c, the ad blocker's domain lists and SDK runtime notices
-tools/           runtime_payload.py, which stages the ARM runtime and its manifest
+tools/           runtime_payload.py, which stages the ARM runtime and its manifest;
+                 build_page.py, which builds the TV app's page
 ```
 
 ## Build and test
