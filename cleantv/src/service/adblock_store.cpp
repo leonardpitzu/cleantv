@@ -35,9 +35,11 @@ const char *const kAirplayKeyFlagPath = "/tmp/mfi_key_requested";
 // The folder of ours inside it: what tells our own hold apart from the TV's.
 const char *const kAirplayKeyFolder = "cleantv";
 
+// Written in place, not renamed over: the file is bound over /etc/hosts, and a
+// rename would leave the mount on the old file.
 bool writeInPlace(const std::string &path, const std::string &contents,
                   std::string *error) {
-    const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    const int descriptor = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
     if (descriptor < 0) {
         if (error)
             *error = systemError("open", path);
@@ -103,6 +105,27 @@ std::string cleanFilename(const Json &value) {
     return firstCharacters(name, 120);
 }
 
+// Root binds the table over /etc/hosts, so its folder in /tmp must be the
+// server's own: a real directory, owned by the server's user, that no one else
+// can write to. Otherwise anyone who made /tmp/cleantv first would choose the
+// TV's hosts table.
+bool ensureOwnDirectory(const std::string &path, std::string *error) {
+    if (!ensureDirectory(path, error, 0755))
+        return false;
+    struct stat info;
+    if (::lstat(path.c_str(), &info) != 0) {
+        if (error)
+            *error = systemError("inspect", path);
+        return false;
+    }
+    if (!S_ISDIR(info.st_mode) || info.st_uid != ::geteuid() || (info.st_mode & 022) != 0) {
+        if (error)
+            *error = path + " is not a folder only the server can write to";
+        return false;
+    }
+    return true;
+}
+
 Json failure(const std::string &message) {
     Json result = Json::object();
     result.set("ok", Json::flag(false));
@@ -112,10 +135,10 @@ Json failure(const std::string &message) {
 
 } // namespace
 
-AdBlockStore::AdBlockStore(std::string dataRoot, std::string systemRoot,
-                           AdBlockMountOperations mountOperations)
-    : dataRoot_(std::move(dataRoot)), systemRoot_(std::move(systemRoot)),
-      mountOperations_(std::move(mountOperations)) {
+AdBlockStore::AdBlockStore(std::string dataRoot, std::string tableDirectory,
+                           std::string systemRoot, AdBlockMountOperations mountOperations)
+    : dataRoot_(std::move(dataRoot)), tableDirectory_(std::move(tableDirectory)),
+      systemRoot_(std::move(systemRoot)), mountOperations_(std::move(mountOperations)) {
     if (!mountOperations_.bind)
         mountOperations_.bind = defaultBindMount;
     if (!mountOperations_.unmount)
@@ -130,6 +153,10 @@ std::string AdBlockStore::dataPath(const std::string &filename) const {
     if (dataRoot_.empty() || dataRoot_[dataRoot_.size() - 1] == '/')
         return dataRoot_ + filename;
     return dataRoot_ + "/" + filename;
+}
+
+std::string AdBlockStore::tablePath() const {
+    return tableDirectory_ + "/" + kTableFilename;
 }
 
 std::string AdBlockStore::mode() const {
@@ -321,10 +348,12 @@ bool AdBlockStore::writeHostsTable(const std::string &currentMode,
     const std::string contents = adBlockHostsTable(
         currentMode, country(), serverHost(), sdpGraceActive,
         tvUpdatesBlocked(), custom, foreign);
-    // Rebuilt at every start and clock change; the file is in flash, so an
-    // unchanged table is left alone.
-    const std::string path = dataPath(kTableFilename);
-    if (::access(path.c_str(), F_OK) == 0 && readText(path) == contents)
+    if (!ensureOwnDirectory(tableDirectory_, error))
+        return false;
+    // An unchanged table is left alone: rewriting it empties, for a moment, the
+    // /etc/hosts every program on the TV reads.
+    const std::string path = tablePath();
+    if (exists(path) && readText(path) == contents)
         return true;
     return writeInPlace(path, contents, error);
 }
@@ -333,7 +362,7 @@ bool AdBlockStore::applyHostsTable(bool sdpGraceActive, std::string *error) cons
     const std::string currentMode = mode();
     const bool mounted = tableMounted();
     const std::string hostsPath = rootedSystemPath(kHostsPath);
-    const std::string tablePath = dataPath(kTableFilename);
+    const std::string tablePath = this->tablePath();
     if (currentMode != "off" || tvUpdatesBlocked()) {
         if (!writeHostsTable(currentMode, sdpGraceActive,
                              currentForeignHostsLines(), error)) {
@@ -391,15 +420,20 @@ bool AdBlockStore::restoreAtBoot(bool sdpGraceActive, std::string *error) const 
     std::lock_guard<std::mutex> lock(mutex_);
     if (mode() == "off" && !tvUpdatesBlocked())
         return true;
-    if (!writeHostsTable(mode(), sdpGraceActive, currentForeignHostsLines(), error)) {
+    const std::vector<std::string> foreign = currentForeignHostsLines();
+    // A table mounted while this one's file does not exist is the one 1.6.0 and
+    // earlier kept in flash (/var/lib/cleantv/adblock_hosts), still bound after
+    // an upgrade. It is taken down so the table in RAM replaces it.
+    if (tableMounted() && !exists(tablePath()))
+        (void)mountOperations_.unmount(rootedSystemPath(kHostsPath));
+    if (!writeHostsTable(mode(), sdpGraceActive, foreign, error)) {
         if (error)
             *error = "could not write the hosts table: " + *error;
         return false;
     }
     if (tableMounted())
         return true;
-    if (!mountOperations_.bind(dataPath(kTableFilename),
-                               rootedSystemPath(kHostsPath))) {
+    if (!mountOperations_.bind(tablePath(), rootedSystemPath(kHostsPath))) {
         if (error)
             *error = "could not mount the hosts table";
         return false;

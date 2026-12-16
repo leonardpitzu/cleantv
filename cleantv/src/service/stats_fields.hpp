@@ -7,7 +7,7 @@
 namespace cleantv {
 namespace service {
 
-// The pure pieces of the /api/stats response: what a
+// The pure pieces of the telemetry: what a
 // Luna answer says, and nothing else. The collector that asks the TV and keeps
 // the caches is separate, so each of these runs against a fixed answer.
 

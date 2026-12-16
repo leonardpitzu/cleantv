@@ -15,7 +15,8 @@ class AdBlockManager {
   public:
     // mountOperations replaces the bind mount of the hosts table, for a test.
     AdBlockManager(EventLoop &loop, LunaClient &luna, std::string dataRoot,
-                   std::string systemRoot, Logger *logger = nullptr,
+                   std::string tableDirectory, std::string systemRoot,
+                   Logger *logger = nullptr,
                    service::AdBlockMountOperations mountOperations =
                        service::AdBlockMountOperations());
     AdBlockManager(const AdBlockManager &) = delete;

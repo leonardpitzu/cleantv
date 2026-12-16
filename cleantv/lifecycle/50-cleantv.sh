@@ -19,8 +19,9 @@ DAEMON_BIN=/var/lib/cleantv/native/cleantv-daemon
 export PATH="/bin:/sbin:/usr/bin:/usr/sbin:$PATH"
 
 # Nothing records a boot hook's output, so keep a short log of our own, in RAM
-# like the server's: it covers this boot only.
-mkdir -p /tmp/cleantv
+# like the server's: it covers this boot only. The ad-block table is bound from
+# the same folder over /etc/hosts, and the server refuses one others can write to.
+(umask 022; mkdir -p /tmp/cleantv)
 BOOTLOG=/tmp/cleantv/boot.log
 exec >>"$BOOTLOG" 2>&1
 # Each line carries the time since power-on, as the server's own log does, so

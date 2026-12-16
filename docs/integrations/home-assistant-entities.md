@@ -21,7 +21,7 @@ Every entity the TV publishes, by category. Which categories are published is se
 | `select` | `select.lg_tv_input` | Input | What to put on screen, in one list: the HDMI inputs with a device plugged in (by the names given them on the TV), Live TV, the installed apps for watching and listening (LG's own utilities, cleanTV and the Homebrew Channel left out), then Home. Each appears once; an app whose name is taken shows its ID in brackets. The list follows apps installed and devices plugged in, within 10 minutes while the TV is on. Shows the app or input on screen, or unknown for anything not listed. The `app_ids` attribute maps each option to its app ID |
 | `select` | `select.lg_tv_picture_mode` | Picture Mode | Switch profiles (ISF Dark/Bright, Cinema, Game, Standard) |
 | `select` | `select.lg_tv_energy_saving` | Energy Saving Step | `auto`, `off`, `min`, `med`, `max`, `screen_off` |
-| `select` | `select.lg_tv_sound_output` | Sound Output | Switch outputs (TV Speaker, HDMI ARC, Optical, Headphone) |
+| `select` | `select.lg_tv_sound_output` | Sound Output | Switch outputs (TV Speaker, HDMI ARC, Optical, Headphone, Bluetooth). Bluetooth connects the paired speaker first when none is connected |
 | `select` | `select.lg_tv_sleep_timer` | Sleep Timer | Off, 10, 30, 60, 90, 120 minutes |
 | `switch` | `switch.lg_tv_on_timer` | On Timer | LG's On Timer, with its time and repeat days as attributes. The time and days are set in LG's menu |
 | `switch` | `switch.lg_tv_off_timer` | Off Timer | LG's Off Timer, with its time and repeat days as attributes. The time and days are set in LG's menu |

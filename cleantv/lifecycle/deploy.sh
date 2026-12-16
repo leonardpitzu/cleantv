@@ -195,9 +195,10 @@ fi
 chmod 600 "\$D/config.json" 2>/dev/null
 chmod +x "\$D/cleantvctl"
 # The worker 1.5.0 shipped, which the watchdog's own scan replaced, and what
-# it kept in flash that now lives in /tmp/cleantv or nowhere.
+# it kept in flash that now lives in /tmp/cleantv or nowhere. The ad-block table
+# stays bound until the new server binds its own from /tmp/cleantv.
 rm -f "\$D/native/cleantv-service" "\$D"/cleantv.log "\$D"/cleantv.log.1 "\$D"/cleantv.restarts \\
-  "\$D"/discovery.json "\$D"/oled.json "\$D"/last_app.json "\$D"/remote-battery.json \\
+  "\$D"/adblock_hosts "\$D"/discovery.json "\$D"/oled.json "\$D"/last_app.json "\$D"/remote-battery.json \\
   "\$D"/*.last-good /var/lib/webosbrew/cleantv-boot.log /var/lib/webosbrew/cleantv-boot.log.old
 if [ -f "\$D/native/cleantv-daemon" ]; then
   chmod 755 "\$D/native/cleantv-daemon" || fail "could not make native runtimes executable"

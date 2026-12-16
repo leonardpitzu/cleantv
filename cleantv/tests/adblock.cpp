@@ -61,6 +61,7 @@ class TempTree {
             std::abort();
         root = created;
         data = root + "/data";
+        run = root + "/run";
         system = root + "/system";
         etc = system + "/etc";
         preferences = system + "/var/luna/preferences";
@@ -75,6 +76,8 @@ class TempTree {
 
     ~TempTree() {
         ::unlink((data + "/adblock_hosts").c_str());
+        ::unlink((run + "/adblock_hosts").c_str());
+        ::rmdir(run.c_str());
         ::unlink((data + "/adblock_enabled").c_str());
         ::unlink((data + "/adblock_custom.json").c_str());
         ::unlink((etc + "/hosts").c_str());
@@ -90,6 +93,7 @@ class TempTree {
 
     std::string root;
     std::string data;
+    std::string run;
     std::string system;
     std::string etc;
     std::string preferences;
@@ -121,24 +125,26 @@ void checkStore() {
         TempTree tree;
         const std::string hosts = tree.etc + "/hosts";
         writeFile(hosts, "127.0.0.1 localhost\n192.168.1.2 nas\n");
-        AdBlockStore store(tree.data, tree.system, fakeMountOperations());
+        AdBlockStore store(tree.data, tree.run, tree.system, fakeMountOperations());
         Json enabled = store.setMode("ads", true);
         check(enabled["ok"].boolean() && enabled["enabled"].boolean() &&
                   enabled["mode"].string() == "ads" && store.tableMounted(),
               "enabling ad blocking persists the mode and mounts the generated table");
         check(readFile(tree.data + "/adblock_enabled") == "ads" &&
-                  readFile(tree.data + "/adblock_hosts").find("192.168.1.2 nas") !=
+                  readFile(tree.run + "/adblock_hosts").find("192.168.1.2 nas") !=
                       std::string::npos,
               "mode and unrelated host entries are persisted");
+        check(::access((tree.data + "/adblock_hosts").c_str(), F_OK) != 0,
+              "the generated table is kept out of the settings folder in flash");
 
         Json full = store.setMode("full", true);
         check(full["ok"].boolean() && full["mode"].string() == "full" &&
-                  sinkholed(readFile(tree.data + "/adblock_hosts"), "ngfts.lge.com"),
+                  sinkholed(readFile(tree.run + "/adblock_hosts"), "ngfts.lge.com"),
               "changing tiers rewrites the mounted table without another bind mount");
 
         Json updateBlock = store.setTvUpdatesBlocked(true, true);
         check(updateBlock["ok"].boolean() && updateBlock["tvUpdatesBlocked"].boolean() &&
-                  sinkholed(readFile(tree.data + "/adblock_hosts"), "snu.lge.com"),
+                  sinkholed(readFile(tree.run + "/adblock_hosts"), "snu.lge.com"),
               "TV update blocking shares and refreshes the same table");
 
         Json customOptions = Json::parse(
@@ -146,12 +152,12 @@ void checkStore() {
         Json custom = store.setCustomHosts(customOptions, true);
         check(custom["ok"].boolean() && custom["custom"]["count"].number() == 1 &&
                   custom["custom"]["file"].string() == "mylist.txt" &&
-                  sinkholed(readFile(tree.data + "/adblock_hosts"), "mine.example.com"),
+                  sinkholed(readFile(tree.run + "/adblock_hosts"), "mine.example.com"),
               "custom host upload persists sanitized metadata and updates the active table");
         Json disabledCustom = store.setCustomHosts(
             Json::parse(R"({"enabled":false})"), true);
         check(disabledCustom["ok"].boolean() &&
-                  !sinkholed(readFile(tree.data + "/adblock_hosts"), "mine.example.com") &&
+                  !sinkholed(readFile(tree.run + "/adblock_hosts"), "mine.example.com") &&
                   readFile(tree.data + "/adblock_custom.json").find("mine.example.com") !=
                       std::string::npos,
               "disabling a custom list keeps it saved and removes its active entries");
@@ -168,19 +174,52 @@ void checkStore() {
         TempTree tree;
         const std::string hosts = tree.etc + "/hosts";
         writeFile(hosts, "127.0.0.1 localhost\n192.168.1.2 nas\n");
-        AdBlockStore store(tree.data, tree.system, fakeMountOperations());
+        AdBlockStore store(tree.data, tree.run, tree.system, fakeMountOperations());
         check(store.setMode("ads", true)["ok"].boolean(),
               "the foreign-host preservation fixture mounts");
         std::ofstream mountedHosts(hosts.c_str(), std::ios::out | std::ios::app);
         mountedHosts << "10.0.0.5 another-device\n";
         mountedHosts.close();
         Json disabled = store.setMode("off", true);
-        const std::string table = readFile(tree.data + "/adblock_hosts");
+        const std::string table = readFile(tree.run + "/adblock_hosts");
         check(disabled["ok"].boolean() && !disabled["enabled"].boolean() &&
                   store.tableMounted() &&
                   table.find("10.0.0.5 another-device") != std::string::npos &&
                   !sinkholed(table, "ad.lgsmartad.com"),
               "disabling preserves foreign mappings added while the table was mounted");
+    }
+    {
+        // An upgrade from 1.6.0: its table, in the settings folder, is still bound.
+        TempTree tree;
+        const std::string hosts = tree.etc + "/hosts";
+        writeFile(hosts, "127.0.0.1 localhost\n192.168.1.2 nas\n");
+        writeFile(tree.data + "/adblock_enabled", "ads");
+        const AdBlockMountOperations mounts = fakeMountOperations();
+        writeFile(tree.data + "/adblock_hosts",
+                  "127.0.0.1 localhost\n192.168.1.2 nas\n\n"
+                  "# LG Ad & Telemetry Blackhole (lg-webos-dashboard)\n0.0.0.0\told.example\n");
+        check(mounts.bind(tree.data + "/adblock_hosts", hosts), "the old table is bound");
+        AdBlockStore store(tree.data, tree.run, tree.system, mounts);
+        std::string error;
+        check(store.restoreAtBoot(true, &error), "an upgraded start restores the table: " + error);
+        const std::string table = readFile(tree.run + "/adblock_hosts");
+        check(readFile(hosts) == table && !sinkholed(readFile(hosts), "old.example") &&
+                  sinkholed(table, "ad.lgsmartad.com") &&
+                  table.find("192.168.1.2 nas") != std::string::npos,
+              "the table in RAM replaces the one left bound from flash, keeping foreign lines");
+        check(mounts.unmount(hosts) && readFile(hosts).find("LG Ad") == std::string::npos,
+              "the old table is unmounted rather than stacked under the new one");
+    }
+    {
+        TempTree tree;
+        const std::string hosts = tree.etc + "/hosts";
+        writeFile(hosts, "127.0.0.1 localhost\n");
+        check(::mkdir(tree.run.c_str(), 0777) == 0 && ::chmod(tree.run.c_str(), 0777) == 0,
+              "the shared folder fixture");
+        AdBlockStore store(tree.data, tree.run, tree.system, fakeMountOperations());
+        check(!store.setMode("ads", true)["ok"].boolean() && !store.tableMounted() &&
+                  ::access((tree.run + "/adblock_hosts").c_str(), F_OK) != 0,
+              "a table folder others can write to is refused");
     }
 }
 } // namespace

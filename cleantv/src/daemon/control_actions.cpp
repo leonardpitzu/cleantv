@@ -1,5 +1,5 @@
-// /api/control and the MQTT commands: one method per action, found by name.
-#include "daemon/http_frontdoor.hpp"
+// The control commands of the TV app and MQTT: one method per action, found by name.
+#include "daemon/tv_core.hpp"
 #include "core/files.hpp"
 #include "core/text.hpp"
 #include "daemon/adblock_manager.hpp"
@@ -90,7 +90,7 @@ const Switch kSwitches[] = {
 // returns the answer; the ones that change the TV end in settle().
 class ControlActions {
   public:
-    ControlActions(const HttpFrontDoor &door, const Json &value) : door_(door), value_(value) {}
+    ControlActions(const TvCore &core, const Json &value) : core_(core), value_(value) {}
     Json run(const std::string &action);
 
   private:
@@ -99,10 +99,11 @@ class ControlActions {
         std::string error;             // in the answer when the action failed
         Json extra = Json::object();   // further members of the answer
         bool settingsTouched = false;  // the LG settings cache is dropped even on a failure
+        bool unconfirmed = false;      // accepted, but the TV does not show the change yet
     };
     using Handler = Json (ControlActions::*)();
 
-    LunaClient &luna() const { return door_.luna_; }
+    LunaClient &luna() const { return core_.luna_; }
     Json settle(const std::string &description, const Result &result) const;
     Json settle(const std::string &description, bool ok) const {
         Result result;
@@ -115,6 +116,7 @@ class ControlActions {
                   const std::function<bool()> &press, LunaReply &reply) const;
     Json volumeAnswer(const std::string &description, bool ok, const LunaReply &reply) const;
     bool soundRoute(std::string &route) const;
+    void connectBluetoothSpeaker() const;
     void readPlayState(std::string &playState, std::string &playerType) const;
     Json switchSetting(const Switch &setting);
     Json screen(bool off);
@@ -153,7 +155,7 @@ class ControlActions {
                           const Json &result) const;
     Json adBlock();
 
-    const HttpFrontDoor &door_;
+    const TvCore &core_;
     const Json value_;
 };
 
@@ -198,16 +200,17 @@ Json ControlActions::run(const std::string &action) {
         if (action == setting.action) return switchSetting(setting);
     if (action == "adblock" || action == "setAdBlock")
         return adBlock();
-    door_.invalidateLgSettingsCache();
+    core_.invalidateLgSettingsCache();
     return failure("unknown action");
 }
 
 Json ControlActions::settle(const std::string &description, const Result &result) const {
-    if (door_.logger_)
-        door_.logger_->info("control: " + description +
-                            (result.ok ? " applied" : " refused or unavailable"));
-    if (result.ok || result.settingsTouched) door_.invalidateLgSettingsCache();
-    if (result.ok) door_.invalidatePrivacyCache();
+    if (core_.logger_)
+        core_.logger_->info("control: " + description +
+                            (!result.ok ? " refused or unavailable"
+                             : result.unconfirmed ? " accepted, not yet in effect" : " applied"));
+    if (result.ok || result.settingsTouched) core_.invalidateLgSettingsCache();
+    if (result.ok) core_.invalidatePrivacyCache();
     Json answer = Json::object({{"ok", Json::flag(result.ok)}});
     if (!result.ok && !result.error.empty()) answer.set("error", Json::text(result.error));
     for (const std::string &key : result.extra.keys())
@@ -218,7 +221,7 @@ Json ControlActions::settle(const std::string &description, const Result &result
 bool ControlActions::command(const std::string &action, const std::string &uri,
                              const Json &payload, const std::string &resource,
                              LunaReply &reply) const {
-    return door_.sendCommand(CommandPolicySpec(action, uri, resource, kCommandTimeout, payload),
+    return core_.sendCommand(CommandPolicySpec(action, uri, resource, kCommandTimeout, payload),
                              reply);
 }
 
@@ -226,8 +229,8 @@ bool ControlActions::command(const std::string &action, const std::string &uri,
 bool ControlActions::pressKey(const std::string &action, milliseconds timeout,
                               const std::function<bool()> &press, LunaReply &reply) const {
     const CommandPolicySpec spec(action, "native/input/writeKey", "remote-input", timeout);
-    const CommandDecision decision = door_.commandPolicy_->executeLocal(
-        spec, door_.controlPolicy(), false, press, reply);
+    const CommandDecision decision = core_.commandPolicy_->executeLocal(
+        spec, core_.controlPolicy(), false, press, reply);
     return decision.kind == CommandDecisionKind::Allowed &&
            reply.response["returnValue"].boolean();
 }
@@ -250,14 +253,14 @@ Json ControlActions::volumeAnswer(const std::string &description, bool ok,
                                   const LunaReply &reply) const {
     const bool answered = !reply.timedOut && reply.error.empty() && reply.response.isObject();
     if (answered && service::volumeScenarioUnsupported(reply.response)) {
-        door_.statsCollector()->noteVolumeRefused();
+        core_.statsCollector()->noteVolumeRefused();
         return Json::object({{"ok", Json::flag(false)}});
     }
     return settle(description, ok);
 }
 
 Json ControlActions::volume() {
-    std::lock_guard<std::mutex> lock(door_.volumeControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.volumeControlMutex_);
     const int target = service::controlVolumeTarget(value_);
     LunaReply reply;
     const bool ok = command("control.volume", "com.webos.audio/setVolume",
@@ -269,7 +272,7 @@ Json ControlActions::volume() {
 Json ControlActions::volumeStep() {
     // A step reads the current level before writing its target, so it must
     // serialize with direct volume changes for the whole read-modify-write.
-    std::lock_guard<std::mutex> lock(door_.volumeControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.volumeControlMutex_);
     const int step = service::controlVolumeStep(value_);
     const std::string description = "volume step " + std::to_string(step);
     LunaReply reply;
@@ -299,7 +302,7 @@ Json ControlActions::volumeStep() {
 }
 
 Json ControlActions::mute() {
-    std::lock_guard<std::mutex> lock(door_.muteControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.muteControlMutex_);
     const bool mute = service::controlMuteTarget(value_);
     LunaReply reply;
     service::MuteRoute route = service::MuteRoute::SetMuted;
@@ -317,7 +320,7 @@ Json ControlActions::mute() {
 }
 
 Json ControlActions::powerOff() {
-    std::lock_guard<std::mutex> lock(door_.powerControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.powerControlMutex_);
     const char uri[] = "com.webos.service.tvpower/power/powerOff";
     Result result;
     LunaReply first;
@@ -344,7 +347,7 @@ Json ControlActions::powerOff() {
 }
 
 Json ControlActions::powerOn() {
-    std::lock_guard<std::mutex> lock(door_.powerControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.powerControlMutex_);
     Result result;
     LunaReply reply;
     result.ok = command("control.power-on", "com.webos.service.tvpower/power/powerOn",
@@ -367,8 +370,8 @@ Json ControlActions::powerOn() {
 }
 
 Json ControlActions::screen(bool off) {
-    std::lock_guard<std::mutex> lock(off ? door_.screenOffControlMutex_
-                                         : door_.screenOnControlMutex_);
+    std::lock_guard<std::mutex> lock(off ? core_.screenOffControlMutex_
+                                         : core_.screenOnControlMutex_);
     LunaReply reply;
     const bool ok = command(off ? "control.screen-off" : "control.screen-on",
                             off ? "com.webos.service.tvpower/power/turnOffScreen"
@@ -380,7 +383,7 @@ Json ControlActions::screen(bool off) {
 Json ControlActions::launchApp() {
     const std::string requested = service::controlAppId(value_);
     if (requested.empty()) return failure("missing app id");
-    std::lock_guard<std::mutex> lock(door_.applicationControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.applicationControlMutex_);
     LunaReply list;
     if (!callAndWait(luna(), "com.webos.applicationManager/listApps", Json::object(), list) ||
         !list.response["returnValue"].boolean() || !list.response["apps"].isArray())
@@ -405,7 +408,7 @@ Json ControlActions::launchApp() {
 }
 
 Json ControlActions::refresher(bool schedule) {
-    std::lock_guard<std::mutex> lock(door_.oledControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.oledControlMutex_);
     LunaReply reply;
     const bool ok = command(schedule ? "control.refresher-schedule" : "control.refresher-cancel",
                             "com.webos.service.tv.display/requestClearPanelNoise",
@@ -416,7 +419,7 @@ Json ControlActions::refresher(bool schedule) {
 }
 
 Json ControlActions::toast() {
-    std::lock_guard<std::mutex> lock(door_.notificationControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.notificationControlMutex_);
     CommandPolicySpec spec("control.toast", "com.webos.notification/createToast",
                            "notifications", kCommandTimeout,
                            Json::object({
@@ -426,7 +429,7 @@ Json ControlActions::toast() {
     spec.appId = kHomeApp;
     Result result;
     LunaReply reply;
-    result.ok = door_.sendCommand(spec, reply);
+    result.ok = core_.sendCommand(spec, reply);
     result.error = firstNonEmpty({reply.response["errorText"].string(), reply.error});
     return settle("toast", result);
 }
@@ -435,31 +438,31 @@ Json ControlActions::remoteKey() {
     if (service::controlRemoteHome(value_)) return homeKey();
     const int keyCode = service::controlRemoteKeyCode(value_);
     if (keyCode <= 0) {
-        door_.invalidateLgSettingsCache();
+        core_.invalidateLgSettingsCache();
         const std::string name = value_.isString() ? value_.string()
             : value_.isNumber() ? compactNumber(value_.number()) : std::string();
         return failure("unknown key: " + lower(trim(name)));
     }
-    std::lock_guard<std::mutex> lock(door_.remoteInputControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.remoteInputControlMutex_);
     CommandPolicySpec spec("control.remote-key", kSendKey, "remote-input", kCommandTimeout,
                            Json::object({{"keyCode", Json::numeric(keyCode)}}));
     spec.urgent = true;
     LunaReply reply;
-    const bool ok = door_.sendCommand(spec, reply);
+    const bool ok = core_.sendCommand(spec, reply);
     return settle("remote key code " + std::to_string(keyCode), ok);
 }
 
 Json ControlActions::homeKey() {
-    std::lock_guard<std::mutex> lock(door_.remoteInputControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.remoteInputControlMutex_);
     CommandPolicySpec spec("control.remote-home-app", kLaunch, "remote-input", kCommandTimeout,
                            Json::object({{"id", Json::text(kHomeApp)}}));
     spec.appId = kHomeApp;
     spec.urgent = true;
     LunaReply reply;
-    bool ok = door_.sendCommand(spec, reply);
+    bool ok = core_.sendCommand(spec, reply);
     if (!ok)
         ok = pressKey("control.remote-home-key", milliseconds(2500), [this]() {
-            return service::injectRemoteHomeKey(door_.procRoot_, door_.systemRoot_);
+            return service::injectRemoteHomeKey(core_.procRoot_, core_.systemRoot_);
         }, reply);
     return settle("remote Home", ok);
 }
@@ -468,7 +471,7 @@ Json ControlActions::homeKey() {
 void ControlActions::readPlayState(std::string &playState, std::string &playerType) const {
     playState.clear();
     playerType.clear();
-    StateSubscriptions *subscriptions = door_.stateSubscriptions_;
+    StateSubscriptions *subscriptions = core_.stateSubscriptions_;
     if (subscriptions && subscriptions->isLive("media")) {
         const Json encoded = subscriptions->snapshot()["media"]["snapshot"];
         if (encoded.isString()) {
@@ -478,7 +481,7 @@ void ControlActions::readPlayState(std::string &playState, std::string &playerTy
         }
         return;
     }
-    if (!door_.mediaAcbAbsent_) {
+    if (!core_.mediaAcbAbsent_) {
         LunaReply acb;
         if (callAndWait(luna(), "com.webos.service.acb/getForegroundAppInfo", Json::object(),
                         acb)) {
@@ -492,7 +495,7 @@ void ControlActions::readPlayState(std::string &playState, std::string &playerTy
                 return;
             }
             if (contains(acb.response["errorText"].string(), "Service does not exist"))
-                door_.mediaAcbAbsent_ = true;
+                core_.mediaAcbAbsent_ = true;
         }
     }
     LunaReply media;
@@ -510,7 +513,7 @@ void ControlActions::readPlayState(std::string &playState, std::string &playerTy
 }
 
 Json ControlActions::media() {
-    std::lock_guard<std::mutex> lock(door_.remoteInputControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.remoteInputControlMutex_);
     std::string playState;
     std::string playerType;
     if (value_.isString() && (value_.string() == "playPause" || value_.string() == "playpause"))
@@ -519,17 +522,17 @@ Json ControlActions::media() {
     LunaReply reply;
     const bool ok = keyCode > 0 &&
         pressKey("control.media-key", milliseconds(3500), [this, keyCode]() {
-            return service::injectRemoteMediaKey(door_.procRoot_, door_.systemRoot_,
+            return service::injectRemoteMediaKey(core_.procRoot_, core_.systemRoot_,
                                                  static_cast<unsigned>(keyCode));
         }, reply);
     return settle("media key code " + std::to_string(keyCode), ok);
 }
 
 Json ControlActions::switchSetting(const Switch &setting) {
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     const bool on = service::controlIndicatorLightTarget(value_);
     LunaReply reply;
-    const bool ok = door_.writeSystemSettings(
+    const bool ok = core_.writeSystemSettings(
         setting.policyAction, setting.category,
         Json::object({{setting.key, Json::text(on ? setting.on : setting.off)}}), reply);
     return settle(std::string(setting.label) + " " + onOff(on), ok);
@@ -538,12 +541,12 @@ Json ControlActions::switchSetting(const Switch &setting) {
 Json ControlActions::pictureMode() {
     const std::string mode = service::controlPictureModeTarget(value_);
     if (mode.empty()) return failure("missing picture mode");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply current;
-    (void)door_.readSystemSettings("picture", {"pictureMode"}, current);
+    (void)core_.readSystemSettings("picture", {"pictureMode"}, current);
     const Json dimension = current.response["dimension"];
     if (dimension["input"].string() == "gallery") {
-        if (door_.logger_) door_.logger_->info("control: picture mode refused while in Gallery");
+        if (core_.logger_) core_.logger_->info("control: picture mode refused while in Gallery");
         return failure("picture mode is locked while in Gallery");
     }
     Json write = Json::object({
@@ -562,9 +565,9 @@ Json ControlActions::energySaving() {
     std::string level;
     if (!service::controlEnergySavingTarget(value_, level))
         return failure("energy saving must be one of auto, off, min, med, max, screen_off");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply reply;
-    const bool ok = door_.writeSystemSettings(
+    const bool ok = core_.writeSystemSettings(
         "control.energy-saving", "picture",
         Json::object({{"energySaving", Json::text(level)},
                       {"energySavingModified", Json::text("true")}}),
@@ -576,9 +579,9 @@ Json ControlActions::backlight() {
     int level = 0;
     if (!service::controlBacklightTarget(value_, level))
         return failure("backlight must be between 0 and 100");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply reply;
-    const bool ok = door_.writeSystemSettings(
+    const bool ok = core_.writeSystemSettings(
         "control.backlight", "picture",
         Json::object({{"backlight", Json::text(std::to_string(level))}}), reply);
     return settle("backlight " + std::to_string(level), ok);
@@ -588,9 +591,9 @@ Json ControlActions::logoDimming() {
     std::string level;
     if (!service::controlLogoDimmingTarget(value_, level))
         return failure("logo dimming takes off, light, strong");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply reply;
-    const bool ok = door_.writeSystemSettings(
+    const bool ok = core_.writeSystemSettings(
         "control.logo-dimming", "picture",
         Json::object({{"logoLuminanceAdjust", Json::text(level)}}), reply);
     return settle("logo dimming " + level, ok);
@@ -599,18 +602,18 @@ Json ControlActions::logoDimming() {
 Json ControlActions::lgSetting() {
     const service::LgSettingWrite write = service::lgSettingWrite(value_);
     if (!write.handled) {
-        door_.invalidateLgSettingsCache();
+        core_.invalidateLgSettingsCache();
         return failure(value_.isObject() && value_["id"].isString()
             ? "Unknown setting"
             : std::string("lgSetting needs an id"));
     }
     if (!write.valid) return failure(write.error);
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply reply;
-    const bool ok = door_.writeSystemSettings("control.lg-setting", write.category,
+    const bool ok = core_.writeSystemSettings("control.lg-setting", write.category,
                                               Json::object({{write.key, write.storedValue}}),
                                               reply);
-    if (ok) door_.rememberHeldSetting(write);
+    if (ok) core_.rememberHeldSetting(write);
     return settle("LG setting " + write.id, ok);
 }
 
@@ -618,7 +621,7 @@ Json ControlActions::sleepTimer() {
     std::string minutes;
     if (!service::controlSleepTimerTarget(value_, minutes))
         return failure("sleep timer must be one of off, 10, 30, 60, 90, 120");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply reply;
     // LG's own Timers menu and quick settings start it this way, 0 cancelling.
     bool ok = command("control.sleep-timer", "com.webos.service.tvReservationAgent/timer/sleep/add",
@@ -629,7 +632,7 @@ Json ControlActions::sleepTimer() {
     // Writing the sleepTimer setting does not start LG's countdown on webOS
     // 11.2; it is kept for a TV whose agent lacks the method.
     if (!ok)
-        ok = door_.writeSystemSettings("control.sleep-timer", "time",
+        ok = core_.writeSystemSettings("control.sleep-timer", "time",
                                        Json::object({{"sleepTimer", Json::text(minutes)}}), reply);
     return settle("sleep timer " + minutes, ok);
 }
@@ -638,9 +641,9 @@ Json ControlActions::powerTimer() {
     service::PowerTimerChange timer;
     std::string error;
     if (!service::controlPowerTimerChange(value_, timer, error)) return failure(error);
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply current;
-    (void)door_.readSystemSettings("time", {timer.enableKey, "onTimerAppId", "onTimerChannel"},
+    (void)core_.readSystemSettings("time", {timer.enableKey, "onTimerAppId", "onTimerChannel"},
                                    current);
     const Json now = current.response["settings"];
     // A copy: json-c values are shared, and this one may gain the Home app below.
@@ -649,7 +652,7 @@ Json ControlActions::powerTimer() {
         settings.set(key, timer.settings[key]);
     LunaReply reply;
     const auto write = [this, &reply](const Json &values) {
-        return door_.writeSystemSettings("control.power-timer", "time", values, reply);
+        return core_.writeSystemSettings("control.power-timer", "time", values, reply);
     };
     bool ok = false;
     if (timer.disable || (!timer.enable && now[timer.enableKey].string() != "on")) {
@@ -693,38 +696,77 @@ bool ControlActions::soundRoute(std::string &route) const {
     return false;
 }
 
+// LG does not connect a paired Bluetooth speaker again after a cold boot, and
+// choosing Bluetooth output with none connected opens the TV's pairing prompt.
+// So the paired speaker is connected first, as LG's own Bluetooth menu does.
+void ControlActions::connectBluetoothSpeaker() const {
+    const char status[] = "com.webos.service.bluetooth2/device/getStatus";
+    LunaReply reply;
+    if (!callAndWait(luna(), status, Json::object(), reply)) return;
+    const service::BluetoothSpeaker speaker = service::bluetoothSpeaker(reply.response);
+    if (speaker.connected || speaker.address.empty()) return;
+    LunaReply connect;
+    (void)command("control.bluetooth-connect", "com.webos.service.bluetooth2/a2dp/connect",
+                  Json::object({{"address", Json::text(speaker.address)}}), "bluetooth",
+                  connect);
+    // The answer may come only once the speaker is connected, after the command's
+    // timeout, so only a refusal ends the wait early. A speaker that was asleep
+    // takes a few seconds to answer.
+    const Json returnValue = connect.response["returnValue"];
+    const bool refused = returnValue.isBoolean() && !returnValue.boolean();
+    bool connected = false;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!refused && std::chrono::steady_clock::now() < deadline) {
+        if (callAndWait(luna(), status, Json::object(), reply) &&
+            service::bluetoothSpeaker(reply.response).connected) {
+            connected = true;
+            break;
+        }
+        std::this_thread::sleep_for(milliseconds(500));
+    }
+    if (core_.logger_)
+        core_.logger_->info(std::string("control: Bluetooth speaker ") +
+                            (connected ? "connected"
+                             : refused ? "connect refused: " + connect.response["errorText"].string()
+                                       : "did not connect within 10 s"));
+}
+
 Json ControlActions::soundOutput() {
     const std::string target = service::controlSoundOutputTarget(value_);
     if (target.empty()) return failure("missing sound output");
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
+    if (service::soundOutputUsesBluetooth(target)) connectBluetoothSpeaker();
     std::string before;
     (void)soundRoute(before);
     LunaReply reply;
     const auto write = [this, &reply](const std::string &output) {
-        return door_.writeSystemSettings("control.sound-output", "sound",
+        return core_.writeSystemSettings("control.sound-output", "sound",
                                          Json::object({{"soundOutput", Json::text(output)}}),
                                          reply);
     };
     const std::string alias = service::controlSoundOutputAlias(target);
-    const bool ok = write(target) || (!alias.empty() && write(alias));
-    if (ok) {
+    Result result;
+    result.ok = write(target) || (!alias.empty() && write(alias));
+    if (result.ok) {
         // The answer waits up to 4 s for the new route, so a read right after it
         // sees the change. A TV that never reports it still counts as done once the
         // setting is accepted.
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
         std::string now;
-        while (!(soundRoute(now) && now != before) &&
+        bool changed = false;
+        while (!(changed = soundRoute(now) && now != before) &&
                std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(milliseconds(400));
+        result.unconfirmed = !changed;
     }
-    return settle("sound output " + target, ok);
+    return settle("sound output " + target, result);
 }
 
 Json ControlActions::consent() {
     const Json key = value_["key"];
     const Json enabled = value_["enabled"];
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
-    return door_.applyConsentChange(
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
+    return core_.applyConsentChange(
         key.isString() ? key.string() : std::string(),
         (enabled.isBoolean() && enabled.boolean()) ||
             (enabled.isString() && enabled.string() == "true"));
@@ -734,9 +776,9 @@ Json ControlActions::acr() {
     const bool enabled = (value_.isBoolean() && value_.boolean()) ||
         (value_.isString() &&
          (value_.string() == "on" || value_.string() == "ON" || value_.string() == "true"));
-    std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
     LunaReply live;
-    const bool hasLivePlus = door_.readSystemSettings("option", {"livePlus"}, live) &&
+    const bool hasLivePlus = core_.readSystemSettings("option", {"livePlus"}, live) &&
                              live.response["settings"].has("livePlus");
     bool livePlusWritten = false;
     if (hasLivePlus) {
@@ -748,22 +790,22 @@ Json ControlActions::acr() {
                                    {"settings", Json::object({{"livePlus", Json::text(onOff(enabled))}})},
                                }));
         LunaReply reply;
-        livePlusWritten = door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reply) &&
+        livePlusWritten = core_.commandPolicy_->submitAndWait(spec, core_.controlPolicy(), reply) &&
                           isTrue(reply.response["returnValue"]);
     }
-    const std::vector<std::string> consentKeys = service::acrConsentKeys(door_.systemRoot_);
+    const std::vector<std::string> consentKeys = service::acrConsentKeys(core_.systemRoot_);
     bool flagSucceeded = false;
     unsigned alsoChanged = 0;
     for (const std::string &key : consentKeys) {
-        const Json result = door_.applyConsentChange(key, enabled);
+        const Json result = core_.applyConsentChange(key, enabled);
         if (!result["ok"].boolean()) continue;
         flagSucceeded = true;
         if (result["alsoChanged"].isNumber())
             alsoChanged += static_cast<unsigned>(result["alsoChanged"].number());
     }
     const bool ok = hasLivePlus ? livePlusWritten : flagSucceeded;
-    if (door_.logger_)
-        door_.logger_->info("control: ACR " + onOff(enabled) +
+    if (core_.logger_)
+        core_.logger_->info("control: ACR " + onOff(enabled) +
                             (ok ? " applied" : " refused or unavailable"));
     return Json::object({{"ok", Json::flag(ok)}, {"alsoChanged", Json::numeric(alsoChanged)}});
 }
@@ -777,11 +819,11 @@ Json ControlActions::lgAds() {
     unsigned written = 0;
     bool failed = false;
     {
-        std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
+        std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
         for (const std::string &category : service::lgSettingsCategories(sections)) {
             const std::vector<std::string> keys = service::lgSettingsKeys(category, sections);
             LunaReply read;
-            if (!door_.readSystemSettings(category, keys, read)) {
+            if (!core_.readSystemSettings(category, keys, read)) {
                 failed = true;
                 continue;
             }
@@ -796,18 +838,18 @@ Json ControlActions::lgAds() {
                                    Json::object({{"category", Json::text(category)},
                                                  {"settings", settings}}));
             LunaReply reply;
-            if (door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reply) &&
+            if (core_.commandPolicy_->submitAndWait(spec, core_.controlPolicy(), reply) &&
                 isTrue(reply.response["returnValue"]))
                 written += static_cast<unsigned>(settings.keys().size());
             else
                 failed = true;
         }
     }
-    door_.invalidateLgSettingsCache();
+    core_.invalidateLgSettingsCache();
     // The TV's Privacy page reads /api/privacy, which keeps the settings rows for 20 s of its own.
-    door_.invalidatePrivacyCache();
-    if (door_.logger_)
-        door_.logger_->info("control: LG ads " + onOff(enabled) + ", " +
+    core_.invalidatePrivacyCache();
+    if (core_.logger_)
+        core_.logger_->info("control: LG ads " + onOff(enabled) + ", " +
                             std::to_string(written) + " settings written");
     return Json::object({{"ok", Json::flag(!failed && written > 0)},
                          {"written", Json::numeric(written)}});
@@ -817,7 +859,7 @@ Json ControlActions::limitAdTracking() {
     const bool enabled = (value_.isBoolean() && value_.boolean()) ||
         (value_.isString() && (value_.string() == "on" || value_.string() == "true"));
     const std::string description = "limit ad tracking " + onOff(enabled);
-    std::unique_lock<std::mutex> lock(door_.systemSettingsControlMutex_);
+    std::unique_lock<std::mutex> lock(core_.systemSettingsControlMutex_);
     const auto readLimitTracking = [this](Json &settings) {
         LunaReply reply;
         if (!callAndWait(luna(), "com.webos.settingsservice/getSystemSettings",
@@ -841,14 +883,14 @@ Json ControlActions::limitAdTracking() {
                                "system-settings", write);
     if (!wrote) {
         lock.unlock();
-        if (door_.logger_) door_.logger_->info("control: " + description + " refused or unavailable");
+        if (core_.logger_) core_.logger_->info("control: " + description + " refused or unavailable");
         return failure(firstNonEmpty({write.response["errorText"].string(),
                                       "the TV would not change it"}));
     }
     // Read back where the ad manager does not run, else from the ad manager,
     // which reading the setting would otherwise start.
     bool now = false;
-    if (service::privacyServiceWouldStart(door_.systemRoot_, door_.procRoot_,
+    if (service::privacyServiceWouldStart(core_.systemRoot_, core_.procRoot_,
                                           "com.webos.service.admanager")) {
         Json verified;
         if (readLimitTracking(verified)) now = verified["lmt"].isString() && lower(verified["lmt"].string()) == "on";
@@ -859,32 +901,32 @@ Json ControlActions::limitAdTracking() {
                   lower(adManager.response["LMT"].string()) == "on";
     }
     lock.unlock();
-    door_.invalidatePrivacyCache();
+    core_.invalidatePrivacyCache();
     const bool applied = now == enabled;
-    if (door_.logger_)
-        door_.logger_->info("control: " + description +
+    if (core_.logger_)
+        core_.logger_->info("control: " + description +
                             (applied ? " applied" : " refused or unavailable"));
     if (!applied) return failure("the setting did not take");
     return Json::object({{"ok", Json::flag(true)}, {"limitTracking", Json::flag(now)}});
 }
 
 Json ControlActions::clearAdCookies() {
-    if (adManagerStopped(door_.systemRoot_, door_.procRoot_)) return failure(adStoppedMessage());
+    if (adManagerStopped(core_.systemRoot_, core_.procRoot_)) return failure(adStoppedMessage());
     const CommandPolicySpec spec("control.clear-ad-cookies",
                                  "com.webos.service.admanager/inactivateCookies", "ad-manager",
                                  kCommandTimeout);
     LunaReply reply;
-    const bool ok = door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reply) &&
+    const bool ok = core_.commandPolicy_->submitAndWait(spec, core_.controlPolicy(), reply) &&
                     notRefused(reply);
-    door_.invalidatePrivacyCache();
-    if (door_.logger_)
-        door_.logger_->info(std::string("control: clear ad cookies ") +
+    core_.invalidatePrivacyCache();
+    if (core_.logger_)
+        core_.logger_->info(std::string("control: clear ad cookies ") +
                             (ok ? "applied" : "refused or unavailable"));
     return Json::object({{"ok", Json::flag(ok)}});
 }
 
 Json ControlActions::resetAdId() {
-    if (adManagerStopped(door_.systemRoot_, door_.procRoot_)) return failure(adStoppedMessage());
+    if (adManagerStopped(core_.systemRoot_, core_.procRoot_)) return failure(adStoppedMessage());
     const auto readAdId = [this]() {
         LunaReply reply;
         if (!callAndWait(luna(), "com.webos.service.admanager/getAdid", Json::object(), reply))
@@ -896,12 +938,12 @@ Json ControlActions::resetAdId() {
     const CommandPolicySpec spec("control.reset-ad-id", "com.webos.service.admanager/resetIFA",
                                  "ad-manager", kCommandTimeout);
     LunaReply reset;
-    const bool ok = door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reset) &&
+    const bool ok = core_.commandPolicy_->submitAndWait(spec, core_.controlPolicy(), reset) &&
                     notRefused(reset);
     const std::string after = readAdId();
-    door_.invalidatePrivacyCache();
-    if (door_.logger_)
-        door_.logger_->info(std::string("control: reset advertising ID ") +
+    core_.invalidatePrivacyCache();
+    if (core_.logger_)
+        core_.logger_->info(std::string("control: reset advertising ID ") +
                             (ok ? "applied" : "refused or unavailable"));
     return Json::object({
         {"ok", Json::flag(ok)},
@@ -914,7 +956,7 @@ Json ControlActions::resetAdId() {
 Json ControlActions::hostsTableAnswer(const CommandDecision &decision, const LunaReply &reply,
                                      const Json &result) const {
     if (decision.kind == CommandDecisionKind::Allowed && reply.response["returnValue"].boolean()) {
-        door_.invalidatePrivacyCache();
+        core_.invalidatePrivacyCache();
         return result;
     }
     if (result.isObject() && !result["ok"].boolean()) return result;
@@ -923,15 +965,15 @@ Json ControlActions::hostsTableAnswer(const CommandDecision &decision, const Lun
 }
 
 Json ControlActions::adBlock() {
-    if (!door_.adBlockManager_) return failure("native ad-block service is unavailable");
-    AdBlockManager &manager = *door_.adBlockManager_;
+    if (!core_.adBlockManager_) return failure("native ad-block service is unavailable");
+    AdBlockManager &manager = *core_.adBlockManager_;
     std::string requested = value_.isString() ? lower(value_.string()) : std::string();
     const CommandPolicySpec spec("control.adblock", "native/hosts-table/apply", "hosts-table",
                                  milliseconds(3000));
     Json result;
     LunaReply reply;
-    const CommandDecision decision = door_.commandPolicy_->executeLocal(
-        spec, door_.controlPolicy(), false, [&]() {
+    const CommandDecision decision = core_.commandPolicy_->executeLocal(
+        spec, core_.controlPolicy(), false, [&]() {
             if (requested == "toggle") {
                 requested = manager.store().mode() != "off" && manager.store().tableMounted()
                     ? "off" : "full";
@@ -946,26 +988,26 @@ Json ControlActions::adBlock() {
     return hostsTableAnswer(decision, reply, result);
 }
 
-Json HttpFrontDoor::runControl(const Json &payload) const {
+Json TvCore::runControl(const Json &payload) const {
     const std::string action = payload.isObject() ? payload["action"].string() : std::string();
     if (action == "privacyAllOff") return privacyAllOff();
     if (action == "reboot") return rebootTv();
     return ControlActions(*this, payload["value"]).run(action);
 }
 
-CommandPolicyContext HttpFrontDoor::controlPolicy() const {
+CommandPolicyContext TvCore::controlPolicy() const {
     CommandPolicyContext context;
     const Json firmware = config_.document["device"]["sw_version"];
     if (firmware.isString()) context.firmwareVersion = firmware.string();
     return context;
 }
 
-bool HttpFrontDoor::sendCommand(const CommandPolicySpec &command, LunaReply &reply) const {
+bool TvCore::sendCommand(const CommandPolicySpec &command, LunaReply &reply) const {
     return commandPolicy_->submitAndWait(command, controlPolicy(), reply) &&
            reply.response["returnValue"].boolean();
 }
 
-bool HttpFrontDoor::readSystemSettings(const std::string &category,
+bool TvCore::readSystemSettings(const std::string &category,
                                        const std::vector<std::string> &keys,
                                        LunaReply &reply) const {
     return callAndWait(luna_, "com.webos.service.settings/getSystemSettings",
@@ -973,7 +1015,7 @@ bool HttpFrontDoor::readSystemSettings(const std::string &category,
                        reply);
 }
 
-bool HttpFrontDoor::writeSystemSettings(const std::string &action, const std::string &category,
+bool TvCore::writeSystemSettings(const std::string &action, const std::string &category,
                                         const Json &settings, LunaReply &reply) const {
     const CommandPolicySpec command(
         action, "com.webos.service.settings/setSystemSettings", "system-settings",

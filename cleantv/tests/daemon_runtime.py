@@ -2085,6 +2085,34 @@ class DaemonRuntimeTests(unittest.TestCase):
             finally:
                 self.stop_control_daemon(process)
 
+    def test_native_bluetooth_output_connects_the_paired_speaker(self):
+        # LG does not reconnect a paired speaker after a cold boot; choosing
+        # Bluetooth output connects it first, then sets the output.
+        with tempfile.TemporaryDirectory(prefix="cleantv-native-bt-") as folder:
+            process, request, details = self.start_control_daemon(
+                folder, {"CLEANTV_FAKE_LUNA_MODE": "bluetooth-speaker"})
+            try:
+                status, body = request("/api/control", "POST",
+                                       {"action": "sound_output", "value": "bt_soundbar"})
+                self.assertEqual(status, 200, body.decode("utf-8", "replace"))
+                calls = [json.loads(line) for line in details.read_text().splitlines()]
+                uris = [call["uri"] for call in calls]
+                self.assertIn("com.webos.service.bluetooth2/a2dp/connect", uris)
+                connect = uris.index("com.webos.service.bluetooth2/a2dp/connect")
+                self.assertEqual(calls[connect]["payload"], {"address": "00:00:5e:00:53:10"})
+                writes = [index for index, call in enumerate(calls)
+                          if call["uri"] == "com.webos.service.settings/setSystemSettings"
+                          and call["payload"].get("category") == "sound"]
+                self.assertTrue(writes and writes[0] > connect,
+                                "the output is set after the speaker is connected")
+                status, body = request("/api/control", "POST",
+                                       {"action": "sound_output", "value": "bt_soundbar"})
+                uris = [json.loads(line)["uri"] for line in details.read_text().splitlines()]
+                self.assertEqual(uris.count("com.webos.service.bluetooth2/a2dp/connect"), 1,
+                                 "a connected speaker is not connected again")
+            finally:
+                self.stop_control_daemon(process)
+
     def test_native_refused_volume_is_noted_in_stats(self):
         # A volume change the TV refuses where the sound goes now is passed to the
         # stats collector, which stops offering the volume there (test-controls.js).

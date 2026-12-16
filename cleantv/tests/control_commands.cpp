@@ -56,6 +56,38 @@ int main() {
               !service::controlMuteTarget(Json::parse("null")),
           "mute preserves exact string matching and false defaults");
     {
+        // getStatus with a speaker paired and asleep, beside the remote
+        // and the speaker's own BLE advert (fixtures shortened, addresses invented).
+        const char *asleep = R"({"returnValue":true,"devices":[
+            {"name":"WOBURN III [LE]","typeOfDevice":"ble","paired":false,"connectedProfiles":[],
+             "address":"aa:00:00:00:00:01","serviceClasses":[]},
+            {"name":"WOBURN III","typeOfDevice":"bredr","paired":true,"connectedProfiles":[],
+             "address":"aa:00:00:00:00:02","classOfDevice":2360340,
+             "serviceClasses":[{"mnemonic":"A2DP-sink","category":"/a2dp"},
+                               {"mnemonic":"AVRCP-remote","category":"/avrcp"}]},
+            {"name":"LGE MR23","typeOfDevice":"ble","paired":true,"connectedProfiles":[],
+             "address":"aa:00:00:00:00:03","serviceClasses":[]}]})";
+        const service::BluetoothSpeaker sleeping = service::bluetoothSpeaker(Json::parse(asleep));
+        check(!sleeping.connected && sleeping.address == "aa:00:00:00:00:02",
+              "the paired A2DP speaker is the one connected for Bluetooth output");
+        const std::string awake = std::string(asleep).replace(
+            std::string(asleep).find("\"connectedProfiles\":[],\n             \"address\":\"aa:00:00:00:00:02\""),
+            std::string("\"connectedProfiles\":[]").size(),
+            "\"connectedProfiles\":[\"a2dp\",\"avrcp\"]");
+        const service::BluetoothSpeaker playing = service::bluetoothSpeaker(Json::parse(awake));
+        check(playing.connected && playing.address.empty(),
+              "a speaker already connected is left alone");
+        check(service::bluetoothSpeaker(Json()).address.empty() &&
+                  !service::bluetoothSpeaker(Json::parse(R"({"devices":[{"paired":false,
+                       "address":"aa:00:00:00:00:04","serviceClasses":[{"mnemonic":"A2DP-sink"}]}]})"))
+                       .address.size(),
+              "an unpaired speaker or no answer connects nothing");
+        check(service::soundOutputUsesBluetooth("bt_soundbar") &&
+                  service::soundOutputUsesBluetooth("tv_speaker_bluetooth") &&
+                  !service::soundOutputUsesBluetooth("external_arc"),
+              "only the Bluetooth outputs connect a speaker");
+    }
+    {
         const auto status = [](const char *output, bool muted) {
             Json value = Json::object();
             value.set("soundOutput", Json::text(output));

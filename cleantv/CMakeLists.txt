@@ -81,11 +81,13 @@ target_include_directories(civetweb PUBLIC third_party/civetweb/include)
 target_compile_definitions(civetweb PRIVATE NO_SSL NO_CGI NO_WEBSOCKET
   NO_ZLIB NO_LUA NO_DUKTAPE USE_STACK_SIZE=262144)
 target_link_libraries(civetweb PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+add_library(cleantv_tv_core src/daemon/tv_core.cpp src/daemon/control_actions.cpp
+  src/daemon/http_caps.cpp src/daemon/oled_reader.cpp)
+target_link_libraries(cleantv_tv_core PUBLIC cleantv_daemon)
+target_compile_options(cleantv_tv_core PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_http_server src/daemon/http_auth.cpp src/daemon/http_csrf.cpp
-  src/daemon/http_caps.cpp src/daemon/http_control.cpp src/daemon/http_frontdoor.cpp
-  src/daemon/http_server.cpp src/daemon/http_static_assets.cpp
-  src/daemon/oled_reader.cpp)
-target_link_libraries(cleantv_http_server PUBLIC cleantv_daemon civetweb ZLIB::ZLIB)
+  src/daemon/http_frontdoor.cpp src/daemon/http_server.cpp src/daemon/http_static_assets.cpp)
+target_link_libraries(cleantv_http_server PUBLIC cleantv_tv_core civetweb ZLIB::ZLIB)
 target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_metrics src/service/kernel_files.cpp
   src/service/system_metrics.cpp src/service/hdmi_inputs.cpp
@@ -103,7 +105,7 @@ target_link_libraries(cleantv_tv_services PUBLIC cleantv_core cleantv_names
   PkgConfig::CURL ZLIB::ZLIB)
 target_compile_options(cleantv_tv_services PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(cleantv_daemon PUBLIC cleantv_metrics cleantv_tv_services)
-target_link_libraries(cleantv_http_server PUBLIC cleantv_metrics cleantv_tv_services)
+target_link_libraries(cleantv_tv_core PUBLIC cleantv_metrics cleantv_tv_services)
 add_executable(cleantv-daemon src/daemon/main.cpp)
 target_link_libraries(cleantv-daemon PRIVATE cleantv_http_server)
 target_compile_definitions(cleantv-daemon PRIVATE

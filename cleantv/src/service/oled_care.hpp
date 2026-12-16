@@ -19,7 +19,7 @@ struct OledCareSources {
 bool oledModel(const std::string &model);
 bool hasOledPanelTypeMarker(const std::string &systemRoot);
 bool hasOledPanelRecords(const std::string &systemRoot);
-// The panel's wear figures as /api/stats carries them under `oled`: hours, compensation and refresher cycles, protection
+// The panel's wear figures as the telemetry carries them under `oled`: hours, compensation and refresher cycles, protection
 // states, the picture settings that decide how hard the panel is worked.
 Json oledStatsObject(const OledCareSources &sources);
 

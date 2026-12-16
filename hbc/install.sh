@@ -276,9 +276,10 @@ if [ -n "$have" ]; then
   came_up || abandon "the new server did not start"
   rm -rf "$PREV"
   # The worker 1.5.0 shipped, which the watchdog's own scan replaced, and what
-  # it kept in flash that now lives in /tmp/cleantv or nowhere.
+  # it kept in flash that now lives in /tmp/cleantv or nowhere. The new server has
+  # bound its ad-block table from /tmp/cleantv in place of the one in flash.
   rm -f "$D/native/cleantv-service" "$D"/cleantv.log "$D"/cleantv.log.1 "$D"/cleantv.restarts \
-    "$D"/discovery.json "$D"/oled.json "$D"/last_app.json "$D"/remote-battery.json \
+    "$D"/adblock_hosts "$D"/discovery.json "$D"/oled.json "$D"/last_app.json "$D"/remote-battery.json \
     "$D"/*.last-good "$HOOKDIR"/../cleantv-boot.log "$HOOKDIR"/../cleantv-boot.log.old
   result upgraded
 else

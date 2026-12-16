@@ -152,7 +152,7 @@ void StateSubscriptions::receive(Group &group, unsigned long long generation,
         refused(group, response);
         return;
     }
-    // Kept for /api/stats, which reads them in place of a luna-send of its own. Only the groups
+    // Kept for the stats collector, which reads them in place of a Luna call of its own. Only the groups
     // whose every answer is whole: the picture group's later answers hold just the keys that
     // changed.
     if (group.name == "power" || group.name == "application" || group.name == "audio") {

@@ -10,6 +10,7 @@
 #include "daemon/ha_discovery.hpp"
 #include "daemon/heartbeat.hpp"
 #include "daemon/http_frontdoor.hpp"
+#include "daemon/tv_core.hpp"
 #include "daemon/http_server.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
@@ -178,10 +179,10 @@ bool mqttIsOled(const cleantv::Json &config,
 
 class MqttCommandDispatcher {
   public:
-    MqttCommandDispatcher(EventLoop &loop, HttpFrontDoor &frontDoor,
+    MqttCommandDispatcher(EventLoop &loop, const TvCore &core,
                           MqttTelemetryPublisher &telemetry, MqttTopics topics,
                           Logger &logger)
-        : loop_(loop), frontDoor_(frontDoor), telemetry_(telemetry),
+        : loop_(loop), core_(core), telemetry_(telemetry),
           topics_(std::move(topics)), logger_(logger) {
         worker_ = std::thread(&MqttCommandDispatcher::run, this);
     }
@@ -250,11 +251,11 @@ class MqttCommandDispatcher {
                 const std::string action = message.topic.substr(prefix.size());
                 Json lgSettingsRows = Json::array();
                 if (action.compare(0, 4, "lgs/") == 0)
-                    lgSettingsRows = frontDoor_.collectMqttLgSettings()["rows"];
+                    lgSettingsRows = core_.collectMqttLgSettings()["rows"];
                 const MqttControlCommand command = routeMqttControlTopic(
                     message.topic, prefix, message.payload, lgSettingsRows);
                 if (command.valid) {
-                    const Json response = frontDoor_.executeMqttControl(command.payload);
+                    const Json response = core_.executeMqttControl(command.payload);
                     if (!response["ok"].boolean()) {
                         std::string error = response["error"].string();
                         if (error.empty())
@@ -285,7 +286,7 @@ class MqttCommandDispatcher {
     }
 
     EventLoop &loop_;
-    HttpFrontDoor &frontDoor_;
+    const TvCore &core_;
     MqttTelemetryPublisher &telemetry_;
     MqttTopics topics_;
     Logger &logger_;
@@ -407,7 +408,7 @@ class MqttStanding {
 };
 
 // What the resident daemon runs. Members are destroyed in reverse order: the HTTP
-// server first, then the front door, and the state subscriptions last.
+// server first, then the front door and the core, and the state subscriptions last.
 struct Daemon {
     Daemon(EventLoop &loop, LunaClient &luna, ChildProcessRunner &children,
            CommandPolicyExecutor &commandPolicy, Logger &logger,
@@ -452,6 +453,7 @@ struct Daemon {
     std::unique_ptr<DevtoolsFirewall> devtoolsFirewall;
     std::unique_ptr<ServicesKeeper> servicesKeeper;
     std::unique_ptr<UpdateBlocker> updateBlocker;
+    std::unique_ptr<TvCore> core;
     std::unique_ptr<HttpFrontDoor> frontDoor;
     HttpServer httpServer;
 };
@@ -581,7 +583,7 @@ void discoveryFromStats(Daemon &d, const Json &system) {
     if (mac.isString() && !mac.string().empty() && !runtime.options.device.has("connections"))
         runtime.options.device.set(
             "connections", Json::array({Json::array({Json::text("mac"), mac})}));
-    const Json inputs = d.frontDoor ? d.frontDoor->mqttDiscoveryInputs() : Json();
+    const Json inputs = d.core ? d.core->mqttDiscoveryInputs() : Json();
     if (inputs.isObject()) {
         for (const char *key : {"model", "sw_version", "hw_version"}) {
             const Json value = inputs["device"][key];
@@ -620,10 +622,10 @@ MqttTelemetryOptions telemetryOptions(Daemon &d) {
         daemon->mqttStanding.set("connected", "");
     };
     options.collectExtra = [daemon]() {
-        return daemon->frontDoor ? daemon->frontDoor->collectMqttLgSettings() : Json::object();
+        return daemon->core ? daemon->core->collectMqttLgSettings() : Json::object();
     };
     options.compose = [daemon](const Json &system, const Json &extra) {
-        return daemon->frontDoor ? daemon->frontDoor->composeMqttTelemetry(system, extra)
+        return daemon->core ? daemon->core->composeMqttTelemetry(system, extra)
                                  : Json();
     };
     options.onCollected = [daemon](const Json &, const Json &extra) {
@@ -763,15 +765,15 @@ void watchStateChanges(Daemon &d) {
     Daemon *daemon = &d;
     d.stateSubscriptions->cache().onChange([daemon](const cleantv::state::Event &event) {
         Daemon &d = *daemon;
-        if (d.frontDoor)
-            d.frontDoor->expireStats(event.group);
+        if (d.core)
+            d.core->expireStats(event.group);
         const bool systemOn = event.group == "power" && event.key == "systemOn" &&
                               event.value.isBoolean();
         // LG's own start-up switches some settings on again.
         if (systemOn && event.value.boolean())
             (void)d.loop.submitBlocking([daemon]() {
-                if (daemon->frontDoor)
-                    daemon->frontDoor->reapplyHeldSettings();
+                if (daemon->core)
+                    daemon->core->reapplyHeldSettings();
             });
         if (d.remoteBattery && systemOn)
             d.remoteBattery->setPowerOn(event.value.boolean());
@@ -780,19 +782,20 @@ void watchStateChanges(Daemon &d) {
     });
 }
 
-void createFrontDoor(Daemon &d) {
-    d.frontDoor.reset(new HttpFrontDoor(
+void createCore(Daemon &d) {
+    d.core.reset(new TvCore(
         d.loaded.config, CLEANTV_SERVER_VERSION, dataDirectory(), d.loaded.path, d.luna,
-        d.children, d.assetsRoot, d.procRoot, d.systemRoot, &d.logger,
+        d.children, d.procRoot, d.systemRoot, &d.logger,
         &d.commandPolicy, d.stateSubscriptions.get(),
         d.adBlockManager.get(), &d.loop));
+    d.frontDoor.reset(new HttpFrontDoor(*d.core, d.assetsRoot));
     Daemon *daemon = &d;
     if (d.mqttClient)
-        d.frontDoor->setMqttStatusProvider(
+        d.core->setMqttStatusProvider(
             [daemon]() { return daemon->mqttStanding.report(); });
     if (d.mqttClient) {
         d.mqttCommandDispatcher.reset(new MqttCommandDispatcher(
-            d.loop, *d.frontDoor, *d.mqttTelemetryPublisher, *d.mqttTopics, d.logger));
+            d.loop, *d.core, *d.mqttTelemetryPublisher, *d.mqttTopics, d.logger));
         if (!d.mqttClient->subscribe(d.mqttTopics->commandPrefix() + "#", 0))
             d.logger.warning("native MQTT: could not subscribe to command topics");
     }
@@ -875,7 +878,7 @@ void startUpdateBlocker(Daemon &d) {
     deps.now = []() { return static_cast<int64_t>(std::time(nullptr)); };
     deps.log = [daemon](const std::string &message) { daemon->logger.info(message); };
     d.updateBlocker.reset(new UpdateBlocker(std::move(deps)));
-    d.frontDoor->setUpdateBlocker(d.updateBlocker.get());
+    d.core->setUpdateBlocker(d.updateBlocker.get());
     const auto check = [daemon]() {
         (void)daemon->loop.submitBlocking([daemon]() { (void)daemon->updateBlocker->check(); });
     };
@@ -890,8 +893,8 @@ void startUpdateBlocker(Daemon &d) {
 void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
     d.devtoolsFirewall.reset(new DevtoolsFirewall(d.children, d.systemRoot, d.procRoot,
                                                   &d.logger));
-    d.adBlockManager.reset(new AdBlockManager(d.loop, d.luna, dataDirectory(), d.systemRoot,
-                                              &d.logger));
+    d.adBlockManager.reset(new AdBlockManager(d.loop, d.luna, dataDirectory(), runtimeDirectory(),
+                                              d.systemRoot, &d.logger));
     std::string adBlockError;
     if (!d.adBlockManager->start(&adBlockError))
         throw std::runtime_error("could not restore the ad-block hosts table" +
@@ -907,7 +910,7 @@ void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
     d.remoteBattery.reset(new RemoteBattery(d.loop, d.luna, runtimeDirectory(), d.systemRoot,
                                             &d.logger));
     watchStateChanges(d);
-    createFrontDoor(d);
+    createCore(d);
 
     std::string serverError;
     HttpServerOptions httpOptions;
@@ -920,7 +923,7 @@ void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
         throw std::runtime_error("could not start HTTP front door: " + serverError);
 
     // Settings LG's own start-up switches back on are written off again.
-    (void)d.loop.submitBlocking([daemon]() { daemon->frontDoor->runStartupTasks(); });
+    (void)d.loop.submitBlocking([daemon]() { daemon->core->runStartupTasks(); });
     if (moduleEnabled("CLEANTV_SERVICES"))
         startServicesKeeper(d);
     // Developer Mode opens WebAppMgr's DevTools on port 9998 to the whole
@@ -1040,7 +1043,7 @@ int main(int argc, char **argv) {
             if (listen)
                 throw std::runtime_error(
                     "--restore-adblock cannot be combined with another operation");
-            service::AdBlockStore adBlock(dataDirectory(), systemRoot);
+            service::AdBlockStore adBlock(dataDirectory(), runtimeDirectory(), systemRoot);
             std::string error;
             if (!adBlock.restoreAtBoot(true, &error))
                 throw std::runtime_error("could not restore ad-block hosts table" +

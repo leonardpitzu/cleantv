@@ -18,11 +18,11 @@ namespace {
 const long long kStatsReuseMs = 400;
 // A TTL at or under the telemetry interval is a Luna call per publish: on a C6 (webOS 11.2)
 // one read started about 14, and reading every 10 s cost 1.4% of a core. Every TV app or MQTT
-// write drops the whole cache (HttpFrontDoor::handle, executeMqttControl), so the longer TTLs
+// write drops the whole cache (HttpFrontDoor::handle, TvCore::executeMqttControl), so the longer TTLs
 // below only bound a change made on the TV itself.
 //
 // While a subscription group delivers, its change events drop the reads it covers
-// (HttpFrontDoor::expireStats): the TTL only bounds a missed event.
+// (TvCore::expireStats): the TTL only bounds a missed event.
 const long long kLiveReadTtlMs = 60000;
 const long long kLivePowerTtlMs = 30000;
 // Picture settings and the mode list while the picture group delivers. Shorter than the other

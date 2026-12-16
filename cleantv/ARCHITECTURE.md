@@ -7,11 +7,13 @@ webOS 4 is the oldest firmware it supports.
 
 ```mermaid
 flowchart TD
-    App[TV app in the TV's browser] --> Httpd[cleantv-daemon: CivetWeb on 127.0.0.1]
-    Httpd --> Modules[Daemon modules and service libraries]
+    App[TV app in the TV's browser] --> Httpd[HTTP front door: CivetWeb on 127.0.0.1]
+    HA[Home Assistant] --> Mqtt[MQTT client and Home Assistant discovery]
+    Httpd --> Core[TvCore: reads, controls, settings]
+    Mqtt --> Core
+    Core --> Modules[Daemon modules and service libraries]
     Modules --> Luna[Luna calls: the daemon's own bus connection, else luna-send]
-    Modules --> Files[JSON files under /var/lib/cleantv, hosts table, iptables]
-    Modules --> Mqtt[MQTT client and Home Assistant discovery]
+    Modules --> Files[JSON files under /var/lib/cleantv, hosts table in /tmp/cleantv, iptables]
     Modules --> Proc[Read-only procfs/sysfs and filesystem counters]
 ```
 
@@ -22,9 +24,13 @@ Paths are from the repository root.
 - `cleantv/src/daemon/main.cpp` - entry point: config, wiring the modules
   together, the MQTT bridge, the state subscriptions, the update blocker's
   timers and the heartbeat.
+- `cleantv/src/daemon/tv_core.cpp` - what the server does for the TV app and
+  MQTT alike: the reads, settings, privacy and services changes, and the
+  caches in front of LG's services; `control_actions.cpp` has one method per
+  control command.
 - `cleantv/src/daemon/http_frontdoor.cpp` - every HTTP route and the loopback
-  check; `http_static_assets.cpp` puts `cleantv/web/ui/` back inline into
-  `ui.html`.
+  check, over the core; `http_static_assets.cpp` puts `cleantv/web/ui/` back
+  inline into `ui.html`.
 - `cleantv/src/daemon/` otherwise, one concern each: `update_blocker` (the
   firmware update block's layers), `adblock_manager` (the hosts table),
   `services_keeper` (background services held off), `devtools_firewall`,
@@ -84,10 +90,15 @@ Paths are from the repository root.
   - `StateSubscriptions` owns the live state groups; `StatsCollector` builds
     the snapshot the telemetry is made from; while the TV is off it asks only
     for the power state.
-  - `http_frontdoor` handles every route. A request is answered only from a
-    loopback peer with a loopback `Host`, and a request that changes something
-    must be JSON. `contract/routes.json` lists every route with its owner, and
-    the checkers hold the front door to it.
+  - `TvCore` does what the TV app and MQTT ask: the reads with their caches,
+    the control commands (`ControlActions`), settings, privacy, background
+    services and the settings held off at start. The HTTP front door and the
+    MQTT bridge are adapters that call it; neither goes through the other.
+  - `http_frontdoor` handles every route: it reads the body, calls the core
+    and answers. A request is answered only from a loopback peer with a
+    loopback `Host`, and a request that changes something must be JSON.
+    `contract/routes.json` lists every route with its owner, and the checkers
+    hold the front door to it.
   - `UpdateBlocker` applies FW Block's layers at start, every ten minutes and
     when switched, and cancels an update download every 30 seconds.
     `AdBlockManager` owns the hosts table, `ServicesKeeper` re-applies the

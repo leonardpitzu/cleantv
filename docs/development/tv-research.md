@@ -1538,6 +1538,15 @@ Measured on 21 October 2026, seconds after power-on.
 - On a G3 (webOS 11.2.0) with a Bluetooth speaker (`bt_soundbar`), `setMuted`
   shows LG's mute icon and the stats report it muted, but the speaker keeps
   playing. The remote's own mute key silences it.
+- LG does not connect a paired Bluetooth speaker again after a cold boot:
+  setting `soundOutput` to `bt_soundbar` is accepted, but the route stays on
+  the TV's speakers until the speaker is connected in LG's Bluetooth menu.
+  `com.webos.service.bluetooth2/device/getStatus` lists the paired speaker
+  (`typeOfDevice` `bredr`, `paired: true`, `serviceClasses` with mnemonic
+  `A2DP-sink`), with `connectedProfiles` `[]` before and `["a2dp", "avrcp"]`
+  after; a speaker that also advertises over BLE has a second, unpaired `ble`
+  entry with the same name and `[LE]` after it. `a2dp/connect { address }`
+  is in the service's methods and open to the `all` group the daemon has.
 - With sound through an ARC soundbar (`external_arc`),
   `com.webos.audio/setVolume` left the volume as it was. Not looked into
   further.

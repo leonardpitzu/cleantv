@@ -7,7 +7,7 @@
   },
   "routeGuards": [{"pathPrefix": "/api/", "policy": "The loopback rule; every path the daemon does not serve returns 404."}],
   "redirects": [],
-  "notes": ["bodyLimit units reflect current implementation: most JSON handlers count decoded JavaScript string code units, while streamed uploads enforce byte counts.", "A null body limit means the route currently has no explicit body-size cap."],
+  "notes": ["Body limits count bytes; a body over the limit is answered 413 and the connection closed.", "A null body limit means the route currently has no explicit body-size cap."],
   "routes": [
     {
       "paths": ["/", "/index.html"],
@@ -50,7 +50,7 @@
       "methods": ["POST"],
       "auth": "loopback",
       "csrf": "JSON body guard and same-origin Origin/Host comparison when Origin is present",
-      "bodyLimit": {"max": 8192, "unit": "JS string code units"},
+      "bodyLimit": {"max": 8192, "unit": "bytes"},
       "owner": "native",
       "notes": "The daemon atomically persists the disabled list, refreshes the boot hook, applies runtime stubs, and stops or starts the selected service through the shared command-policy resource lock and audit. The daemon also retires old list entries, rewrites the boot hook, binds the stubs and stops a switched-off service found running at start and every five minutes (daemon/services_keeper)."
     },
@@ -86,7 +86,7 @@
       "methods": ["POST"],
       "auth": "loopback",
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present",
-      "bodyLimit": {"max": 8192, "unit": "JS string code units"},
+      "bodyLimit": {"max": 8192, "unit": "bytes"},
       "owner": "native",
       "notes": "Validates and merges only the MQTT and device settings the TV app writes under the shared config lock, keeps every other key in the file, then restarts the server through cleantvctl; a failed restart is a 502 with the settings saved."
     },
@@ -95,7 +95,7 @@
       "methods": ["POST"],
       "auth": "loopback",
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present",
-      "bodyLimit": {"max": 4096, "unit": "JS string code units"},
+      "bodyLimit": {"max": 4096, "unit": "bytes"},
       "owner": "native",
       "notes": "The TV app's and MQTT's actions, from one table: screensaver, volume, volumeStep, mute, powerOff, powerOn, screenOff, screenOn, launch_app, refresherSchedule, refresherCancel, toast, rcu, playback, picture_mode, energySaving, backlight, logoDimming, lgSetting, sleepTimer, powerTimer, sound_output, consent, acr, lgAds, limitAdTracking, clearAdCookies, resetAdId, the switches standbyLight, logoLight and screenShift, adblock/setAdBlock, privacyAllOff (switches off every item the privacy projection lists, the ad block first) and reboot. An action the TV accepted invalidates the privacy and LG settings caches. Malformed bodies and unknown actions are refused with a JSON error."
     },
@@ -104,7 +104,7 @@
       "methods": ["POST"],
       "auth": "loopback",
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present",
-      "bodyLimit": {"max": 1048576, "unit": "JS string code units"},
+      "bodyLimit": {"max": 1048576, "unit": "bytes"},
       "owner": "native",
       "notes": "Native validates and applies uploaded, enabled, disabled and cleared custom host lists through the shared hosts-table store and the command-policy resource lock."
     }

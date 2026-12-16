@@ -35,7 +35,7 @@ SELF=$(readlink -f "$0" 2>/dev/null || echo /var/lib/cleantv/cleantvctl)
 # Never keep the caller's working directory: if started from a directory that is
 # later deleted (like a temporary deploy path), the daemon would keep it as its own.
 cd / || exit 1
-mkdir -p "$(dirname "$LOG")" "$(dirname "$RESTARTS")" 2>/dev/null
+(umask 022; mkdir -p "$(dirname "$LOG")" "$(dirname "$RESTARTS")") 2>/dev/null
 
 # How long the heartbeat may go unwritten before the daemon is considered
 # wedged. The daemon writes it every 20s, so this is five missed beats - long

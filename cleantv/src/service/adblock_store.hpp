@@ -17,7 +17,9 @@ struct AdBlockMountOperations {
 
 class AdBlockStore {
   public:
-    AdBlockStore(std::string dataRoot, std::string systemRoot,
+    // The settings are kept in dataRoot (flash). The table bound over /etc/hosts
+    // is rebuilt from them at every start, so it is kept in tableDirectory (RAM).
+    AdBlockStore(std::string dataRoot, std::string tableDirectory, std::string systemRoot,
                  AdBlockMountOperations mountOperations = AdBlockMountOperations());
 
     std::string mode() const;
@@ -41,6 +43,7 @@ class AdBlockStore {
   private:
     std::string rootedSystemPath(const std::string &absolutePath) const;
     std::string dataPath(const std::string &filename) const;
+    std::string tablePath() const;
     std::string country() const;
     std::string serverHost() const;
     AdBlockCustomList customHosts() const;
@@ -54,6 +57,7 @@ class AdBlockStore {
     std::vector<std::string> currentForeignHostsLines() const;
 
     std::string dataRoot_;
+    std::string tableDirectory_;
     std::string systemRoot_;
     AdBlockMountOperations mountOperations_;
     mutable std::mutex mutex_;

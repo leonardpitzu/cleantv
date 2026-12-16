@@ -242,6 +242,31 @@ std::string controlSoundOutputAlias(const std::string &target) {
     return std::string();
 }
 
+bool soundOutputUsesBluetooth(const std::string &target) {
+    return target == "bt_soundbar" || target == "tv_speaker_bluetooth";
+}
+
+BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus) {
+    BluetoothSpeaker speaker;
+    for (const Json &device : deviceStatus["devices"].items()) {
+        bool a2dpConnected = false;
+        for (const Json &profile : device["connectedProfiles"].items())
+            if (profile.string() == "a2dp") a2dpConnected = true;
+        if (a2dpConnected) {
+            speaker.connected = true;
+            speaker.address.clear();
+            return speaker;
+        }
+        bool sink = false;
+        for (const Json &serviceClass : device["serviceClasses"].items())
+            if (serviceClass["mnemonic"].string() == "A2DP-sink") sink = true;
+        if (sink && device["paired"].isBoolean() && device["paired"].boolean() &&
+            device["address"].isString() && speaker.address.empty())
+            speaker.address = device["address"].string();
+    }
+    return speaker;
+}
+
 bool volumeScenarioUnsupported(const Json &reply) {
     const std::string error = lower(reply["errorText"].string());
     return error.find("current scenario doesn't support") != std::string::npos;

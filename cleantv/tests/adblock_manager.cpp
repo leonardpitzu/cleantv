@@ -89,7 +89,7 @@ struct Rig {
         options.executable = directory + "/luna-send";
         options.timeout = std::chrono::milliseconds(8000);
         luna.reset(new LunaClient(loop, children, nullptr, options));
-        manager.reset(new AdBlockManager(loop, *luna, data, system, nullptr, copyingMounts()));
+        manager.reset(new AdBlockManager(loop, *luna, data, directory + "/run", system, nullptr, copyingMounts()));
         loopThread = std::thread([this]() { loop.run(); });
     }
     ~Rig() {
@@ -101,7 +101,7 @@ struct Rig {
     void setTime(const std::string &reply) { writeFile(timeFile, reply + "\n"); }
     // Whether the table sinkholes exactly this name.
     bool tableBlocks(const std::string &host) const {
-        return readFile(data + "/adblock_hosts").find("0.0.0.0\t" + host + "\n") != std::string::npos;
+        return readFile(directory + "/run/adblock_hosts").find("0.0.0.0\t" + host + "\n") != std::string::npos;
     }
     bool tableBlocksClockHost() const { return tableBlocks("nextlgsdp.com"); }
     // The table is rewritten just after the grace period is marked closed.

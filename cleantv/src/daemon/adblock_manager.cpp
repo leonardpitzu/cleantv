@@ -45,11 +45,12 @@ bool timeIsSdpSource(const Json &response) {
 } // namespace
 
 AdBlockManager::AdBlockManager(EventLoop &loop, LunaClient &luna,
-                               std::string dataRoot, std::string systemRoot,
-                               Logger *logger,
+                               std::string dataRoot, std::string tableDirectory,
+                               std::string systemRoot, Logger *logger,
                                service::AdBlockMountOperations mountOperations)
     : loop_(loop), luna_(luna), logger_(logger),
-      store_(std::move(dataRoot), std::move(systemRoot), std::move(mountOperations)) {}
+      store_(std::move(dataRoot), std::move(tableDirectory), std::move(systemRoot),
+             std::move(mountOperations)) {}
 
 bool AdBlockManager::start(std::string *error) {
     stopped_.store(false);

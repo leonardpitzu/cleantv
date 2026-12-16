@@ -445,6 +445,8 @@ class InstallerTests(unittest.TestCase):
         self.put(self.install / "discovery.json", "{}\n")
         self.put(self.install / "config.json.last-good", "{}\n")
         self.put(self.root / "cleantv-boot.log", "previous boot log\n")
+        # The ad-block table 1.6.0 kept in flash.
+        self.put(self.install / "adblock_hosts", "127.0.0.1 localhost\n")
 
     def run_script(self, *arguments):
         result = subprocess.run(["sh", str(self.script), *arguments], capture_output=True, text=True, check=True,
@@ -496,6 +498,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(before, [(self.install / name).read_bytes() for name in ("config.json", "home.json")])
         self.assertFalse((self.install / "native/cleantv-service").exists(), "the old worker is removed")
         for leftover in (self.install / "cleantv.log", self.install / "discovery.json",
+                         self.install / "adblock_hosts",
                          self.install / "config.json.last-good", self.root / "cleantv-boot.log"):
             self.assertFalse(leftover.exists(), str(leftover) + " is removed from flash")
 

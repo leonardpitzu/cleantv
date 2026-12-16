@@ -53,6 +53,16 @@ bool controlPowerTimerChange(const Json &value, PowerTimerChange &change,
 std::string controlAppId(const Json &value);
 std::string controlSoundOutputTarget(const Json &value);
 std::string controlSoundOutputAlias(const std::string &target);
+// Whether the output plays through a Bluetooth speaker the TV connects itself.
+bool soundOutputUsesBluetooth(const std::string &target);
+// From `com.webos.service.bluetooth2/device/getStatus`: `connected` when an audio
+// device has A2DP connected, else `address` names a paired device that takes A2DP
+// (empty when there is none).
+struct BluetoothSpeaker {
+    bool connected = false;
+    std::string address;
+};
+BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus);
 bool volumeScenarioUnsupported(const Json &reply);
 
 } // namespace service
