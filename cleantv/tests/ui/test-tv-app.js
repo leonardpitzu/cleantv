@@ -35,7 +35,7 @@ html.replace(/\sid="([^"]+)"/g, function (whole, id) {
   var match = /var TABS = \[([^\]]*)\]/.exec(script);
   assert(match, 'app.js declares its tabs');
   var tabs = match[1].split(',').map(function (part) { return part.trim().replace(/'/g, ''); });
-  assert.deepStrictEqual(tabs, ['updates', 'privacy', 'services', 'mqtt'], 'the four tabs, in rail order');
+  assert.deepStrictEqual(tabs, ['updates', 'privacy', 'services', 'bluetooth', 'mqtt'], 'the five tabs, in rail order');
   var rail = [];
   html.replace(/<button class="tab" id="tab-(\w+)" data-tab="(\w+)"/g, function (whole, id, tab) {
     assert.strictEqual(id, tab, 'tab-' + id + ' names its own tab');
@@ -58,7 +58,8 @@ html.replace(/\sid="([^"]+)"/g, function (whole, id) {
   Object.keys(called).forEach(function (route) {
     assert(known[route], 'app.js calls ' + route + ', which contract/routes.json lists');
   });
-  assert(called['/api/updates'] && called['/api/privacy'] && called['/api/services'] && called['/api/settings'],
+  assert(called['/api/updates'] && called['/api/privacy'] && called['/api/services'] &&
+    called['/api/bluetooth'] && called['/api/settings'],
     'each tab loads its route');
   console.log('  ok: ' + Object.keys(called).length + ' routes are in the manifest');
 })();

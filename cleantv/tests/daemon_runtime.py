@@ -2113,6 +2113,46 @@ class DaemonRuntimeTests(unittest.TestCase):
             finally:
                 self.stop_control_daemon(process)
 
+    def test_native_bluetooth_reconnect_connects_the_chosen_device(self):
+        # Two paired audio devices; the one chosen is connected and the sound put
+        # on it, and the choice survives a restart.
+        with tempfile.TemporaryDirectory(prefix="cleantv-native-bt-keep-") as folder:
+            process, request, details = self.start_control_daemon(
+                folder, {"CLEANTV_FAKE_LUNA_MODE": "bluetooth-speaker",
+                         "CLEANTV_BLUETOOTH_RETRY_MS": "200"})
+            try:
+                status, body = request("/api/bluetooth")
+                self.assertEqual(status, 200, body.decode("utf-8", "replace"))
+                report = json.loads(body)
+                self.assertEqual(report["reconnect"], "off")
+                self.assertEqual([device["name"] for device in report["devices"]],
+                                 ["Speaker", "Headset"])
+                status, body = request("/api/control", "POST",
+                                       {"action": "bluetooth_reconnect", "value": "Headset"})
+                self.assertEqual(json.loads(body), {"ok": True})
+                deadline = time.time() + 10
+                calls = []
+                while time.time() < deadline:
+                    calls = [json.loads(line) for line in details.read_text().splitlines()]
+                    if any(call["uri"] == "com.webos.service.settings/setSystemSettings"
+                           for call in calls):
+                        break
+                    time.sleep(0.1)
+                connects = [call["payload"] for call in calls
+                            if call["uri"] == "com.webos.service.bluetooth2/a2dp/connect"]
+                self.assertEqual(connects, [{"address": "00:00:5e:00:53:11"}])
+                writes = [call["payload"]["settings"] for call in calls
+                          if call["uri"] == "com.webos.service.settings/setSystemSettings"]
+                self.assertEqual(writes, [{"soundOutput": "bt_soundbar"}])
+                status, body = request("/api/control", "POST",
+                                       {"action": "bluetooth_reconnect", "value": "Nobody"})
+                self.assertEqual(status, 200)
+                self.assertFalse(json.loads(body)["ok"])
+            finally:
+                self.stop_control_daemon(process)
+            saved = json.loads((Path(folder) / "data/bluetooth-reconnect.json").read_text())
+            self.assertEqual(saved, {"address": "00:00:5e:00:53:11", "name": "Headset"})
+
     def test_native_refused_volume_is_noted_in_stats(self):
         # A volume change the TV refuses where the sound goes now is passed to the
         # stats collector, which stops offering the volume there (test-controls.js).

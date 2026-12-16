@@ -513,6 +513,11 @@ void StatsCollector::readBluetoothAudio() {
         }
         btAudio_ = any;
         btAudioKnown_ = true;
+        Json paired = Json::array();
+        for (const service::BluetoothAudioDevice &device : service::pairedBluetoothAudio(bluetooth))
+            paired.add(Json::object({{"address", Json::text(device.address)},
+                                     {"name", Json::text(device.name)}}));
+        pairedBluetoothAudio_ = paired;
     }
 }
 
@@ -845,6 +850,7 @@ void StatsCollector::shareDiscoveryInputs() {
     inputs.set("device", device);
     inputs.set("pictureModes", lastPictureModes_);
     inputs.set("soundOutputs", lastSoundOutputs_);
+    inputs.set("bluetoothDevices", pairedBluetoothAudio_);
     inputs.set("apps", sourceApps_);
     inputs.set("inputs", sourcePorts_);
     std::lock_guard<std::mutex> lock(deviceMutex_);

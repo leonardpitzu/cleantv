@@ -1,5 +1,5 @@
 ---
-description: "The cleanTV app on an LG webOS TV: four tabs for firmware updates, privacy, background services and MQTT, driven by the remote."
+description: "The cleanTV app on an LG webOS TV: five tabs for firmware updates, privacy, background services, Bluetooth and MQTT, driven by the remote."
 ---
 
 # The TV app
@@ -40,6 +40,18 @@ An update the TV is already installing is never stopped.
 
 LG's background services that the TV does not need, each with a switch. A
 service switched off is stopped and held off, also after the TV restarts.
+
+## Bluetooth
+
+The paired Bluetooth speakers and headphones, each with a switch; one at a
+time can be on. LG connects a paired speaker once as the TV switches on, and
+plays through the TV's speakers when that speaker is still waking from
+standby. The device switched on here is connected again and the sound put on
+it: 8 s after the TV switches on or boots, when it is switched on here, and
+when the sound leaves Bluetooth in the 2 minutes after a switch-on. Each time,
+it is tried every 10 s for a minute, and left alone once the sound plays
+through any Bluetooth device. A device is paired in LG's own Bluetooth
+settings first.
 
 ## MQTT
 

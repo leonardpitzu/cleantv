@@ -127,7 +127,7 @@
 
   // ---------------------------------------------------------------- tabs
 
-  var TABS = ['updates', 'privacy', 'services', 'mqtt'];
+  var TABS = ['updates', 'privacy', 'services', 'bluetooth', 'mqtt'];
   var loaders = {};
   var currentTab = null;
 
@@ -575,6 +575,38 @@
     request('POST', '/api/services/toggle', { id: id, disabled: disabled }, function (error) {
       if (error) showError('Could not switch the service: ' + error);
       loaders.services();
+    });
+  });
+
+  // ---------------------------------------------------------------- Bluetooth
+
+  function renderBluetooth(d) {
+    var devices = d.devices || [];
+    var html = '';
+    for (var i = 0; i < devices.length; i++) {
+      var device = devices[i];
+      html += row(esc(device.name), device.connected ? 'Connected.' : 'Paired, not connected.',
+        switchButton(d.reconnect === device.address, 'data-bluetooth="' + esc(device.address) + '"'));
+    }
+    q('bt-list').innerHTML = html ||
+      row('No paired speaker or headphones', 'A device paired in the TV\'s Bluetooth settings shows here.', '');
+  }
+
+  loaders.bluetooth = function () {
+    request('GET', '/api/bluetooth', null, function (error, d) {
+      if (error) return showError('Could not read the Bluetooth devices: ' + error);
+      renderBluetooth(d);
+    });
+  };
+
+  q('bt-list').addEventListener('click', function (event) {
+    var button = withAttribute(event.target, 'data-bluetooth');
+    if (!button) return;
+    var chosen = hasClass(button, 'on') ? 'off' : button.getAttribute('data-bluetooth');
+    button.disabled = true;
+    control('bluetooth_reconnect', chosen, function (error) {
+      if (error) showError('Could not change Bluetooth reconnect: ' + error);
+      loaders.bluetooth();
     });
   });
 

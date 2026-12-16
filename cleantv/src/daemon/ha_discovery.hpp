@@ -17,6 +17,8 @@ struct HaDiscoveryOptions {
     Json inputs;
     Json pictureModes;
     Json soundOutputs;
+    // The paired Bluetooth audio devices: [{address, name}].
+    Json bluetoothDevices;
     Json lgSettings;
     // cleanTV's version, published as each config's origin; none when empty.
     std::string serverVersion;

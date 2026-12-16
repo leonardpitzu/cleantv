@@ -2,6 +2,7 @@
 
 #include "core/json.hpp"
 #include <string>
+#include <vector>
 
 namespace cleantv {
 namespace service {
@@ -55,14 +56,23 @@ std::string controlSoundOutputTarget(const Json &value);
 std::string controlSoundOutputAlias(const std::string &target);
 // Whether the output plays through a Bluetooth speaker the TV connects itself.
 bool soundOutputUsesBluetooth(const std::string &target);
-// From `com.webos.service.bluetooth2/device/getStatus`: `connected` when an audio
-// device has A2DP connected, else `address` names a paired device that takes A2DP
-// (empty when there is none).
+// The paired devices in `com.webos.service.bluetooth2/device/getStatus` that take
+// A2DP (a speaker or headphones), with whether A2DP is connected.
+struct BluetoothAudioDevice {
+    std::string address;
+    std::string name;
+    bool connected = false;
+};
+std::vector<BluetoothAudioDevice> pairedBluetoothAudio(const Json &deviceStatus);
+// From the same answer: `connected` when any device has A2DP connected, else
+// `address` names the paired audio device to connect: `preferred` when it is
+// one, else the first (empty when there is none).
 struct BluetoothSpeaker {
     bool connected = false;
     std::string address;
 };
-BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus);
+BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus,
+                                  const std::string &preferred = std::string());
 bool volumeScenarioUnsupported(const Json &reply);
 
 } // namespace service

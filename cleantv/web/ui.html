@@ -12,6 +12,7 @@
   <button class="tab" id="tab-updates" data-tab="updates">Updates</button>
   <button class="tab" id="tab-privacy" data-tab="privacy">Privacy</button>
   <button class="tab" id="tab-services" data-tab="services">Services</button>
+  <button class="tab" id="tab-bluetooth" data-tab="bluetooth">Bluetooth</button>
   <button class="tab" id="tab-mqtt" data-tab="mqtt">MQTT</button>
   <div class="version" id="version"></div>
 </nav>
@@ -113,6 +114,14 @@
     <div class="detail intro">LG services that run in the background whether or not anything uses them.
       A service switched off here stays off after the TV restarts.</div>
     <div class="card" id="svc-list"></div>
+  </section>
+
+  <section class="panel" id="panel-bluetooth" hidden>
+    <h1>Bluetooth</h1>
+    <div class="detail intro">LG connects a paired speaker once as the TV switches on, and plays through the
+      TV's speaker when that speaker is still waking. The device switched on here is connected again
+      instead, and the sound put on it.</div>
+    <div class="card" id="bt-list"></div>
   </section>
 
   <section class="panel" id="panel-mqtt" hidden>

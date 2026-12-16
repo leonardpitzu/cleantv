@@ -109,6 +109,10 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
         sendJson(exchange, 200, core_.privacyReport());
         return;
     }
+    if (request.uri == "/api/bluetooth" && read) {
+        sendJson(exchange, 200, core_.bluetoothReport());
+        return;
+    }
     if (request.uri == "/api/services" && read) {
         sendJson(exchange, 200, core_.backgroundServicesReport());
         return;

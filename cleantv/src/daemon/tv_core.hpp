@@ -101,6 +101,18 @@ class TvCore {
     Json collectMqttLgSettings() const;
     // An MQTT command: runControl, then the stats are read afresh.
     Json executeMqttControl(const Json &payload) const;
+    // Bluetooth reconnect. LG makes one A2DP connect attempt at switch-on and
+    // plays through the TV's speaker when a speaker is still waking, so the
+    // paired speaker or headphones chosen here (bluetooth-reconnect.json) are
+    // connected and the output put on them, every 10 s for a minute: after a
+    // switch-on or a boot, when they are chosen, and when the output leaves
+    // Bluetooth in the 2 minutes after a switch-on.
+    // {ok, reconnect: address or "off", devices: [{address, name, connected}]}.
+    Json bluetoothReport() const;
+    // {address, name}, invalid when none is chosen.
+    Json bluetoothChoice() const;
+    void bluetoothSwitchedOn() const;
+    void soundOutputChanged(const std::string &display) const;
 
   private:
     friend class ControlActions;
@@ -132,6 +144,10 @@ class TvCore {
                              const Json &settings, LunaReply &reply) const;
     Json applyConsentChange(const std::string &key, bool enabled) const;
     Json hdmiReceiverMap() const;
+    bool setBluetoothChoice(const Json &choice, std::string &error) const;
+    void keepBluetoothConnected(const std::string &why, std::chrono::milliseconds delay) const;
+    void bluetoothAttempt() const;
+    bool reconnectBluetoothOnce(const std::string &address) const;
 
     ServerConfig config_;
     std::string version_;
@@ -195,6 +211,12 @@ class TvCore {
         lgSettingsCategoryCachedAt_;
     mutable std::mutex applicationControlMutex_;
     mutable std::mutex heldSettingsMutex_;
+    mutable std::mutex bluetoothMutex_;
+    mutable bool bluetoothChoiceLoaded_ = false;
+    mutable Json bluetoothChoice_;
+    mutable bool bluetoothRunning_ = false;
+    mutable int bluetoothAttempts_ = 0;
+    mutable std::chrono::steady_clock::time_point switchedOnAt_{};
 };
 } // namespace daemon
 } // namespace cleantv

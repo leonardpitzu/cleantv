@@ -82,6 +82,20 @@ int main() {
                        "address":"aa:00:00:00:00:04","serviceClasses":[{"mnemonic":"A2DP-sink"}]}]})"))
                        .address.size(),
               "an unpaired speaker or no answer connects nothing");
+        const std::string twoPaired = std::string(asleep).replace(
+            std::string(asleep).find("{\"name\":\"LGE MR23\""), 0,
+            R"({"name":"Headset","paired":true,"connectedProfiles":[],"address":"aa:00:00:00:00:05",
+                "serviceClasses":[{"mnemonic":"A2DP-sink"}]},)");
+        const std::vector<service::BluetoothAudioDevice> paired =
+            service::pairedBluetoothAudio(Json::parse(twoPaired));
+        check(paired.size() == 2 && paired[0].name == "WOBURN III" && paired[1].name == "Headset" &&
+                  !paired[0].connected,
+              "the paired audio devices are listed, the remote and the BLE twin left out");
+        check(service::bluetoothSpeaker(Json::parse(twoPaired), "aa:00:00:00:00:05").address ==
+                      "aa:00:00:00:00:05" &&
+                  service::bluetoothSpeaker(Json::parse(twoPaired), "aa:00:00:00:00:09").address ==
+                      "aa:00:00:00:00:02",
+              "the chosen device is connected, else the first paired one");
         check(service::soundOutputUsesBluetooth("bt_soundbar") &&
                   service::soundOutputUsesBluetooth("tv_speaker_bluetooth") &&
                   !service::soundOutputUsesBluetooth("external_arc"),

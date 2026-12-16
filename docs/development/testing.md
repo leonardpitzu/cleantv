@@ -56,7 +56,7 @@ off is asked only for its power state.
 `cleantv/contract/routes.json` and fails on one it does not serve.
 `native-csrf-policy` holds every route that changes something to its
 JSON-only rule, and `native-ui-suites` runs `cleantv/tests/ui/`: the TV app's
-markup and script agree on element ids and the four tabs, every route the
+markup and script agree on element ids and the five tabs, every route the
 script calls is in the manifest, and the page loads nothing the daemon does not
 put inline.
 

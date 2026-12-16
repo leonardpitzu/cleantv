@@ -37,6 +37,15 @@
       "notes": "The native projection reads consent flags and firmware agreement mappings, avoids starting on-demand ACR and ad-manager services, includes the ad-block state, and caches the projection for 20 seconds."
     },
     {
+      "paths": ["/api/bluetooth"],
+      "methods": ["GET", "HEAD"],
+      "auth": "loopback",
+      "csrf": "not applicable",
+      "bodyLimit": {"max": 0, "unit": "bytes"},
+      "owner": "native",
+      "notes": "The paired Bluetooth speakers and headphones, read afresh from the TV, and the one Bluetooth reconnect is set to (an address, or off)."
+    },
+    {
       "paths": ["/api/services"],
       "methods": ["GET", "HEAD"],
       "auth": "loopback",
@@ -97,7 +106,7 @@
       "csrf": "application/json and same-origin Origin/Host comparison when Origin is present",
       "bodyLimit": {"max": 4096, "unit": "bytes"},
       "owner": "native",
-      "notes": "The TV app's and MQTT's actions, from one table: screensaver, volume, volumeStep, mute, powerOff, powerOn, screenOff, screenOn, launch_app, refresherSchedule, refresherCancel, toast, rcu, playback, picture_mode, energySaving, backlight, logoDimming, lgSetting, sleepTimer, powerTimer, sound_output, consent, acr, lgAds, limitAdTracking, clearAdCookies, resetAdId, the switches standbyLight, logoLight and screenShift, adblock/setAdBlock, privacyAllOff (switches off every item the privacy projection lists, the ad block first) and reboot. An action the TV accepted invalidates the privacy and LG settings caches. Malformed bodies and unknown actions are refused with a JSON error."
+      "notes": "The TV app's and MQTT's actions, from one table: screensaver, volume, volumeStep, mute, powerOff, powerOn, screenOff, screenOn, launch_app, refresherSchedule, refresherCancel, toast, rcu, playback, picture_mode, energySaving, backlight, logoDimming, lgSetting, sleepTimer, powerTimer, sound_output, bluetooth_reconnect, consent, acr, lgAds, limitAdTracking, clearAdCookies, resetAdId, the switches standbyLight, logoLight and screenShift, adblock/setAdBlock, privacyAllOff (switches off every item the privacy projection lists, the ad block first) and reboot. An action the TV accepted invalidates the privacy and LG settings caches. Malformed bodies and unknown actions are refused with a JSON error."
     },
     {
       "paths": ["/api/adblock/custom"],

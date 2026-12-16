@@ -117,6 +117,18 @@ void applySoundOutputs(Json &conf, const Json &requested) {
         "((value_json.get('sound') or {}).get('output_raw') if value_json.get('sound') else \"tv_speaker\")");
 }
 
+// Bluetooth Reconnect: Off, or one of the paired speakers and headphones.
+void applyBluetoothDevices(Json &conf, const Json &devices) {
+    std::vector<std::string> ids{"off"};
+    Json labels = Json::object({{"off", Json::text("Off")}});
+    for (const Json &device : devices.items())
+        if (device["address"].isString() && device["name"].isString()) {
+            ids.push_back(device["address"].string());
+            labels.set(device["address"].string(), device["name"]);
+        }
+    applyNamedSelect(conf, ids, labels, "(value_json.get('bluetooth_reconnect') or 'off')");
+}
+
 // The Input select: what can be put on screen, in the order a remote's input
 // picker shows it. The HDMI ports with something plugged in, by the name the TV
 // gives them; Live TV where the TV has a tuner app; the apps a viewer opens to
@@ -372,6 +384,8 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
             applyPictureModes(conf, options.pictureModes);
         else if (id == "sound_output" && options.soundOutputs.valid())
             applySoundOutputs(conf, options.soundOutputs);
+        else if (id == "bluetooth_reconnect")
+            applyBluetoothDevices(conf, options.bluetoothDevices);
         applyLgSetting(conf, id, options.lgSettings);
         conf.set("unique_id", Json::text(options.deviceId + "_" + id));
         conf.set("default_entity_id", Json::text(

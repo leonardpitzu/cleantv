@@ -140,6 +140,7 @@ class StatsCollector {
     Json lastSoundOutputs_ = Json::array();
     bool btAudioKnown_ = false;
     bool btAudio_ = false;
+    Json pairedBluetoothAudio_;
     int masterVolumeSupported_ = -1;
     int soundFormatSupported_ = -1;
     std::string lastSoundRoute_;

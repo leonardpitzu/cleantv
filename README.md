@@ -31,6 +31,10 @@ Ihtisham Arif; see [Credits](#credits).
   ([what LG's ACR does](https://leonardpitzu.github.io/cleantv/administration/acr/)).
 * **[Switches off LG background services](https://leonardpitzu.github.io/cleantv/apps/tv-app/)**
   that the TV does not need.
+* **[Keeps a Bluetooth speaker or headphones connected](https://leonardpitzu.github.io/cleantv/apps/tv-app/#bluetooth)**:
+  LG connects a paired speaker once at switch-on and plays through the TV's
+  speakers when it is still waking; cleanTV connects the chosen one again and
+  puts the sound on it.
 * **[Bridges the TV to Home Assistant](https://leonardpitzu.github.io/cleantv/integrations/home-assistant/)**
   over MQTT, with discovery, controls, the panel's and the system's health at
   a glance and
@@ -94,6 +98,13 @@ The TV app's Privacy tab switches LG's content recognition setting off, with
 LG's ads and promotions and the data the TV sends to LG, and resets the
 advertising ID. [What LG's ACR does](https://leonardpitzu.github.io/cleantv/administration/acr/)
 sets out what it samples.
+
+**Why does the TV play through its own speakers when a Bluetooth speaker is paired?**
+LG tries to connect it once as the TV switches on, and gives up when the
+speaker is still waking from standby. The TV app's
+[Bluetooth tab](https://leonardpitzu.github.io/cleantv/apps/tv-app/#bluetooth)
+(or the Bluetooth Reconnect select in Home Assistant) has cleanTV connect it
+again and put the sound on it.
 
 **Does it need a cloud account or internet access?**
 No. It runs on the TV, collects no data and shows no ads.

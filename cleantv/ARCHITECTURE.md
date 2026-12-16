@@ -44,8 +44,8 @@ Paths are from the repository root.
   `config_settings`, `system_metrics`.
 - `cleantv/src/domain/` - `names` (raw TV values as display strings) and `say`
   (server-side messages); `cleantv/src/core/` - JSON and small shared helpers.
-- `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: four
-  tabs (Updates, Privacy, Services, MQTT) on a left rail, driven by the remote.
+- `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: five
+  tabs (Updates, Privacy, Services, Bluetooth, MQTT) on a left rail, driven by the remote.
   `hbc/app/index.html` is the Homebrew Channel app that sets up the server and
   opens it.
 - `cleantv/lifecycle/` - `cleantvctl` (start, stop and watchdog on the TV),

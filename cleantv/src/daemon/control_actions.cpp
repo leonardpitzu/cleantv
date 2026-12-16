@@ -92,6 +92,9 @@ class ControlActions {
   public:
     ControlActions(const TvCore &core, const Json &value) : core_(core), value_(value) {}
     Json run(const std::string &action);
+    // One try at the chosen Bluetooth device: true once there is nothing more to
+    // do (the TV is off, or its sound already goes to Bluetooth).
+    bool reconnectBluetooth(const std::string &address);
 
   private:
     struct Result {
@@ -116,7 +119,8 @@ class ControlActions {
                   const std::function<bool()> &press, LunaReply &reply) const;
     Json volumeAnswer(const std::string &description, bool ok, const LunaReply &reply) const;
     bool soundRoute(std::string &route) const;
-    void connectBluetoothSpeaker() const;
+    bool connectBluetoothSpeaker(const std::string &preferred) const;
+    std::string currentSoundOutput() const;
     void readPlayState(std::string &playState, std::string &playerType) const;
     Json switchSetting(const Switch &setting);
     Json screen(bool off);
@@ -145,6 +149,7 @@ class ControlActions {
     Json sleepTimer();
     Json powerTimer();
     Json soundOutput();
+    Json bluetoothChoice();
     Json consent();
     Json acr();
     Json lgAds();
@@ -187,6 +192,7 @@ Json ControlActions::run(const std::string &action) {
         {"sleepTimer", &ControlActions::sleepTimer},
         {"powerTimer", &ControlActions::powerTimer},
         {"sound_output", &ControlActions::soundOutput},
+        {"bluetooth_reconnect", &ControlActions::bluetoothChoice},
         {"consent", &ControlActions::consent},
         {"acr", &ControlActions::acr},
         {"lgAds", &ControlActions::lgAds},
@@ -696,15 +702,30 @@ bool ControlActions::soundRoute(std::string &route) const {
     return false;
 }
 
-// LG does not connect a paired Bluetooth speaker again after a cold boot, and
-// choosing Bluetooth output with none connected opens the TV's pairing prompt.
-// So the paired speaker is connected first, as LG's own Bluetooth menu does.
-void ControlActions::connectBluetoothSpeaker() const {
+// The output the TV's sound goes to now, as its raw id.
+std::string ControlActions::currentSoundOutput() const {
+    LunaReply reply;
+    if (callAndWait(luna(), kMasterVolume, Json::object(), reply) &&
+        reply.response["volumeStatus"].isObject())
+        return reply.response["volumeStatus"]["soundOutput"].string();
+    if (!callAndWait(luna(), "com.webos.audio/getVolume", Json::object(), reply)) return "";
+    std::string scenario = reply.response["scenario"].string();
+    const std::string prefix = "mastervolume_";
+    if (scenario.compare(0, prefix.size(), prefix) == 0) scenario.erase(0, prefix.size());
+    return scenario;
+}
+
+// Choosing Bluetooth output with no device connected opens the TV's pairing
+// prompt, so a paired device is connected first, as LG's own Bluetooth menu
+// does: `preferred` when it is paired, else the first. True when one is
+// connected after.
+bool ControlActions::connectBluetoothSpeaker(const std::string &preferred) const {
     const char status[] = "com.webos.service.bluetooth2/device/getStatus";
     LunaReply reply;
-    if (!callAndWait(luna(), status, Json::object(), reply)) return;
-    const service::BluetoothSpeaker speaker = service::bluetoothSpeaker(reply.response);
-    if (speaker.connected || speaker.address.empty()) return;
+    if (!callAndWait(luna(), status, Json::object(), reply)) return false;
+    const service::BluetoothSpeaker speaker = service::bluetoothSpeaker(reply.response, preferred);
+    if (speaker.connected) return true;
+    if (speaker.address.empty()) return false;
     LunaReply connect;
     (void)command("control.bluetooth-connect", "com.webos.service.bluetooth2/a2dp/connect",
                   Json::object({{"address", Json::text(speaker.address)}}), "bluetooth",
@@ -729,13 +750,15 @@ void ControlActions::connectBluetoothSpeaker() const {
                             (connected ? "connected"
                              : refused ? "connect refused: " + connect.response["errorText"].string()
                                        : "did not connect within 10 s"));
+    return connected;
 }
 
 Json ControlActions::soundOutput() {
     const std::string target = service::controlSoundOutputTarget(value_);
     if (target.empty()) return failure("missing sound output");
     std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
-    if (service::soundOutputUsesBluetooth(target)) connectBluetoothSpeaker();
+    if (service::soundOutputUsesBluetooth(target))
+        (void)connectBluetoothSpeaker(core_.bluetoothChoice()["address"].string());
     std::string before;
     (void)soundRoute(before);
     LunaReply reply;
@@ -760,6 +783,48 @@ Json ControlActions::soundOutput() {
         result.unconfirmed = !changed;
     }
     return settle("sound output " + target, result);
+}
+
+// The Bluetooth device to connect again: an address or name of a paired audio
+// device, or "off".
+Json ControlActions::bluetoothChoice() {
+    const std::string wanted = trim(scalarText(value_));
+    if (wanted.empty()) return failure("missing Bluetooth device");
+    Json choice;
+    if (wanted != "off") {
+        LunaReply reply;
+        if (!callAndWait(luna(), "com.webos.service.bluetooth2/device/getStatus", Json::object(),
+                         reply))
+            return failure("the TV did not list its Bluetooth devices");
+        for (const service::BluetoothAudioDevice &device :
+             service::pairedBluetoothAudio(reply.response))
+            if (device.address == wanted || device.name == wanted)
+                choice = Json::object({{"address", Json::text(device.address)},
+                                       {"name", Json::text(device.name)}});
+        if (!choice.valid()) return failure("no paired Bluetooth audio device " + wanted);
+    }
+    std::string error;
+    if (!core_.setBluetoothChoice(choice, error)) return failure(error);
+    if (core_.logger_)
+        core_.logger_->info("control: Bluetooth reconnect " +
+                            (choice.valid() ? choice["name"].string() : std::string("off")));
+    if (choice.valid()) core_.keepBluetoothConnected("chosen", milliseconds(0));
+    return Json::object({{"ok", Json::flag(true)}});
+}
+
+bool ControlActions::reconnectBluetooth(const std::string &address) {
+    LunaReply power;
+    if (callAndWait(luna(), kPowerState, Json::object(), power) &&
+        hasText(power.response["state"]) &&
+        !names::powerState(power.response["state"])["systemOn"].boolean())
+        return true;
+    if (service::soundOutputUsesBluetooth(currentSoundOutput())) return true;
+    {
+        std::lock_guard<std::mutex> lock(core_.systemSettingsControlMutex_);
+        if (!connectBluetoothSpeaker(address)) return false;
+    }
+    (void)soundOutput();
+    return service::soundOutputUsesBluetooth(currentSoundOutput());
 }
 
 Json ControlActions::consent() {
@@ -986,6 +1051,10 @@ Json ControlActions::adBlock() {
             return result["ok"].boolean();
         }, reply);
     return hostsTableAnswer(decision, reply, result);
+}
+
+bool TvCore::reconnectBluetoothOnce(const std::string &address) const {
+    return ControlActions(*this, Json::text("bt_soundbar")).reconnectBluetooth(address);
 }
 
 Json TvCore::runControl(const Json &payload) const {

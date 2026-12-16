@@ -243,27 +243,46 @@ std::string controlSoundOutputAlias(const std::string &target) {
 }
 
 bool soundOutputUsesBluetooth(const std::string &target) {
-    return target == "bt_soundbar" || target == "tv_speaker_bluetooth";
+    return target == "bt_soundbar" || target == "tv_speaker_bluetooth" ||
+           target == "tv_speaker_bt_surround";
 }
 
-BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus) {
-    BluetoothSpeaker speaker;
+namespace {
+bool a2dpConnected(const Json &device) {
+    for (const Json &profile : device["connectedProfiles"].items())
+        if (profile.string() == "a2dp") return true;
+    return false;
+}
+} // namespace
+
+std::vector<BluetoothAudioDevice> pairedBluetoothAudio(const Json &deviceStatus) {
+    std::vector<BluetoothAudioDevice> devices;
     for (const Json &device : deviceStatus["devices"].items()) {
-        bool a2dpConnected = false;
-        for (const Json &profile : device["connectedProfiles"].items())
-            if (profile.string() == "a2dp") a2dpConnected = true;
-        if (a2dpConnected) {
-            speaker.connected = true;
-            speaker.address.clear();
-            return speaker;
-        }
         bool sink = false;
         for (const Json &serviceClass : device["serviceClasses"].items())
             if (serviceClass["mnemonic"].string() == "A2DP-sink") sink = true;
-        if (sink && device["paired"].isBoolean() && device["paired"].boolean() &&
-            device["address"].isString() && speaker.address.empty())
-            speaker.address = device["address"].string();
+        if (!sink || !device["paired"].isBoolean() || !device["paired"].boolean() ||
+            !hasText(device["address"]))
+            continue;
+        BluetoothAudioDevice entry;
+        entry.address = device["address"].string();
+        entry.name = hasText(device["name"]) ? device["name"].string() : entry.address;
+        entry.connected = a2dpConnected(device);
+        devices.push_back(entry);
     }
+    return devices;
+}
+
+BluetoothSpeaker bluetoothSpeaker(const Json &deviceStatus, const std::string &preferred) {
+    BluetoothSpeaker speaker;
+    for (const Json &device : deviceStatus["devices"].items())
+        if (a2dpConnected(device)) {
+            speaker.connected = true;
+            return speaker;
+        }
+    for (const BluetoothAudioDevice &device : pairedBluetoothAudio(deviceStatus))
+        if (speaker.address.empty() || device.address == preferred)
+            speaker.address = device.address;
     return speaker;
 }
 

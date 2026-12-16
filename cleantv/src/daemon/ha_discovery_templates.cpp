@@ -149,6 +149,14 @@ const char *const kEntities = R"GHJSON([
     "options": ["TV Speaker", "HDMI ARC", "Optical", "Headphone / AUX", "Bluetooth", "TV Speaker + Optical", "TV Speaker + Bluetooth", "TV Speaker + HDMI ARC", "LG WOWCAST", "Mobile Phone", "WiSA Speakers", "External Speaker", "Line Out", "LG Sound Sync", "TV Speaker + Headphone"],
     "command_template": "{{ {\"TV Speaker\":\"tv_speaker\",\"HDMI ARC\":\"external_arc\",\"Optical\":\"optical\",\"Headphone / AUX\":\"headphone\",\"Bluetooth\":\"bt_soundbar\",\"TV Speaker + Optical\":\"tv_external_speaker\",\"TV Speaker + Bluetooth\":\"tv_speaker_bluetooth\",\"TV Speaker + HDMI ARC\":\"tv_speaker_external_arc\",\"LG WOWCAST\":\"wow_cast\",\"Mobile Phone\":\"mobile_phone\",\"WiSA Speakers\":\"wisa_speaker\",\"External Speaker\":\"external_speaker\",\"Line Out\":\"lineout\",\"LG Sound Sync\":\"soundbar\",\"TV Speaker + Headphone\":\"tv_speaker_headphone\"}.get(value, value) }}",
     "value_template": "{{ {\"tv_speaker\":\"TV Speaker\",\"external_arc\":\"HDMI ARC\",\"optical\":\"Optical\",\"external_optical\":\"Optical\",\"ext_speaker_optical\":\"Optical\",\"ext_speaker_builtin_lg_optical\":\"Optical\",\"ext_speaker_arc\":\"HDMI ARC\",\"headphone\":\"Headphone / AUX\",\"bt_soundbar\":\"Bluetooth\",\"tv_external_speaker\":\"TV Speaker + Optical\",\"tv_speaker_bluetooth\":\"TV Speaker + Bluetooth\",\"tv_speaker_bt_surround\":\"TV Speaker + Bluetooth\",\"tv_speaker_external_arc\":\"TV Speaker + HDMI ARC\",\"wow_cast\":\"LG WOWCAST\",\"mobile_phone\":\"Mobile Phone\",\"wisa_speaker\":\"WiSA Speakers\",\"external_speaker\":\"External Speaker\",\"lineout\":\"Line Out\",\"soundbar\":\"LG Sound Sync\",\"tv_speaker_headphone\":\"TV Speaker + Headphone\",\"internal\":\"TV Speaker\"}.get(((value_json.get('sound') or {}).get('output_raw') if value_json.get('sound') else \"tv_speaker\"), \"None\") }}"}},
+  {"type": "select", "id": "bluetooth_reconnect", "cat": "controls", "conf": {
+    "name": "Bluetooth Reconnect",
+    "command_topic": "tv/command/bluetooth_reconnect",
+    "state_topic": "tv/telemetry",
+    "icon": "mdi:bluetooth-audio",
+    "options": ["Off"],
+    "command_template": "{{ {\"Off\":\"off\"}.get(value, value) }}",
+    "value_template": "{{ {\"off\":\"Off\"}.get((value_json.get('bluetooth_reconnect') or 'off'), \"None\") }}"}},
   {"type": "select", "id": "sleep_timer", "cat": "diagnostics", "conf": {
     "name": "Sleep Timer",
     "command_topic": "tv/command/sleepTimer",

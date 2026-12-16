@@ -88,13 +88,14 @@ int main(int argc, char **argv) {
         dynamic.inputs = fixture["inputs"];
         dynamic.pictureModes = fixture["pictureModes"];
         dynamic.soundOutputs = fixture["soundOutputs"];
+        dynamic.bluetoothDevices = fixture["bluetoothDevices"];
         dynamic.lgSettings = fixture["lgRows"];
         std::cout << encodedBatch(buildHaDiscoveryBatch(dynamic)).dump() << '\n';
         return 0;
     }
 
     const Json templates = haDiscoveryTemplates();
-    check(templates.size() == 68, "discovery templates do not cover all current entities");
+    check(templates.size() == 69, "discovery templates do not cover all current entities");
     // The categories mqtt.entities can switch off.
     const std::set<std::string> categories = {"controls", "oled", "video", "system",
                                               "diagnostics"};
@@ -105,7 +106,7 @@ int main(int argc, char **argv) {
               "entity has no known category: " + name);
         check(seen.insert(name).second, "entity listed twice: " + name);
     }
-    check(baseline.publish.size() == 68,
+    check(baseline.publish.size() == 69,
           "baseline discovery batch changed the published entity count");
     check(baseline.clear == std::vector<std::string>({
               "homeassistant/switch/lg_tv/piccap/config",
@@ -129,7 +130,7 @@ int main(int argc, char **argv) {
         "{\"name\":\"Living Room\",\"model\":\"OLED C2\","
         "\"manufacturer\":\"LG\",\"sw_version\":\"webOS 9\"}");
     const HaDiscoveryBatch filtered = buildHaDiscoveryBatch(custom);
-    check(filtered.publish.size() == 68,
+    check(filtered.publish.size() == 69,
           "capability and user configuration filters changed the entity set");
     check(filtered.publish.front().topic == "ha/sensor/living_room/system_health/config",
           "custom discovery prefix or device id was not applied");

@@ -15,6 +15,10 @@
     {"value": "hdrGame"},
     {"value": "dolbyHdrCinemaBright"}
   ],
+  "bluetoothDevices": [
+    {"address": "00:00:5e:00:53:10", "name": "Speaker"},
+    {"address": "00:00:5e:00:53:11", "name": "Headset"}
+  ],
   "soundOutputs": [
     "tv_speaker", "external_optical", "external_arc", "wisa_speaker", "custom_output"
   ],

@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     size_t loggedCallsToUri = 0; // the calls in the log to this call's uri, this one included
     size_t previousPictureReads = 0;
     bool previousSoundOutputWrite = false;
-    bool previousSpeakerConnect = false;
+    std::string previousSpeakerConnect; // the address a2dp/connect last asked for
     size_t previousMuteKeys = 0;
     if (!logPath.empty()) {
         std::ofstream log(logPath.c_str(), std::ios::app);
@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
                 record["payload"]["settings"]["soundOutput"].isString())
                 previousSoundOutputWrite = true;
             if (record["uri"].string() == "com.webos.service.bluetooth2/a2dp/connect")
-                previousSpeakerConnect = true;
+                previousSpeakerConnect = record["payload"]["address"].string();
             if (record["uri"].string() ==
                     "com.webos.service.networkinput/test/sendKeyCode" &&
                 record["payload"]["keyCode"].number() == 113)
@@ -265,13 +265,30 @@ int main(int argc, char **argv) {
         reply.set("devices", devices);
     } else if (mode == "bluetooth-speaker" &&
                uri == "com.webos.service.bluetooth2/device/getStatus") {
-        // A speaker paired and asleep, connected once a2dp/connect has been asked.
-        Json speaker = Json::parse(R"({"paired":true,"typeOfDevice":"bredr","name":"Speaker",
-            "address":"00:00:5e:00:53:10","classOfDevice":2360340,
-            "serviceClasses":[{"mnemonic":"A2DP-sink","category":"/a2dp"}]})");
-        speaker.set("connectedProfiles", previousSpeakerConnect
-                                             ? Json::array({Json::text("a2dp")}) : Json::array());
-        reply.set("devices", Json::array({speaker}));
+        // A speaker and headphones paired and asleep, each connected once
+        // a2dp/connect has been asked for it.
+        Json devices = Json::array();
+        const std::pair<const char *, const char *> paired[] = {
+            {"Speaker", "00:00:5e:00:53:10"}, {"Headset", "00:00:5e:00:53:11"}};
+        for (const auto &entry : paired) {
+            Json device = Json::parse(R"({"paired":true,"typeOfDevice":"bredr","classOfDevice":2360340,
+                "serviceClasses":[{"mnemonic":"A2DP-sink","category":"/a2dp"}]})");
+            device.set("name", Json::text(entry.first));
+            device.set("address", Json::text(entry.second));
+            device.set("connectedProfiles", previousSpeakerConnect == entry.second
+                                                ? Json::array({Json::text("a2dp")})
+                                                : Json::array());
+            devices.add(device);
+        }
+        reply.set("devices", devices);
+    } else if (mode == "bluetooth-speaker" &&
+               uri == "com.webos.service.audio/master/getVolume") {
+        Json status = Json::object();
+        status.set("volume", Json::numeric(22));
+        status.set("muteStatus", Json::flag(false));
+        status.set("soundOutput", Json::text(previousSoundOutputWrite ? "bt_soundbar" : "tv_speaker"));
+        reply.set("returnValue", Json::flag(true));
+        reply.set("volumeStatus", status);
     } else if (mode == "remote-battery" &&
                uri == "com.webos.service.bluetooth2/gatt/connect") {
         reply.set("returnValue", Json::flag(true));

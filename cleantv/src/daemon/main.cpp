@@ -359,6 +359,7 @@ void publishMqttDiscoveryIfReady(
     signature.set("inputs", runtime->options.inputs);
     signature.set("pictureModes", runtime->options.pictureModes);
     signature.set("soundOutputs", runtime->options.soundOutputs);
+    signature.set("bluetoothDevices", runtime->options.bluetoothDevices);
     signature.set("lgSettings", runtime->options.lgSettings);
     const std::string signatureText = signature.dump(false);
     if (runtime->published && runtime->publishedSignature == signatureText)
@@ -594,6 +595,8 @@ void discoveryFromStats(Daemon &d, const Json &system) {
             runtime.options.pictureModes = inputs["pictureModes"];
         if (inputs["soundOutputs"].size() > 0)
             runtime.options.soundOutputs = inputs["soundOutputs"];
+        if (inputs["bluetoothDevices"].isArray())
+            runtime.options.bluetoothDevices = inputs["bluetoothDevices"];
         // The Input select follows apps installed and devices plugged in.
         if (inputs["apps"].size() > 0)
             runtime.options.installedApps = inputs["apps"];
@@ -775,6 +778,10 @@ void watchStateChanges(Daemon &d) {
                 if (daemon->core)
                     daemon->core->reapplyHeldSettings();
             });
+        if (d.core && systemOn && event.value.boolean() && !event.snapshot)
+            d.core->bluetoothSwitchedOn();
+        if (d.core && event.group == "audio" && event.key == "output" && event.value.isString())
+            d.core->soundOutputChanged(event.value.string());
         if (d.remoteBattery && systemOn)
             d.remoteBattery->setPowerOn(event.value.boolean());
         if (d.mqttAvailability && systemOn)

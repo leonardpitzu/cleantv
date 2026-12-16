@@ -1538,9 +1538,11 @@ Measured on 21 October 2026, seconds after power-on.
 - On a G3 (webOS 11.2.0) with a Bluetooth speaker (`bt_soundbar`), `setMuted`
   shows LG's mute icon and the stats report it muted, but the speaker keeps
   playing. The remote's own mute key silences it.
-- LG does not connect a paired Bluetooth speaker again after a cold boot:
-  setting `soundOutput` to `bt_soundbar` is accepted, but the route stays on
-  the TV's speakers until the speaker is connected in LG's Bluetooth menu.
+- LG makes one A2DP connect attempt to a paired Bluetooth speaker as the TV
+  switches on, and plays through the TV's speakers when the speaker is still
+  waking from standby (a Marshall Woburn III in ErP standby). Setting
+  `soundOutput` to `bt_soundbar` then is accepted, but the route stays on the
+  TV's speakers until the speaker is connected.
   `com.webos.service.bluetooth2/device/getStatus` lists the paired speaker
   (`typeOfDevice` `bredr`, `paired: true`, `serviceClasses` with mnemonic
   `A2DP-sink`), with `connectedProfiles` `[]` before and `["a2dp", "avrcp"]`

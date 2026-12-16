@@ -356,7 +356,12 @@ Json TvCore::composeMqttTelemetry(const Json &system, const Json &extra) const {
         options.lastApp = mqttLastApp_;
         options.lastAppId = mqttLastAppId_;
     }
-    return mqttPublishPayload(stats, options);
+    Json payload = mqttPublishPayload(stats, options);
+    const Json bluetooth = bluetoothChoice();
+    if (payload.isObject())
+        payload.set("bluetooth_reconnect",
+                    bluetooth.valid() ? bluetooth["address"] : Json::text("off"));
+    return payload;
 }
 
 void TvCore::rememberHeldSetting(const service::LgSettingWrite &write) const {
@@ -419,6 +424,105 @@ void TvCore::scheduleHeldSettings() const {
 
 void TvCore::runStartupTasks() const {
     scheduleHeldSettings();
+    // A server started in the first minutes after boot counts as the switch-on:
+    // the live state's first power reading comes as a snapshot, not a change.
+    std::ifstream uptime(procRoot_ + "/uptime");
+    double seconds = 0;
+    if (uptime >> seconds && seconds < 300) bluetoothSwitchedOn();
+}
+
+Json TvCore::bluetoothChoice() const {
+    std::lock_guard<std::mutex> lock(bluetoothMutex_);
+    if (!bluetoothChoiceLoaded_) {
+        bluetoothChoiceLoaded_ = true;
+        const Json saved = JsonFile(dataFilePath(dataRoot_, "bluetooth-reconnect.json"), 4096)
+                               .load().value;
+        if (saved["address"].isString() && !saved["address"].string().empty())
+            bluetoothChoice_ = saved;
+    }
+    return bluetoothChoice_.valid() ? Json::parse(bluetoothChoice_.dump()) : Json();
+}
+
+bool TvCore::setBluetoothChoice(const Json &choice, std::string &error) const {
+    const Json current = bluetoothChoice();
+    if (current.dump() == choice.dump()) return true;
+    const std::string path = dataFilePath(dataRoot_, "bluetooth-reconnect.json");
+    std::lock_guard<std::mutex> lock(bluetoothMutex_);
+    if (choice.valid() ? !JsonFile(path).save(choice, &error)
+                       : (std::remove(path.c_str()) != 0 && errno != ENOENT)) {
+        if (error.empty()) error = "could not remove " + path;
+        return false;
+    }
+    bluetoothChoice_ = choice.valid() ? Json::parse(choice.dump()) : Json();
+    return true;
+}
+
+Json TvCore::bluetoothReport() const {
+    const Json choice = bluetoothChoice();
+    Json devices = Json::array();
+    LunaReply reply;
+    if (callAndWait(luna_, "com.webos.service.bluetooth2/device/getStatus", Json::object(), reply))
+        for (const service::BluetoothAudioDevice &device :
+             service::pairedBluetoothAudio(reply.response))
+            devices.add(Json::object({{"address", Json::text(device.address)},
+                                      {"name", Json::text(device.name)},
+                                      {"connected", Json::flag(device.connected)}}));
+    return Json::object({{"ok", Json::flag(true)},
+                         {"reconnect", choice.valid() ? choice["address"] : Json::text("off")},
+                         {"devices", devices}});
+}
+
+void TvCore::bluetoothSwitchedOn() const {
+    {
+        std::lock_guard<std::mutex> lock(bluetoothMutex_);
+        switchedOnAt_ = std::chrono::steady_clock::now();
+    }
+    // After LG's own attempt, which comes at switch-on.
+    keepBluetoothConnected("switch-on", std::chrono::milliseconds(
+        environmentNumber("CLEANTV_BLUETOOTH_DELAY_MS", 8000)));
+}
+
+void TvCore::soundOutputChanged(const std::string &display) const {
+    if (display.find("Bluetooth") != std::string::npos) return;
+    {
+        std::lock_guard<std::mutex> lock(bluetoothMutex_);
+        if (switchedOnAt_ == std::chrono::steady_clock::time_point() ||
+            std::chrono::steady_clock::now() - switchedOnAt_ > std::chrono::minutes(2))
+            return;
+    }
+    keepBluetoothConnected("output went to " + display, std::chrono::milliseconds(0));
+}
+
+void TvCore::keepBluetoothConnected(const std::string &why,
+                                    std::chrono::milliseconds delay) const {
+    const Json choice = bluetoothChoice();
+    if (!choice.valid() || !eventLoop_) return;
+    {
+        std::lock_guard<std::mutex> lock(bluetoothMutex_);
+        if (bluetoothRunning_) return;
+        bluetoothRunning_ = true;
+        bluetoothAttempts_ = 0;
+    }
+    if (logger_)
+        logger_->info("bluetooth: connecting " + choice["name"].string() + " (" + why + ")");
+    (void)eventLoop_->scheduleAfter(delay, [this]() {
+        (void)eventLoop_->submitBlocking([this]() { bluetoothAttempt(); });
+    });
+}
+
+void TvCore::bluetoothAttempt() const {
+    const Json choice = bluetoothChoice();
+    const bool finished = !choice.valid() || reconnectBluetoothOnce(choice["address"].string());
+    std::lock_guard<std::mutex> lock(bluetoothMutex_);
+    if (finished || ++bluetoothAttempts_ >= 6) {
+        bluetoothRunning_ = false;
+        if (!finished && logger_)
+            logger_->warning("bluetooth: " + choice["name"].string() + " did not connect");
+        return;
+    }
+    (void)eventLoop_->scheduleAfter(
+        std::chrono::milliseconds(environmentNumber("CLEANTV_BLUETOOTH_RETRY_MS", 10000)),
+        [this]() { (void)eventLoop_->submitBlocking([this]() { bluetoothAttempt(); }); });
 }
 
 std::string TvCore::displayVersion() const {
