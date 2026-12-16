@@ -644,9 +644,49 @@ Json StatsCollector::collect(const Json &system) {
         (void)alwaysOnSupported();
     }
 
+    // In LG's Always Ready display the TV is switched off to the user, but
+    // power/getPowerState still reads "Active"; only power2 has a sub state for it.
+    bool alwaysReadyShowing = false;
+    if (alwaysReadyScreenOn_) {
+        Json power2;
+        alwaysReadyShowing = deps_.luna("com.webos.service.tvpower/power2/getPowerState", Json::object(), power2) &&
+                             power2["sub state"].isString() &&
+                             power2["sub state"].string() == "always on display";
+    }
+    Json power;
+    {
+        const std::string uri = "com.webos.service.tvpower/power/getPowerState";
+        if (deps_.liveGroup && deps_.liveGroup("power")) (void)liveOrCached(uri, kLivePowerTtlMs, power);
+        else (void)deps_.luna(uri, Json::object(), power);
+    }
+    std::string rawPower = power.isObject()
+        ? (service::javascriptTruthy(power["state"]) ? service::javascriptString(power["state"])
+           : service::javascriptTruthy(power["processing"]) ? service::javascriptString(power["processing"])
+                                                            : std::string())
+        : std::string();
+    if (alwaysReadyShowing && rawPower == "Active") rawPower = "Always Ready";
+    // No answer is not "off": left out, the live state keeps what it last knew.
+    Json powerState;
+    if (!rawPower.empty()) {
+        const Json mapped = names::powerState(Json::text(rawPower));
+        powerState = Json::object();
+        powerState.set("raw", Json::text(rawPower));
+        powerState.set("label", mapped["display"]);
+        powerState.set("systemOn", mapped["systemOn"]);
+        powerState.set("screenOn", mapped["screenOn"]);
+        const Json on = deps_.powerOn ? deps_.powerOn() : Json();
+        powerState.set("onReason", on.isObject() ? on["onReason"] : Json());
+        powerState.set("onTime", on.isObject() ? on["onTime"] : Json());
+    }
+    // Off, the TV answers little and nothing it shows changes: the reading taken while it
+    // was last on stands in for every Luna read but power, and the OLED counters are
+    // read once more as it goes off (deps_.oledStats).
+    const bool asleep = powerState.isObject() && powerState["systemOn"].isBoolean() &&
+                        !powerState["systemOn"].boolean() && lastAwake_.isObject();
+
     // A Bluetooth audio device connected: choosing it without one opens the TV's
     // pairing prompt.
-    {
+    if (!asleep) {
         Json bluetooth;
         if (cached("com.webos.service.bluetooth2/device/getStatus", Json::object(),
                    liveTtl("audio", 60000, kBluetoothTtlMs), bluetooth) &&
@@ -665,7 +705,7 @@ Json StatsCollector::collect(const Json &system) {
             btAudioKnown_ = true;
         }
     }
-    refreshInputNames();
+    if (!asleep) refreshInputNames();
 
     const Json cpuInfo = system["cpu"].isObject() ? system["cpu"] : Json::object();
     const Json times = cpuInfo["times"].isObject() ? cpuInfo["times"] : Json::object();
@@ -857,43 +897,22 @@ Json StatsCollector::collect(const Json &system) {
         out.set("hdmi_sources", sources);
     }
 
-    // In LG's Always Ready display the TV is switched off to the user, but
-    // power/getPowerState still reads "Active"; only power2 has a sub state for it.
-    bool alwaysReadyShowing = false;
-    if (alwaysReadyScreenOn_) {
-        Json power2;
-        alwaysReadyShowing = deps_.luna("com.webos.service.tvpower/power2/getPowerState", Json::object(), power2) &&
-                             power2["sub state"].isString() &&
-                             power2["sub state"].string() == "always on display";
-    }
-    Json power;
-    {
-        const std::string uri = "com.webos.service.tvpower/power/getPowerState";
-        if (deps_.liveGroup && deps_.liveGroup("power")) (void)liveOrCached(uri, kLivePowerTtlMs, power);
-        else (void)deps_.luna(uri, Json::object(), power);
-    }
-    std::string rawPower = power.isObject()
-        ? (service::javascriptTruthy(power["state"]) ? service::javascriptString(power["state"])
-           : service::javascriptTruthy(power["processing"]) ? service::javascriptString(power["processing"])
-                                                            : std::string())
-        : std::string();
-    if (alwaysReadyShowing && rawPower == "Active") rawPower = "Always Ready";
-    // No answer is not "off": left out, the live state keeps what it last knew.
-    Json powerState;
-    if (!rawPower.empty()) {
-        const Json mapped = names::powerState(Json::text(rawPower));
-        powerState = Json::object();
-        powerState.set("raw", Json::text(rawPower));
-        powerState.set("label", mapped["display"]);
-        powerState.set("systemOn", mapped["systemOn"]);
-        powerState.set("screenOn", mapped["screenOn"]);
-        const Json on = deps_.powerOn ? deps_.powerOn() : Json();
-        powerState.set("onReason", on.isObject() ? on["onReason"] : Json());
-        powerState.set("onTime", on.isObject() ? on["onTime"] : Json());
-    }
     out.set("powerState", powerState);
     const bool screenSaver = isScreenSaverState(powerState);
     out.set("screenSaver", Json::flag(screenSaver));
+    if (asleep) {
+        for (const std::string &key : lastAwake_.keys())
+            if (!out.has(key)) out.set(key, lastAwake_[key]);
+        // Nothing plays and no signal is shown while the TV is off.
+        for (const char *key : {"media", "signal", "signal_timing", "hdmi_diag", "signal_format"})
+            out.set(key, Json());
+        if (lastAwake_["capabilities"]["oled"].boolean())
+            out.set("oled", deps_.oledStats(lastAwakePicture_, powerState));
+        collected_ = true;
+        lastStats_ = out;
+        lastStatsAt_ = deps_.nowMs();
+        return out;
+    }
 
     // The whole category, for the sleep timer and LG's On and Off Timers.
     {
@@ -999,10 +1018,13 @@ Json StatsCollector::collect(const Json &system) {
         const Json ssid = connection["wifi"]["ssid"];
         out.set("ssid", service::javascriptTruthy(ssid) ? ssid : Json());
     }
-    {
+    // Local dimming is an LCD backlight's: an OLED panel has none to report.
+    if (!(deps_.isOled && deps_.isOled())) {
         Json dimming;
         (void)cached("com.webos.service.tv.display/getDimmingStatus", Json::object(), 15000, dimming);
         out.set("dimming", service::javascriptTruthy(dimming["status"]) ? dimming["status"] : Json());
+    } else {
+        out.set("dimming", Json());
     }
     probeLightSensor(out);
 
@@ -1247,6 +1269,8 @@ Json StatsCollector::collect(const Json &system) {
         Json device = Json::object();
         for (const char *key : {"name", "model", "sw_version"})
             if (service::javascriptTruthy(device_[key])) device.set(key, device_[key]);
+        if (service::javascriptTruthy(out["hardware"]["soc_arch"]))
+            device.set("hw_version", out["hardware"]["soc_arch"]);
         inputs.set("device", device);
         inputs.set("pictureModes", lastPictureModes_);
         Json ids = Json::array();
@@ -1254,6 +1278,11 @@ Json StatsCollector::collect(const Json &system) {
         inputs.set("soundOutputs", ids);
         std::lock_guard<std::mutex> lock(deviceMutex_);
         discoveryShared_ = Json::parse(inputs.dump());
+    }
+    if (!(powerState.isObject() && powerState["systemOn"].isBoolean() &&
+          !powerState["systemOn"].boolean())) {
+        lastAwake_ = out;
+        lastAwakePicture_ = picture.isObject() ? picture["settings"] : Json();
     }
     // Something changed while this was read: it answers this request, not the next.
     if (!invalidated) {

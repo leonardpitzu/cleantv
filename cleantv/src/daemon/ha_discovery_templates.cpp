@@ -7,16 +7,21 @@ const Json &templates() {
     static const Json value = Json::parse(R"GHJSON([
   {
     "type": "sensor",
-    "id": "soc_temperature",
+    "id": "system_health",
     "conf": {
-      "name": "SoC Temperature",
+      "name": "System Health",
       "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('temp') }}",
-      "unit_of_measurement": "°C",
-      "device_class": "temperature",
-      "state_class": "measurement",
-      "unique_id": "lg_tv_soc_temperature",
-      "default_entity_id": "sensor.lg_tv_soc_temperature",
+      "value_template": "{{ (value_json.get('system_health') or {}).get('state') if value_json.get('system_health') else none }}",
+      "device_class": "enum",
+      "options": [
+        "ok",
+        "warning"
+      ],
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ ((value_json.get('system_health') or {}).get('attributes') or {}) | tojson }}",
+      "icon": "mdi:chip",
+      "unique_id": "lg_tv_system_health",
+      "default_entity_id": "sensor.lg_tv_system_health",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -28,241 +33,6 @@ const Json &templates() {
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "cpu_load",
-    "conf": {
-      "name": "CPU Usage",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('load') }}",
-      "unit_of_measurement": "%",
-      "state_class": "measurement",
-      "icon": "mdi:cpu-64-bit",
-      "unique_id": "lg_tv_cpu_load",
-      "default_entity_id": "sensor.lg_tv_cpu_load",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "memory_usage",
-    "conf": {
-      "name": "Memory Usage",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (((value_json.get('mem') or {}).get('total') - (value_json.get('mem') or {}).get('avail')) / (value_json.get('mem') or {}).get('total') * 100) | round(1) if (value_json.get('mem') or {}).get('total') > 0 else 0 }}",
-      "unit_of_measurement": "%",
-      "icon": "mdi:memory",
-      "unique_id": "lg_tv_memory_usage",
-      "default_entity_id": "sensor.lg_tv_memory_usage",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "swap_usage",
-    "conf": {
-      "name": "Swap Usage",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (((value_json.get('swap') or {}).get('total') - (value_json.get('swap') or {}).get('free')) / (value_json.get('swap') or {}).get('total') * 100) | round(1) if (value_json.get('swap') or {}).get('total') > 0 else 0 }}",
-      "unit_of_measurement": "%",
-      "icon": "mdi:server",
-      "unique_id": "lg_tv_swap_usage",
-      "default_entity_id": "sensor.lg_tv_swap_usage",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "wifi_signal",
-    "conf": {
-      "name": "Wi-Fi Signal",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('wifi') or {}).get('level') if value_json.get('wifi') else none }}",
-      "unit_of_measurement": "dBm",
-      "device_class": "signal_strength",
-      "state_class": "measurement",
-      "unique_id": "lg_tv_wifi_signal",
-      "default_entity_id": "sensor.lg_tv_wifi_signal",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "download_rate",
-    "conf": {
-      "name": "Download Rate",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ ((value_json.get('net') or {}).get('rx') / 1024) | round(1) if value_json.get('net') else 0 }}",
-      "unit_of_measurement": "kB/s",
-      "icon": "mdi:download-network",
-      "unique_id": "lg_tv_download_rate",
-      "default_entity_id": "sensor.lg_tv_download_rate",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "upload_rate",
-    "conf": {
-      "name": "Upload Rate",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ ((value_json.get('net') or {}).get('tx') / 1024) | round(1) if value_json.get('net') else 0 }}",
-      "unit_of_measurement": "kB/s",
-      "icon": "mdi:upload-network",
-      "unique_id": "lg_tv_upload_rate",
-      "default_entity_id": "sensor.lg_tv_upload_rate",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "flash_health",
-    "conf": {
-      "name": "Flash Storage Health",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('emmc') or {}).get('eol') }}",
-      "icon": "mdi:harddisk",
-      "unique_id": "lg_tv_flash_health",
-      "default_entity_id": "sensor.lg_tv_flash_health",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "flash_wear",
-    "conf": {
-      "name": "Flash Wear Level",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('emmc') or {}).get('wear') }}",
-      "icon": "mdi:wrench-clock",
-      "unique_id": "lg_tv_flash_wear",
-      "default_entity_id": "sensor.lg_tv_flash_wear",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "active_app",
-    "conf": {
-      "name": "Active App",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else (value_json.get('display_title') or value_json.get('app_name') or value_json.get('app')) }}",
-      "json_attributes_topic": "tv/state/application/remote",
-      "json_attributes_template": "{{ value_json | tojson }}",
-      "icon": "mdi:television-play",
-      "unique_id": "lg_tv_active_app",
-      "default_entity_id": "sensor.lg_tv_active_app",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
       "payload_available": "online",
       "payload_not_available": "offline"
     }
@@ -274,59 +44,11 @@ const Json &templates() {
       "name": "Player State",
       "state_topic": "tv/telemetry",
       "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('media') or {}).get('state') if value_json.get('media') else None) }}",
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ ((value_json.get('play_state') or {}).get('attributes') or {}) | tojson }}",
       "icon": "mdi:play-pause",
       "unique_id": "lg_tv_play_state",
       "default_entity_id": "sensor.lg_tv_play_state",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "dynamic_range",
-    "conf": {
-      "name": "Dynamic Range",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('picture') or {}).get('dynamicRange') if value_json.get('picture') else \"SDR\") }}",
-      "icon": "mdi:video-vintage",
-      "unique_id": "lg_tv_dynamic_range",
-      "default_entity_id": "sensor.lg_tv_dynamic_range",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "picture_mode",
-    "conf": {
-      "name": "Picture Mode",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('picture') or {}).get('mode') if value_json.get('picture') else \"Unknown\" }}",
-      "icon": "mdi:palette",
-      "unique_id": "lg_tv_picture_mode",
-      "default_entity_id": "sensor.lg_tv_picture_mode",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -379,6 +101,8 @@ const Json &templates() {
       "name": "Video Signal",
       "state_topic": "tv/telemetry",
       "value_template": "{{ \"Off\" if value_json.get('tvOff') else (value_json.get('signal') or \"Internal / Standby\") }}",
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ ((value_json.get('video_signal') or {}).get('attributes') or {}) | tojson }}",
       "icon": "mdi:video-input-hdmi",
       "unique_id": "lg_tv_video_signal",
       "default_entity_id": "sensor.lg_tv_video_signal",
@@ -399,194 +123,16 @@ const Json &templates() {
   },
   {
     "type": "sensor",
-    "id": "hdmi_link_mode",
+    "id": "audio",
     "conf": {
-      "name": "HDMI Link Protocol",
+      "name": "Audio",
       "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('hdmi_diag') or {}).get('phy_mode') if value_json.get('hdmi_diag') and (value_json.get('hdmi_diag') or {}).get('phy_mode') else none) }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:video-input-hdmi",
-      "unique_id": "lg_tv_hdmi_link_mode",
-      "default_entity_id": "sensor.lg_tv_hdmi_link_mode",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "hdmi_chroma",
-    "conf": {
-      "name": "HDMI Chroma Format",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('hdmi_diag') or {}).get('chroma') if value_json.get('hdmi_diag') and (value_json.get('hdmi_diag') or {}).get('chroma') else none) }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:palette",
-      "unique_id": "lg_tv_hdmi_chroma",
-      "default_entity_id": "sensor.lg_tv_hdmi_chroma",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "hdmi_hdcp",
-    "conf": {
-      "name": "HDMI HDCP Version",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('hdmi_diag') or {}).get('hdcp') if value_json.get('hdmi_diag') and (value_json.get('hdmi_diag') or {}).get('hdcp') else none) }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:lock-check",
-      "unique_id": "lg_tv_hdmi_hdcp",
-      "default_entity_id": "sensor.lg_tv_hdmi_hdcp",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "binary_sensor",
-    "id": "hdmi_allm",
-    "conf": {
-      "name": "Auto Low Latency Mode (ALLM)",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"OFF\" if value_json.get('tvOff') else ((\"ON\" if (value_json.get('hdmi_diag') or {}).get('allm') else \"OFF\") if value_json.get('hdmi_diag') and (value_json.get('hdmi_diag') or {}).get('allm') is not none else none) }}",
-      "icon": "mdi:gamepad-variant",
-      "unique_id": "lg_tv_hdmi_allm",
-      "default_entity_id": "binary_sensor.lg_tv_hdmi_allm",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "binary_sensor",
-    "id": "hdmi_vrr",
-    "conf": {
-      "name": "Variable Refresh Rate (VRR)",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"OFF\" if value_json.get('tvOff') else ((\"ON\" if (value_json.get('hdmi_diag') or {}).get('vrr') else \"OFF\") if value_json.get('hdmi_diag') and (value_json.get('hdmi_diag') or {}).get('vrr') is not none else none) }}",
-      "icon": "mdi:speedometer",
-      "unique_id": "lg_tv_hdmi_vrr",
-      "default_entity_id": "binary_sensor.lg_tv_hdmi_vrr",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "video_colorimetry",
-    "conf": {
-      "name": "Video Color Space",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('picture_engine') or {}).get('colorimetry') if value_json.get('picture_engine') and (value_json.get('picture_engine') or {}).get('colorimetry') else none) }}",
-      "icon": "mdi:palette-swatch",
-      "unique_id": "lg_tv_video_colorimetry",
-      "default_entity_id": "sensor.lg_tv_video_colorimetry",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "sound_format",
-    "conf": {
-      "name": "Sound Format",
-      "state_topic": "tv/telemetry",
-      "value_template": "{% set i = ((value_json.get('sound') or {}).get('input') if value_json.get('sound') else none) or {} %}{{ ((i.get(\"codec\") or \"\") ~ (\" · \" ~ i.get(\"immersive\") if i.get(\"immersive\") else \"\")) if i else \"None\" }}",
+      "value_template": "{{ (value_json.get('audio') or {}).get('state') if value_json.get('audio') else none }}",
       "json_attributes_topic": "tv/telemetry",
-      "json_attributes_template": "{% set i = (value_json.get('sound') or {}).get('input') or {} %}{{ {\"codec\": i.get(\"codec_raw\") or none, \"immersive\": i.get(\"immersive_raw\") or none} | tojson }}",
-      "icon": "mdi:surround-sound",
-      "unique_id": "lg_tv_sound_format",
-      "default_entity_id": "sensor.lg_tv_sound_format",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "audio_output",
-    "conf": {
-      "name": "Audio Output",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('audio_output') or \"Internal\" }}",
+      "json_attributes_template": "{{ ((value_json.get('audio') or {}).get('attributes') or {}) | tojson }}",
       "icon": "mdi:speaker",
-      "unique_id": "lg_tv_audio_output",
-      "default_entity_id": "sensor.lg_tv_audio_output",
+      "unique_id": "lg_tv_audio",
+      "default_entity_id": "sensor.lg_tv_audio",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -604,256 +150,19 @@ const Json &templates() {
   },
   {
     "type": "sensor",
-    "id": "uptime",
-    "conf": {
-      "name": "Uptime",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('bootTime') }}",
-      "device_class": "timestamp",
-      "entity_category": "diagnostic",
-      "icon": "mdi:clock-start",
-      "unique_id": "lg_tv_uptime",
-      "default_entity_id": "sensor.lg_tv_uptime",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "watch_time_today",
+    "id": "watch_time",
     "conf": {
       "name": "Watch Time Today",
       "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('watch') or {}).get('today_h') if value_json.get('watch') else none }}",
-      "unit_of_measurement": "h",
+      "value_template": "{{ (value_json.get('watch_time') or {}).get('state') if value_json.get('watch_time') else none }}",
+      "unit_of_measurement": "min",
       "device_class": "duration",
       "state_class": "total_increasing",
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ ((value_json.get('watch_time') or {}).get('attributes') or {}) | tojson }}",
       "icon": "mdi:television-classic",
-      "unique_id": "lg_tv_watch_time_today",
-      "default_entity_id": "sensor.lg_tv_watch_time_today",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "watch_time_week",
-    "conf": {
-      "name": "Watch Time, Last 7 Days",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('watch') or {}).get('week_h') if value_json.get('watch') else none }}",
-      "unit_of_measurement": "h",
-      "device_class": "duration",
-      "state_class": "measurement",
-      "icon": "mdi:calendar-week",
-      "unique_id": "lg_tv_watch_time_week",
-      "default_entity_id": "sensor.lg_tv_watch_time_week",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "watch_top_app_today",
-    "conf": {
-      "name": "Most Watched Today",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('watch') or {}).get('top_today') if value_json.get('watch') and (value_json.get('watch') or {}).get('top_today') else none }}",
-      "icon": "mdi:trophy-outline",
-      "unique_id": "lg_tv_watch_top_app_today",
-      "default_entity_id": "sensor.lg_tv_watch_top_app_today",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "tvweb_version",
-    "conf": {
-      "name": "Server Version",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('tvwebVersion') }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:tag-outline",
-      "unique_id": "lg_tv_tvweb_version",
-      "default_entity_id": "sensor.lg_tv_tvweb_version",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "mac_address",
-    "conf": {
-      "name": "MAC Address",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('mac') if value_json.get('mac') else none }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:ethernet",
-      "unique_id": "lg_tv_mac_address",
-      "default_entity_id": "sensor.lg_tv_mac_address",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "remote_battery",
-    "conf": {
-      "name": "Remote Battery",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('remote') or {}).get('battery') if value_json.get('remote') and (value_json.get('remote') or {}).get('battery') is not none else none }}",
-      "unit_of_measurement": "%",
-      "device_class": "battery",
-      "state_class": "measurement",
-      "entity_category": "diagnostic",
-      "icon": "mdi:remote",
-      "unique_id": "lg_tv_remote_battery",
-      "default_entity_id": "sensor.lg_tv_remote_battery",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "soc_architecture",
-    "conf": {
-      "name": "SoC Architecture",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('hardware') or {}).get('soc_arch') if value_json.get('hardware') and (value_json.get('hardware') or {}).get('soc_arch') else \"Unknown\" }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:cpu-64-bit",
-      "unique_id": "lg_tv_soc_architecture",
-      "default_entity_id": "sensor.lg_tv_soc_architecture",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_cell_type",
-    "conf": {
-      "name": "OLED Cell Info",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('panel_silicon') or {}).get('cell') if value_json.get('panel_silicon') and (value_json.get('panel_silicon') or {}).get('cell') else none }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:monitor-cell",
-      "unique_id": "lg_tv_oled_cell_type",
-      "default_entity_id": "sensor.lg_tv_oled_cell_type",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "tcon_firmware",
-    "conf": {
-      "name": "TCON Firmware",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('panel_silicon') or {}).get('tcon_firmware') if value_json.get('panel_silicon') and (value_json.get('panel_silicon') or {}).get('tcon_firmware') else none }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:chip",
-      "unique_id": "lg_tv_tcon_firmware",
-      "default_entity_id": "sensor.lg_tv_tcon_firmware",
+      "unique_id": "lg_tv_watch_time",
+      "default_entity_id": "sensor.lg_tv_watch_time",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -1028,174 +337,22 @@ const Json &templates() {
   },
   {
     "type": "sensor",
-    "id": "oled_panel_hours",
+    "id": "display_health",
     "conf": {
-      "name": "OLED Panel Hours",
+      "name": "Display Health",
       "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('panel_hours') if value_json.get('oled') else 0 }}",
-      "unit_of_measurement": "h",
-      "state_class": "total_increasing",
-      "icon": "mdi:timer-outline",
-      "unique_id": "lg_tv_oled_panel_hours",
-      "default_entity_id": "sensor.lg_tv_oled_panel_hours",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_hours_since_compensation",
-    "conf": {
-      "name": "OLED Hours Since Short Cycle",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('hours_since_comp') if value_json.get('oled') else 0 }}",
-      "unit_of_measurement": "h",
-      "state_class": "measurement",
-      "icon": "mdi:progress-clock",
-      "unique_id": "lg_tv_oled_hours_since_compensation",
-      "default_entity_id": "sensor.lg_tv_oled_hours_since_compensation",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_hours_until_compensation",
-    "conf": {
-      "name": "OLED Hours Until Short Cycle",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('hours_until_comp') if value_json.get('oled') else 0 }}",
-      "unit_of_measurement": "h",
-      "state_class": "measurement",
-      "icon": "mdi:timer-sand",
-      "unique_id": "lg_tv_oled_hours_until_compensation",
-      "default_entity_id": "sensor.lg_tv_oled_hours_until_compensation",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_hours_since_refresher",
-    "conf": {
-      "name": "OLED Hours Since Pixel Refresher",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('hours_since_refresher') if value_json.get('oled') else 0 }}",
-      "unit_of_measurement": "h",
-      "state_class": "measurement",
-      "icon": "mdi:history",
-      "unique_id": "lg_tv_oled_hours_since_refresher",
-      "default_entity_id": "sensor.lg_tv_oled_hours_since_refresher",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_hours_until_refresher",
-    "conf": {
-      "name": "OLED Hours Until Pixel Refresher",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('hours_until_refresher') if value_json.get('oled') else 0 }}",
-      "unit_of_measurement": "h",
-      "state_class": "measurement",
-      "icon": "mdi:update",
-      "unique_id": "lg_tv_oled_hours_until_refresher",
-      "default_entity_id": "sensor.lg_tv_oled_hours_until_refresher",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_compensation_status",
-    "conf": {
-      "name": "OLED Compensation Status",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('comp_status') if value_json.get('oled') else \"Unknown\" }}",
-      "icon": "mdi:autorenew",
-      "unique_id": "lg_tv_oled_compensation_status",
-      "default_entity_id": "sensor.lg_tv_oled_compensation_status",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_refresher_status",
-    "conf": {
-      "name": "Pixel Refresher Status",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('refresher_status') if value_json.get('oled') else \"Unknown\" }}",
+      "value_template": "{{ (value_json.get('display_health') or {}).get('state') if value_json.get('display_health') else none }}",
+      "device_class": "enum",
+      "options": [
+        "ok",
+        "maintenance due",
+        "attention"
+      ],
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ ((value_json.get('display_health') or {}).get('attributes') or {}) | tojson }}",
       "icon": "mdi:television-shimmer",
-      "unique_id": "lg_tv_oled_refresher_status",
-      "default_entity_id": "sensor.lg_tv_oled_refresher_status",
+      "unique_id": "lg_tv_display_health",
+      "default_entity_id": "sensor.lg_tv_display_health",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -1206,7 +363,7 @@ const Json &templates() {
         "sw_version": "webOS (cleantv)"
       },
       "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
+      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
       "payload_available": "online",
       "payload_not_available": "offline"
     }
@@ -1269,139 +426,6 @@ const Json &templates() {
       },
       "availability_topic": "tv/status",
       "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_short_cycles",
-    "conf": {
-      "name": "OLED Short Cycles Completed",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('comp_cycles') if value_json.get('oled') and (value_json.get('oled') or {}).get('comp_cycles') is not none else none }}",
-      "state_class": "total_increasing",
-      "entity_category": "diagnostic",
-      "icon": "mdi:counter",
-      "unique_id": "lg_tv_oled_short_cycles",
-      "default_entity_id": "sensor.lg_tv_oled_short_cycles",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_refresher_cycles",
-    "conf": {
-      "name": "OLED Refresher Cycles Completed",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('refresher_cycles') if value_json.get('oled') and (value_json.get('oled') or {}).get('refresher_cycles') is not none else none }}",
-      "state_class": "total_increasing",
-      "entity_category": "diagnostic",
-      "icon": "mdi:counter",
-      "unique_id": "lg_tv_oled_refresher_cycles",
-      "default_entity_id": "sensor.lg_tv_oled_refresher_cycles",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_gsr_stress_count",
-    "conf": {
-      "name": "OLED GSR Stress Events",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('gsr_stress_count') if value_json.get('oled') and (value_json.get('oled') or {}).get('gsr_stress_count') is not none else none }}",
-      "state_class": "total_increasing",
-      "entity_category": "diagnostic",
-      "icon": "mdi:counter",
-      "unique_id": "lg_tv_oled_gsr_stress_count",
-      "default_entity_id": "sensor.lg_tv_oled_gsr_stress_count",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "oled_failure_alerts",
-    "conf": {
-      "name": "OLED Compensation Failures",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('oled') or {}).get('failure_alerts') if value_json.get('oled') and (value_json.get('oled') or {}).get('failure_alerts') is not none else 0 }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:alert-circle-outline",
-      "unique_id": "lg_tv_oled_failure_alerts",
-      "default_entity_id": "sensor.lg_tv_oled_failure_alerts",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "binary_sensor",
-    "id": "oled_asbl_dimmer",
-    "conf": {
-      "name": "OLED ASBL Protection",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"OFF\" if value_json.get('tvOff') else (\"ON\" if value_json.get('oled') and (value_json.get('oled') or {}).get('asbl_protection') == \"Active\" else \"OFF\") }}",
-      "entity_category": "diagnostic",
-      "icon": "mdi:shield-check",
-      "unique_id": "lg_tv_oled_asbl_dimmer",
-      "default_entity_id": "binary_sensor.lg_tv_oled_asbl_dimmer",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
       "payload_available": "online",
       "payload_not_available": "offline"
     }
@@ -1560,112 +584,6 @@ const Json &templates() {
       "icon": "mdi:apps",
       "unique_id": "lg_tv_app",
       "default_entity_id": "select.lg_tv_app",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "gpu_clock",
-    "conf": {
-      "name": "GPU Clock",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ value_json.get('gpuMhz') if value_json.get('gpuMhz') else none }}",
-      "unit_of_measurement": "MHz",
-      "state_class": "measurement",
-      "icon": "mdi:expansion-card",
-      "unique_id": "lg_tv_gpu_clock",
-      "default_entity_id": "sensor.lg_tv_gpu_clock",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "panel_dimming",
-    "conf": {
-      "name": "Panel Dimming",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ \"Off\" if value_json.get('tvOff') else (value_json.get('dimming')) }}",
-      "icon": "mdi:brightness-auto",
-      "unique_id": "lg_tv_panel_dimming",
-      "default_entity_id": "sensor.lg_tv_panel_dimming",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "app_storage_free",
-    "conf": {
-      "name": "App Storage Free",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ ((value_json.get('appStorage') or {}).get('freeMb') / 1024) | round(1) if value_json.get('appStorage') else none }}",
-      "unit_of_measurement": "GB",
-      "state_class": "measurement",
-      "icon": "mdi:harddisk",
-      "unique_id": "lg_tv_app_storage_free",
-      "default_entity_id": "sensor.lg_tv_app_storage_free",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "sensor",
-    "id": "ambient_light",
-    "conf": {
-      "name": "Ambient Light",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ (value_json.get('lightSensor') or {}).get('lux') if value_json.get('lightSensor') else none }}",
-      "device_class": "illuminance",
-      "state_class": "measurement",
-      "icon": "mdi:brightness-5",
-      "unique_id": "lg_tv_ambient_light",
-      "default_entity_id": "sensor.lg_tv_ambient_light",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -1938,6 +856,7 @@ const Json &templates() {
           "value_template": "{{ \"offline\" if value_json.get('volume_control') == \"none\" else \"online\" }}"
         }
       ],
+      "enabled_by_default": false,
       "unique_id": "lg_tv_volume_up",
       "default_entity_id": "button.lg_tv_volume_up",
       "device": {
@@ -1970,6 +889,7 @@ const Json &templates() {
           "value_template": "{{ \"offline\" if value_json.get('volume_control') == \"none\" else \"online\" }}"
         }
       ],
+      "enabled_by_default": false,
       "unique_id": "lg_tv_volume_down",
       "default_entity_id": "button.lg_tv_volume_down",
       "device": {
@@ -1992,6 +912,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "up",
       "icon": "mdi:chevron-up",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_up",
       "default_entity_id": "button.lg_tv_remote_up",
       "device": {
@@ -2017,6 +938,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "down",
       "icon": "mdi:chevron-down",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_down",
       "default_entity_id": "button.lg_tv_remote_down",
       "device": {
@@ -2042,6 +964,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "left",
       "icon": "mdi:chevron-left",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_left",
       "default_entity_id": "button.lg_tv_remote_left",
       "device": {
@@ -2067,6 +990,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "right",
       "icon": "mdi:chevron-right",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_right",
       "default_entity_id": "button.lg_tv_remote_right",
       "device": {
@@ -2092,6 +1016,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "ok",
       "icon": "mdi:circle-medium",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_ok",
       "default_entity_id": "button.lg_tv_remote_ok",
       "device": {
@@ -2117,6 +1042,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "back",
       "icon": "mdi:keyboard-return",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_back",
       "default_entity_id": "button.lg_tv_remote_back",
       "device": {
@@ -2142,6 +1068,7 @@ const Json &templates() {
       "command_topic": "tv/command/rcu",
       "payload_press": "home",
       "icon": "mdi:home",
+      "enabled_by_default": false,
       "unique_id": "lg_tv_remote_home",
       "default_entity_id": "button.lg_tv_remote_home",
       "device": {

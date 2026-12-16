@@ -70,21 +70,9 @@ const Json &catalogueData() {
     "cat": "controls"
   },
   {
-    "id": "active_app",
-    "type": "sensor",
-    "name": "Active App",
-    "cat": "controls"
-  },
-  {
     "id": "play_state",
     "type": "sensor",
     "name": "Player State",
-    "cat": "controls"
-  },
-  {
-    "id": "sound_format",
-    "type": "sensor",
-    "name": "Sound Format",
     "cat": "controls"
   },
   {
@@ -214,45 +202,9 @@ const Json &catalogueData() {
     "cat": "controls"
   },
   {
-    "id": "oled_panel_hours",
+    "id": "display_health",
     "type": "sensor",
-    "name": "OLED Panel Hours",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_hours_since_compensation",
-    "type": "sensor",
-    "name": "Hours Since Compensation",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_hours_until_compensation",
-    "type": "sensor",
-    "name": "Hours Until Compensation",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_hours_since_refresher",
-    "type": "sensor",
-    "name": "Hours Since Pixel Refresher",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_hours_until_refresher",
-    "type": "sensor",
-    "name": "Hours Until Pixel Refresher",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_compensation_status",
-    "type": "sensor",
-    "name": "Compensation Status",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_refresher_status",
-    "type": "sensor",
-    "name": "Pixel Refresher Status",
+    "name": "Display Health",
     "cat": "oled"
   },
   {
@@ -268,64 +220,10 @@ const Json &catalogueData() {
     "cat": "oled"
   },
   {
-    "id": "oled_short_cycles",
-    "type": "sensor",
-    "name": "Compensation Cycles Completed",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_refresher_cycles",
-    "type": "sensor",
-    "name": "Pixel Refresher Cycles Completed",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_gsr_stress_count",
-    "type": "sensor",
-    "name": "GSR Stress Events",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_failure_alerts",
-    "type": "sensor",
-    "name": "Panel Maintenance Alerts",
-    "cat": "oled"
-  },
-  {
-    "id": "oled_asbl_dimmer",
-    "type": "binary_sensor",
-    "name": "ASBL Dimming Active",
-    "cat": "oled"
-  },
-  {
     "id": "pixel_refresher_schedule",
     "type": "switch",
     "name": "Pixel Refresher on Next Standby",
     "cat": "oled"
-  },
-  {
-    "id": "oled_cell_type",
-    "type": "sensor",
-    "name": "OLED Cell Type",
-    "cat": "oled"
-  },
-  {
-    "id": "tcon_firmware",
-    "type": "sensor",
-    "name": "T-Con Firmware",
-    "cat": "oled"
-  },
-  {
-    "id": "dynamic_range",
-    "type": "sensor",
-    "name": "Dynamic Range",
-    "cat": "video"
-  },
-  {
-    "id": "picture_mode",
-    "type": "sensor",
-    "name": "Picture Mode",
-    "cat": "video"
   },
   {
     "id": "oled_light",
@@ -340,166 +238,22 @@ const Json &catalogueData() {
     "cat": "video"
   },
   {
-    "id": "hdmi_link_mode",
+    "id": "system_health",
     "type": "sensor",
-    "name": "HDMI Link Mode",
-    "cat": "video"
-  },
-  {
-    "id": "hdmi_chroma",
-    "type": "sensor",
-    "name": "HDMI Chroma",
-    "cat": "video"
-  },
-  {
-    "id": "hdmi_hdcp",
-    "type": "sensor",
-    "name": "HDMI HDCP Version",
-    "cat": "video"
-  },
-  {
-    "id": "hdmi_allm",
-    "type": "binary_sensor",
-    "name": "HDMI ALLM",
-    "cat": "video"
-  },
-  {
-    "id": "hdmi_vrr",
-    "type": "binary_sensor",
-    "name": "HDMI VRR",
-    "cat": "video"
-  },
-  {
-    "id": "video_colorimetry",
-    "type": "sensor",
-    "name": "Colorimetry",
-    "cat": "video"
-  },
-  {
-    "id": "panel_dimming",
-    "type": "sensor",
-    "name": "Panel Dimming",
-    "cat": "video"
-  },
-  {
-    "id": "ambient_light",
-    "type": "sensor",
-    "name": "Ambient Light",
-    "cat": "video"
-  },
-  {
-    "id": "soc_temperature",
-    "type": "sensor",
-    "name": "SoC Temperature",
+    "name": "System Health",
     "cat": "system"
   },
   {
-    "id": "cpu_load",
-    "type": "sensor",
-    "name": "CPU Usage",
-    "cat": "system"
-  },
-  {
-    "id": "memory_usage",
-    "type": "sensor",
-    "name": "Memory Usage",
-    "cat": "system"
-  },
-  {
-    "id": "swap_usage",
-    "type": "sensor",
-    "name": "Swap Usage",
-    "cat": "system"
-  },
-  {
-    "id": "wifi_signal",
-    "type": "sensor",
-    "name": "Wi-Fi Signal",
-    "cat": "system"
-  },
-  {
-    "id": "download_rate",
-    "type": "sensor",
-    "name": "Download Rate",
-    "cat": "system"
-  },
-  {
-    "id": "upload_rate",
-    "type": "sensor",
-    "name": "Upload Rate",
-    "cat": "system"
-  },
-  {
-    "id": "flash_health",
-    "type": "sensor",
-    "name": "Flash Storage Health",
-    "cat": "system"
-  },
-  {
-    "id": "flash_wear",
-    "type": "sensor",
-    "name": "Flash Wear Level",
-    "cat": "system"
-  },
-  {
-    "id": "soc_architecture",
-    "type": "sensor",
-    "name": "SoC Architecture",
-    "cat": "system"
-  },
-  {
-    "id": "gpu_clock",
-    "type": "sensor",
-    "name": "GPU Clock",
-    "cat": "system"
-  },
-  {
-    "id": "app_storage_free",
-    "type": "sensor",
-    "name": "App Storage Available",
-    "cat": "system"
-  },
-  {
-    "id": "mac_address",
-    "type": "sensor",
-    "name": "MAC Address",
-    "cat": "system"
-  },
-  {
-    "id": "uptime",
-    "type": "sensor",
-    "name": "Uptime",
-    "cat": "system"
-  },
-  {
-    "id": "watch_time_today",
+    "id": "watch_time",
     "type": "sensor",
     "name": "Watch Time Today",
     "cat": "system"
   },
   {
-    "id": "watch_time_week",
+    "id": "audio",
     "type": "sensor",
-    "name": "Watch Time, Last 7 Days",
-    "cat": "system"
-  },
-  {
-    "id": "watch_top_app_today",
-    "type": "sensor",
-    "name": "Most Watched Today",
-    "cat": "system"
-  },
-  {
-    "id": "audio_output",
-    "type": "sensor",
-    "name": "Audio Output",
-    "cat": "diagnostics"
-  },
-  {
-    "id": "remote_battery",
-    "type": "sensor",
-    "name": "Magic Remote Battery",
-    "cat": "diagnostics"
+    "name": "Audio",
+    "cat": "controls"
   },
   {
     "id": "sleep_timer",
@@ -535,12 +289,6 @@ const Json &catalogueData() {
     "id": "ad_blocker",
     "type": "switch",
     "name": "Ad Blocker",
-    "cat": "diagnostics"
-  },
-  {
-    "id": "tvweb_version",
-    "type": "sensor",
-    "name": "cleanTV Version",
     "cat": "diagnostics"
   },
   {
@@ -702,16 +450,16 @@ Json haEntityCategories() {
     };
     static const Category categories[] = {
         {"controls", "srv.ha.cat.controls", "Controls & Media", "srv.ha.cat.controls.desc",
-         "Power, volume, mute, playback buttons, apps, and input sources."},
-        {"oled", "srv.ha.cat.oled", "OLED Care", "srv.ha.cat.oled.desc",
-         "Panel on-time, pixel refresher countdowns, and burn-in protections."},
-        {"video", "srv.ha.cat.video", "Video & HDMI Signal", "srv.ha.cat.video.desc",
-         "Active picture mode, dynamic range, refresh rate, VRR, ALLM, and link mode."},
-        {"system", "srv.ha.cat.system", "System & Telemetry", "srv.ha.cat.system.desc",
-         "CPU, RAM, swap, SoC temperature, network rates, and storage health."},
+         "Power, volume, mute, audio, playback buttons, apps, and input sources."},
+        {"oled", "srv.ha.cat.oled", "Display", "srv.ha.cat.oled.desc",
+         "Display health, with panel hours, care cycles and burn-in protections, and the OLED care controls."},
+        {"video", "srv.ha.cat.video", "Video & Picture", "srv.ha.cat.video.desc",
+         "Video signal, with HDMI link, HDR and colour details, and the picture and game settings."},
+        {"system", "srv.ha.cat.system", "System", "srv.ha.cat.system.desc",
+         "System health, with CPU, memory, SoC temperature, storage, network and remote battery, and watch time."},
         {"diagnostics", "srv.ha.cat.diagnostics", "Diagnostics & Settings",
          "srv.ha.cat.diagnostics.desc",
-         "Remote battery, audio format, standby LED, sleep timer, and ad blocker."}};
+         "Standby LED, sleep and power timers, ad blocker, and LG's promotions."}};
     for (const Category &category : categories) {
         Json item = Json::object();
         item.set("id", Json::text(category.id));
@@ -755,27 +503,12 @@ bool listed(const Json &array, const std::string &value) {
 
 HaEntityFilterResult filterHaEntityCatalogue(const Json &catalogue,
                                              const Json &capabilities) {
+    // The OLED care controls. Display Health stays on an LCD, where it reads
+    // "ok" and carries the backlight and dimming.
     static const std::set<std::string> oledOnly = {
-        "oled_panel_hours", "oled_hours_since_compensation",
-        "oled_hours_until_compensation", "oled_compensation_status",
-        "oled_hours_since_refresher", "oled_hours_until_refresher",
-        "oled_refresher_status", "oled_short_cycles", "oled_refresher_cycles",
-        "oled_failure_alerts", "oled_gsr_stress_count", "oled_asbl_dimmer", "oled_cell_type",
-        "tcon_firmware", "oled_screen_shift", "oled_logo_dimming",
-        "pixel_refresher_schedule"
-    };
-    static const std::set<std::string> hdmiIds = {
-        "hdmi_link_mode", "hdmi_chroma", "hdmi_hdcp", "hdmi_allm", "hdmi_vrr"
-    };
-    static const std::set<std::string> noPnwash = {
-        "oled_short_cycles", "oled_refresher_cycles", "oled_failure_alerts"
-    };
-    static const std::set<std::string> noCell = {"oled_cell_type", "tcon_firmware"};
-    static const std::set<std::string> noWatch = {
-        "watch_time_today", "watch_time_week", "watch_top_app_today"
+        "oled_screen_shift", "oled_logo_dimming", "pixel_refresher_schedule"
     };
 
-    const Json hdmiSeen = capabilities["hdmiSeen"];
     const Json userEntities = capabilities["userEntities"];
     const Json disabled = userEntities["disabled"];
     HaEntityFilterResult result{Json::array(), Json::array()};
@@ -786,51 +519,17 @@ HaEntityFilterResult filterHaEntityCatalogue(const Json &catalogue,
         const std::string category = entity["cat"].string();
         bool omit = false;
 
-        if (!truthy(capabilities["hasRemoteInfo"]) && id == "remote_battery")
-            omit = true;
-        if (!truthy(capabilities["hasPnwash"]) && inSet(noPnwash, id))
-            omit = true;
-        if (!truthy(capabilities["hasCell"]) && inSet(noCell, id))
-            omit = true;
-        if (!truthy(capabilities["hasHdmiProc"]) && id.compare(0, 5, "hdmi_") == 0)
-            omit = true;
-        if (!truthy(capabilities["hasMediaState"]) && id == "play_state")
-            omit = true;
-        if (!truthy(capabilities["hasSoundFormat"]) && id == "sound_format")
-            omit = true;
-        if (!truthy(capabilities["hasHdrStatus"]) && id == "video_colorimetry")
-            omit = true;
-        if (!truthy(capabilities["socArch"]) && id == "soc_architecture")
-            omit = true;
         if (explicitlyFalse(capabilities["hasLogoLight"]) && id == "logo_light")
             omit = true;
         if (explicitlyFalse(capabilities["hasOnTimer"]) && id == "on_timer")
             omit = true;
         if (explicitlyFalse(capabilities["hasOffTimer"]) && id == "off_timer")
             omit = true;
-        if (!truthy(capabilities["thermalPresent"]) && id == "soc_temperature")
-            omit = true;
-        if (!truthy(capabilities["emmcWearPresent"]) &&
-            (id == "flash_health" || id == "flash_wear"))
-            omit = true;
-        if (!truthy(capabilities["hasLightSensor"]) && id == "ambient_light")
-            omit = true;
         if (!truthy(capabilities["hasRemoteButtons"]) && id == "remote_button")
             omit = true;
-        if (inSet(hdmiIds, id) && !truthy(hdmiSeen[
-                id == "hdmi_link_mode" ? "phy_mode" :
-                id == "hdmi_chroma" ? "chroma" :
-                id == "hdmi_hdcp" ? "hdcp" :
-                id == "hdmi_allm" ? "allm" : "vrr"]))
+        if (!truthy(capabilities["watchHistory"]) && id == "watch_time")
             omit = true;
-        if (!truthy(capabilities["hasGpuClock"]) && id == "gpu_clock")
-            omit = true;
-        if (!truthy(capabilities["watchHistory"]) && inSet(noWatch, id))
-            omit = true;
-
         const Json isOled = capabilities["isOled"];
-        if (isOled.isBoolean() && isOled.boolean() && id == "panel_dimming")
-            omit = true;
         if (isOled.isBoolean() && !isOled.boolean() && inSet(oledOnly, id))
             omit = true;
 

@@ -18,7 +18,8 @@ TV's home screen. It does four things:
   list on top and an export for a router or DNS server, and switches LG's
   privacy settings off.
 * **Switches off LG background services** that the TV does not need.
-* **Bridges the TV to Home Assistant** over MQTT, with discovery
+* **Bridges the TV to Home Assistant** over MQTT, with discovery, controls and
+  the panel's and the system's health at a glance
   ([Home Assistant](integrations/home-assistant.md)).
 
 The server listens on 127.0.0.1 only: nothing on the network can reach it, so

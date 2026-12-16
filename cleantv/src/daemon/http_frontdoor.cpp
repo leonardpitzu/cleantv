@@ -24,13 +24,11 @@
 #include "service/hdmi_inputs.hpp"
 #include "service/ntp.hpp"
 #include "service/kernel_files.hpp"
-#include "service/app_icons.hpp"
 #include "service/app_ids.hpp"
 #include "service/app_list.hpp"
 #include "service/logs.hpp"
 #include "service/lg_settings.hpp"
 #include "service/process_metrics.hpp"
-#include "service/prometheus.hpp"
 #include "service/piccap.hpp"
 #include "service/js_values.hpp"
 #include "service/control_commands.hpp"
@@ -104,16 +102,6 @@ std::string dataFilePath(const std::string &dataRoot, const std::string &name) {
     return root[root.size() - 1] == '/' ? root + name : root + "/" + name;
 }
 
-bool sameOriginRequest(const HttpRequest &request) {
-    std::string origin = request.header("origin");
-    if (origin.empty()) return true;
-    if (origin.compare(0, 7, "http://") == 0)
-        origin.erase(0, 7);
-    else if (origin.compare(0, 8, "https://") == 0)
-        origin.erase(0, 8);
-    return origin == request.header("host");
-}
-
 bool exceedsUtf16CodeUnitLimit(const std::string &body, size_t maximumCodeUnits) {
     size_t codeUnits = 0;
     for (size_t index = 0; index < body.size();) {
@@ -162,44 +150,6 @@ std::string rootedSystemPath(const std::string &root, const std::string &path) {
     size_t end = root.size();
     while (end > 1 && root[end - 1] == '/') --end;
     return root.substr(0, end) + path;
-}
-
-bool readSetupPayload(HttpExchange &exchange, Json &payload,
-                      size_t maximumBytes = 1024) {
-    const HttpRequest &request = exchange.request();
-    if (!loopbackRequest(request)) {
-        sendSetupError(exchange, 403, "TV-local setup action required", true);
-        return false;
-    }
-    if (request.method != "POST") {
-        sendSetupError(exchange, 405, "method not allowed", true);
-        return false;
-    }
-    if (!exchange.setBodyLimit(maximumBytes)) {
-        sendSetupError(exchange, 413, "request body too large", true);
-        return false;
-    }
-    std::string body;
-    char buffer[512];
-    for (;;) {
-        const int count = exchange.readBody(buffer, sizeof(buffer));
-        if (count == 0)
-            break;
-        if (count < 0) {
-            sendSetupError(exchange, exchange.bodyLimitExceeded() ? 413 : 400,
-                           exchange.bodyLimitExceeded() ? "request body too large"
-                                                        : "invalid request body",
-                           true);
-            return false;
-        }
-        body.append(buffer, static_cast<size_t>(count));
-    }
-    payload = Json::parse(body);
-    if (!payload.isObject()) {
-        sendSetupError(exchange, 400, "malformed JSON");
-        return false;
-    }
-    return true;
 }
 
 bool setupTruthy(const Json &value) {
@@ -275,78 +225,12 @@ bool queryParameter(const std::string &query, const std::string &wanted,
     return found;
 }
 
-std::vector<std::string> splitCommaSeparated(const std::string &value) {
-    std::vector<std::string> result;
-    size_t start = 0;
-    while (start <= value.size()) {
-        const size_t end = value.find(',', start);
-        const size_t length = (end == std::string::npos ? value.size() : end) - start;
-        result.push_back(value.substr(start, length));
-        if (end == std::string::npos)
-            break;
-        start = end + 1;
-    }
-    return result;
-}
-
-std::string findDmesgExecutable() {
-    std::vector<std::string> candidates;
-    const char *pathValue = std::getenv("PATH");
-    if (pathValue && *pathValue) {
-        const std::string path(pathValue);
-        size_t start = 0;
-        while (start <= path.size()) {
-            const size_t end = path.find(':', start);
-            const std::string directory = path.substr(
-                start, (end == std::string::npos ? path.size() : end) - start);
-            candidates.push_back((directory.empty() ? "." : directory) + "/dmesg");
-            if (end == std::string::npos)
-                break;
-            start = end + 1;
-        }
-    }
-    candidates.push_back("/bin/dmesg");
-    candidates.push_back("/usr/bin/dmesg");
-    candidates.push_back("/sbin/dmesg");
-    candidates.push_back("/usr/sbin/dmesg");
-    for (const std::string &candidate : candidates) {
-        if (access(candidate.c_str(), X_OK) == 0)
-            return candidate;
-    }
-    return "";
-}
-
-bool allProcessesRequested(const std::string &query) {
-    bool all = false;
-    size_t start = 0;
-    while (start <= query.size()) {
-        const size_t end = query.find('&', start);
-        const size_t pairEnd = end == std::string::npos ? query.size() : end;
-        const size_t equals = query.find('=', start);
-        const size_t keyEnd = equals == std::string::npos || equals > pairEnd ? pairEnd : equals;
-        std::string key;
-        std::string value;
-        const size_t valueStart = keyEnd < pairEnd ? keyEnd + 1 : pairEnd;
-        if (decodeQueryValue(query.substr(start, keyEnd - start), key) && key == "all" &&
-            decodeQueryValue(query.substr(valueStart, pairEnd - valueStart), value))
-            all = value == "1" || value == "true";
-        if (end == std::string::npos)
-            break;
-        start = end + 1;
-    }
-    return all;
-}
-
 void sendMetricsJson(HttpExchange &exchange, const std::string &body) {
     (void)exchange.respond(200,
                            {{"Content-Type", "application/json"},
                             {"Cache-Control", "no-store"},
                             {"X-Content-Type-Options", "nosniff"}},
                            body);
-}
-
-void sendProcessMetrics(HttpExchange &exchange, bool all, const std::string &procRoot) {
-    sendMetricsJson(exchange, service::collectMemory(procRoot, all).dump());
 }
 
 // A number from the environment, for the tests to shorten a wait that is seconds on a TV.
@@ -572,38 +456,6 @@ HttpFrontDoor::HttpFrontDoor(ServerConfig config, std::string version, std::stri
 HttpFrontDoor::~HttpFrontDoor() {
 }
 
-std::string HttpFrontDoor::collectCpuMetrics() const {
-    std::unique_lock<std::mutex> lock(cpuMetricsMutex_);
-    const uint64_t generation = cpuMetricsGeneration_;
-    if (cpuMetricsInFlight_) {
-        cpuMetricsCondition_.wait(lock, [this, generation] {
-            return cpuMetricsGeneration_ != generation;
-        });
-        return cpuMetricsResponse_;
-    }
-
-    cpuMetricsInFlight_ = true;
-    lock.unlock();
-
-    std::string response;
-    try {
-        response = service::collectCpu(procRoot_, cpuWindowMs_).dump();
-    } catch (const std::exception &) {
-        Json failure = Json::object();
-        failure.set("ok", Json::flag(false));
-        failure.set("error", Json::text("could not collect CPU metrics"));
-        response = failure.dump();
-    }
-
-    lock.lock();
-    cpuMetricsResponse_ = response;
-    ++cpuMetricsGeneration_;
-    cpuMetricsInFlight_ = false;
-    lock.unlock();
-    cpuMetricsCondition_.notify_all();
-    return response;
-}
-
 Json HttpFrontDoor::withStatsWindows(const Json &system, const std::string &reader) const {
     const Json cpu = system["cpu"];
     const Json times = cpu["times"];
@@ -664,56 +516,6 @@ Json HttpFrontDoor::withStatsWindows(const Json &system, const std::string &read
     return result;
 }
 
-void HttpFrontDoor::sendLogs(HttpExchange &exchange) const {
-    const HttpRequest &request = exchange.request();
-    service::LogsQuery query;
-    query.root = systemRoot_;
-
-    std::string value;
-    if (queryParameter(request.query, "sources", value) && !value.empty())
-        query.sources = splitCommaSeparated(value);
-    if (queryParameter(request.query, "limit", value))
-        query.limit = value;
-    if (queryParameter(request.query, "filter", value))
-        query.filter = value;
-    if (queryParameter(request.query, "since", value))
-        query.since = value;
-    if (queryParameter(request.query, "redact", value))
-        query.redact = value == "1" || value == "true";
-
-    const bool wantsKernel = std::find(query.sources.begin(), query.sources.end(), "kernel") !=
-                             query.sources.end();
-    if (wantsKernel) {
-        const std::string executable = findDmesgExecutable();
-        if (executable.empty()) {
-            query.kernelError = "dmesg executable not found";
-        } else {
-            ChildOptions options;
-            options.arguments = {executable};
-            options.timeout = std::chrono::milliseconds(3500);
-            options.maximumOutputBytes = 2 * 1024 * 1024;
-            const ChildResult result = children_.run(options);
-            if (result.succeeded()) {
-                query.kernelText = result.standardOutput;
-            } else if (!result.error.empty()) {
-                query.kernelError = result.error;
-            } else if (result.timedOut) {
-                query.kernelError = "dmesg timed out";
-            } else if (result.outputLimitExceeded) {
-                query.kernelError = "dmesg output exceeded limit";
-            } else if (result.signal != 0) {
-                query.kernelError = "dmesg terminated by signal " +
-                                    std::to_string(result.signal);
-            } else {
-                query.kernelError = "dmesg exited with code " +
-                                    std::to_string(result.exitCode);
-            }
-        }
-    }
-
-    sendMetricsJson(exchange, service::collectLogs(query).dump());
-}
-
 Json HttpFrontDoor::hdmiReceiverMap() const {
     {
         std::unique_lock<std::mutex> lock(hdmiReceiverMutex_);
@@ -748,19 +550,6 @@ Json HttpFrontDoor::hdmiReceiverMap() const {
     }
     hdmiReceiverCondition_.notify_all();
     return result;
-}
-
-void HttpFrontDoor::sendHdmiInputs(HttpExchange &exchange) const {
-    const Json receiverMap = hdmiReceiverMap();
-    LunaReply devices, foreground;
-    (void)waitForLuna(luna_, "com.webos.service.eim/getAllInputStatus",
-                      Json::object(), devices);
-    (void)waitForLuna(luna_, "com.webos.applicationManager/getForegroundAppInfo",
-                      Json::object(), foreground);
-    const Json result = service::hdmiInputs(service::collectSystem(systemRoot_, dataRoot_),
-                                            devices.response["devices"],
-                                            foreground.response, receiverMap);
-    sendMetricsJson(exchange, result.dump());
 }
 
 void HttpFrontDoor::setStatusProviders(std::function<Json()> ntp,
@@ -824,8 +613,6 @@ Json HttpFrontDoor::serverStatus() const {
     status.set("devtools", devtools == "pending" ? Json() : Json::text(devtools));
     status.set("allowNetworkDebugger", Json::flag(document["allowNetworkDebugger"].boolean()));
 
-    status.set("prometheusEnabled", Json::flag(document["prometheus"]["enabled"].isBoolean() &&
-                                               document["prometheus"]["enabled"].boolean()));
     status.set("watchHistory", historyRecorder_ ? historyRecorder_->status() : Json());
 
     status.set("ntp", ntpStatus_ ? ntpStatus_() : Json());
@@ -914,10 +701,6 @@ bool HttpFrontDoor::serverSettingControl(const std::string &action, const Json &
     };
     Json patch = Json::object();
 
-    if (action == "setPrometheusEnabled") {
-        patch.set("enabled", Json::flag(on));
-        return saveSection("prometheus", patch) ? answer() : true;
-    }
     if (action == "setNtpEnabled" || action == "setNtpServer") {
         if (action == "setNtpServer") {
             const service::NtpServerInput target = service::parseNtpServerInput(
@@ -1119,17 +902,6 @@ bool HttpFrontDoor::restartServer(unsigned delayMs, std::string &error) const {
     return true;
 }
 
-Json HttpFrontDoor::historyTitles(const Json &recorded, const Json &ids) const {
-    // The installed apps' names for the ids the history holds, over the ones it recorded.
-    const Json known = statsCollector()->appTitles();
-    Json titles = recorded.isObject() ? recorded : Json::object();
-    if (ids.isObject() && known.isObject()) {
-        for (const std::string &key : ids.keys())
-            if (known[key].isString()) titles.set(key, known[key]);
-    }
-    return titles;
-}
-
 std::string HttpFrontDoor::localHostname(const std::string &address) const {
     return hostnames_.name(address);
 }
@@ -1231,12 +1003,12 @@ StatsCollector *HttpFrontDoor::statsCollector() const {
         struct OledStatsState {
             std::mutex mutex;
             int panel = -1;  // -1 undecided, 0 not OLED, 1 OLED
-            Json cached;
             service::OledCareSources cachedSources;
             std::chrono::steady_clock::time_point cachedAt;
-            // When the panel hours were last read; they are kept longer than the rest.
-            std::chrono::steady_clock::time_point hoursAt;
             unsigned long long writesSeen = 0;
+            bool loaded = false;    // oled.json read
+            bool restored = false;  // a reading from oled.json stands in
+            bool wasOn = true;
         };
         const std::shared_ptr<OledStatsState> oledState = std::make_shared<OledStatsState>();
         deps.isOled = [this, oledState]() {
@@ -1269,74 +1041,89 @@ StatsCollector *HttpFrontDoor::statsCollector() const {
             }
             return oledState->panel == 1;
         };
-        deps.oledStats = [this, oledState](const Json &pictureSettings, const Json &) {
+        deps.oledStats = [this, oledState](const Json &pictureSettings, const Json &powerState) {
             std::lock_guard<std::mutex> lock(oledState->mutex);
             const auto now = std::chrono::steady_clock::now();
-            // The refresher status and the GSR and TPC switches change when the owner runs or
-            // sets them, from the dashboard (a write, which reads them again at once) or LG's
-            // service menu, so they are kept 2 minutes. The panel hours count whole hours and
-            // are kept 5. At 30 s for all, a dashboard polling every 10 s made 8 luna-sends a
-            // minute for these alone.
+            const JsonFile saved(dataFilePath(dataRoot_, "oled.json"), 65536);
+            // The Luna answers from the last session, so the panel's figures are there
+            // for a server started while the TV is off.
+            if (!oledState->loaded) {
+                oledState->loaded = true;
+                const Json last = saved.load().value;
+                if (last.isObject()) {
+                    oledState->cachedSources.systemProperties = last["systemProperties"];
+                    oledState->cachedSources.panelController = last["panelController"];
+                    oledState->cachedSources.displayStatus = last["displayStatus"];
+                    oledState->cachedSources.liveProtections = last["liveProtections"];
+                    oledState->cachedSources.serviceControls = last["serviceControls"].boolean();
+                    oledState->restored = true;
+                }
+            }
+            // The counters move by the hour and the protections when the owner sets them
+            // (a write here reads them again at once), so they are read every 30 minutes
+            // while the TV is on, once more as it goes off, and not at all while it is off.
+            const bool on = !(powerState["systemOn"].isBoolean() && !powerState["systemOn"].boolean());
+            const bool wentOff = !on && oledState->wasOn;
+            oledState->wasOn = on;
             const unsigned long long writes = statsWrites_.load(std::memory_order_acquire);
-            const bool fresh = oledState->cached.valid() && oledState->writesSeen == writes &&
-                               now - oledState->cachedAt < std::chrono::minutes(2);
-            const bool hoursFresh = oledState->hoursAt != std::chrono::steady_clock::time_point() &&
-                                    now - oledState->hoursAt < std::chrono::minutes(5);
-            if (fresh) {
-                // Inside the 2 minutes the Luna reads stand; the picture settings and
-                // the compensation state, which are cheap, are brought up to date.
-                // Copies throughout: a Json is a handle, and the answer that holds
-                // the last one may be on its way out on another thread.
-                Json out = Json::parse(oledState->cached.dump());
-                if (service::javascriptTruthy(pictureSettings["screenShift"]))
-                    out.set("screen_shift", pictureSettings["screenShift"]);
-                if (service::javascriptTruthy(pictureSettings["logoLuminanceAdjust"]))
-                    out.set("logo_dimming", pictureSettings["logoLuminanceAdjust"]);
-                const Json now = service::oledStatsObject(oledState->cachedSources);
-                out.set("comp_status", now["comp_status"]);
-                out.set("comp_status_label", now["comp_status_label"]);
-                oledState->cached = Json::parse(out.dump());
-                return out;
+            const auto refresh = std::chrono::seconds(environmentNumber("CLEANTV_OLED_CACHE_SECONDS", 1800));
+            const bool haveReading = oledState->cachedAt != std::chrono::steady_clock::time_point();
+            const bool due = !haveReading || oledState->writesSeen != writes ||
+                             now - oledState->cachedAt >= refresh;
+            if (!wentOff && (on ? !due : (haveReading || oledState->restored))) {
+                // The compensation state and the picture settings are files and settings already
+                // read, so they are brought up to date on every read.
+                service::OledCareSources sources = oledState->cachedSources;
+                sources.systemRoot = systemRoot_;
+                sources.isOled = true;
+                sources.writable = config_.allowControl;
+                if (service::javascriptTruthy(pictureSettings["screenShift"]) ||
+                    service::javascriptTruthy(pictureSettings["logoLuminanceAdjust"]))
+                    sources.pictureSettings = pictureSettings;
+                oledState->cachedSources.pictureSettings = sources.pictureSettings;
+                return service::oledStatsObject(sources);
             }
             service::OledCareSources sources;
             sources.systemRoot = systemRoot_;
             sources.isOled = true;
             sources.pictureSettings = pictureSettings;
-            if (hoursFresh) {
+            Json propertiesRequest = Json::object();
+            Json propertyKeys = Json::array();
+            propertyKeys.add(Json::text("panelUsageTime"));
+            propertyKeys.add(Json::text("lastCompensationTimestamp"));
+            propertiesRequest.set("keys", propertyKeys);
+            LunaReply propertiesReply;
+            if (waitForLuna(luna_, "com.webos.service.tv.systemproperty/getSystemProperties",
+                            propertiesRequest, propertiesReply))
+                sources.systemProperties = propertiesReply.response;
+            if (!service::javascriptTruthy(sources.systemProperties["panelUsageTime"])) {
+                // webOS 10.3.2 (B3) refuses the keys above and answers this only when
+                // the request says `subscribe`.
+                Json request = Json::object();
+                request.set("subscribe", Json::flag(false));
+                LunaReply panelReply;
+                if (waitForLuna(luna_, "com.webos.service.panelcontroller/getPanelUsageTime",
+                                request, panelReply))
+                    sources.panelController = panelReply.response;
+            }
+            // Only an answer replaces the last: a slow TV keeps the hours it gave before.
+            if (!service::javascriptTruthy(sources.systemProperties["panelUsageTime"]) &&
+                !service::javascriptTruthy(sources.panelController["panelUsageTime"])) {
                 sources.systemProperties = oledState->cachedSources.systemProperties;
                 sources.panelController = oledState->cachedSources.panelController;
-            } else {
-                Json propertiesRequest = Json::object();
-                Json propertyKeys = Json::array();
-                propertyKeys.add(Json::text("panelUsageTime"));
-                propertyKeys.add(Json::text("lastCompensationTimestamp"));
-                propertiesRequest.set("keys", propertyKeys);
-                LunaReply propertiesReply;
-                if (waitForLuna(luna_, "com.webos.service.tv.systemproperty/getSystemProperties",
-                                propertiesRequest, propertiesReply))
-                    sources.systemProperties = propertiesReply.response;
-                if (!service::javascriptTruthy(sources.systemProperties["panelUsageTime"])) {
-                    Json request = Json::object();
-                    request.set("subscribe", Json::flag(false));
-                    LunaReply panelReply;
-                    if (waitForLuna(luna_, "com.webos.service.panelcontroller/getPanelUsageTime",
-                                    request, panelReply))
-                        sources.panelController = panelReply.response;
-                }
-                // Only an answer is kept: a slow TV is asked again on the next read.
-                if (service::javascriptTruthy(sources.systemProperties["panelUsageTime"]) ||
-                    service::javascriptTruthy(sources.panelController["panelUsageTime"]))
-                    oledState->hoursAt = now;
             }
             LunaReply displayReply;
             (void)waitForLuna(luna_, "com.webos.service.tv.display/getClearPanelNoiseStatus",
                               Json::object(), displayReply);
             sources.displayStatus = displayReply.response;
-            LunaReply gsrReply;
-            const bool gsrAnswered = waitForLuna(luna_, "com.webos.service.oledepl/getGlobalStressReduction",
-                                                 Json::object(), gsrReply);
-            if (gsrAnswered && gsrReply.response["returnValue"].boolean() &&
-                gsrReply.response["enable"].isBoolean()) {
+
+            const auto readProtections = [this](bool &answered, bool &refused) {
+                LunaReply gsrReply;
+                answered = waitForLuna(luna_, "com.webos.service.oledepl/getGlobalStressReduction",
+                                       Json::object(), gsrReply);
+                refused = answered && !gsrReply.response["returnValue"].boolean();
+                if (!answered || refused || !gsrReply.response["enable"].isBoolean())
+                    return Json();
                 Json protections = Json::object();
                 protections.set("gsr", Json::flag(gsrReply.response["enable"].boolean()));
                 protections.set("gsrStressCount", gsrReply.response["stressCount"].isNumber()
@@ -1348,11 +1135,40 @@ StatsCollector *HttpFrontDoor::statsCollector() const {
                                        tpcReply.response["returnValue"].boolean() &&
                                        tpcReply.response["enable"].isBoolean()
                     ? Json::flag(tpcReply.response["enable"].boolean()) : Json());
+                return protections;
+            };
+            bool gsrAnswered = false, gsrRefused = false;
+            Json protections = readProtections(gsrAnswered, gsrRefused);
+            sources.writable = config_.allowControl;
+            sources.serviceControls = gsrAnswered || oledState->cachedSources.serviceControls;
+            if (protections.isObject()) {
+                // LG's service answers "off" for a moment when an app starts (one 2 s sample in
+                // a poll of the B3, then "on" again), and a reading is now held for 30 minutes,
+                // so a change from the last reading is asked again, up to three times 1.5 s
+                // apart, and kept only if it lasts. A change the owner made here is read after
+                // the write that made it, and asked again the same way.
+                const Json last = oledState->cachedSources.liveProtections;
+                const auto differs = [&last](const Json &reading) {
+                    for (const char *key : {"gsr", "tpc"})
+                        if (last[key].isBoolean() && reading[key].isBoolean() &&
+                            last[key].boolean() != reading[key].boolean())
+                            return true;
+                    return false;
+                };
+                for (int again = 0; again < 3 && last.isObject() && differs(protections); ++again) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(
+                        environmentNumber("CLEANTV_OLED_CONFIRM_MS", 1500)));
+                    bool confirmAnswered = false, confirmRefused = false;
+                    const Json next = readProtections(confirmAnswered, confirmRefused);
+                    if (!next.isObject())
+                        break;
+                    protections = next;
+                }
                 sources.liveProtections = protections;
-            } else if (!gsrAnswered || gsrReply.response["returnValue"].boolean()) {
-                // The TV was slow, or answered without a value (seen while a client starts): keep the last
-                // reading, and say nothing is known when there is none, instead of reading it as off and
-                // holding that for the 30 s of the cache.
+            } else if (!gsrRefused) {
+                // The TV was slow, or answered without a value (seen while a client starts):
+                // keep the last reading, and say nothing is known when there is none, instead of
+                // reading it as off.
                 sources.liveProtections = oledState->cachedSources.liveProtections;
             } else {
                 Json request = Json::object();
@@ -1363,18 +1179,27 @@ StatsCollector *HttpFrontDoor::statsCollector() const {
                 LunaReply reply;
                 if (waitForLuna(luna_, "com.webos.service.tv.systemproperty/getProperties", request, reply) &&
                     reply.response["returnValue"].boolean() && reply.response["OledTPC"].valid()) {
-                    Json protections = Json::object();
-                    protections.set("gsr", Json::flag(service::javascriptString(reply.response["OledGSR"]) == "true"));
-                    protections.set("tpc", Json::flag(service::javascriptString(reply.response["OledTPC"]) == "true"));
-                    protections.set("gsrStressCount", Json());
-                    sources.liveProtections = protections;
+                    Json fallback = Json::object();
+                    fallback.set("gsr", Json::flag(service::javascriptString(reply.response["OledGSR"]) == "true"));
+                    fallback.set("tpc", Json::flag(service::javascriptString(reply.response["OledTPC"]) == "true"));
+                    fallback.set("gsrStressCount", Json());
+                    sources.liveProtections = fallback;
+                    sources.serviceControls = true;
                 }
             }
             oledState->cachedSources = sources;
-            oledState->cached = service::oledStatsObject(sources);
-            oledState->cachedAt = std::chrono::steady_clock::now();
+            oledState->cachedAt = now;
             oledState->writesSeen = writes;
-            return Json::parse(oledState->cached.dump());
+            Json record = Json::object();
+            record.set("systemProperties", sources.systemProperties);
+            record.set("panelController", sources.panelController);
+            record.set("displayStatus", sources.displayStatus);
+            record.set("liveProtections", sources.liveProtections);
+            record.set("serviceControls", Json::flag(sources.serviceControls));
+            std::string error;
+            if (!saved.save(record, &error) && logger_)
+                logger_->warning("oled: " + error);
+            return service::oledStatsObject(sources);
         };
         deps.hasMediaState = [this]() {
             return access(dataFilePath(dataRoot_, "media_seen").c_str(), F_OK) == 0;
@@ -1671,220 +1496,6 @@ void HttpFrontDoor::invalidateOledCareCache() const {
     std::lock_guard<std::mutex> lock(oledCareCacheMutex_);
     oledCareCacheValid_ = false;
     oledCareCache_ = Json();
-}
-
-void HttpFrontDoor::sendOledCare(HttpExchange &exchange) const {
-    std::lock_guard<std::mutex> commandLock(oledControlMutex_);
-    const auto now = std::chrono::steady_clock::now();
-    std::unique_lock<std::mutex> settingsReadLock(systemSettingsControlMutex_);
-    {
-        std::lock_guard<std::mutex> cacheLock(oledCareCacheMutex_);
-        if (oledCareCacheValid_ &&
-            now - oledCareCachedAt_ <
-                std::chrono::seconds(environmentNumber("CLEANTV_OLED_CACHE_SECONDS", 30))) {
-            sendMetricsJson(exchange, oledCareCache_.dump());
-            return;
-        }
-    }
-    settingsReadLock.unlock();
-
-    service::OledCareSources sources;
-    sources.systemRoot = systemRoot_;
-    sources.writable = config_.allowControl;
-    std::unique_lock<std::mutex> pictureSettingsLock;
-
-    const Json configuredPanel = service::javascriptTruthy(config_.document["panel"])
-        ? config_.document["panel"] : config_.document["device"]["panel"];
-    if (service::javascriptTruthy(configuredPanel)) {
-        sources.isOled = service::oledModel(
-            service::javascriptString(configuredPanel));
-    } else if (service::hasOledPanelTypeMarker(systemRoot_)) {
-        sources.isOled = true;
-    } else {
-        Json modelRequest = Json::object();
-        Json modelKeys = Json::array();
-        modelKeys.add(Json::text("modelName"));
-        modelRequest.set("keys", modelKeys);
-        LunaReply modelReply;
-        (void)waitForLuna(
-            luna_, "com.webos.service.tv.systemproperty/getSystemProperties",
-            modelRequest, modelReply);
-        std::string model = service::javascriptString(
-            modelReply.response["modelName"]);
-        if (!service::javascriptTruthy(modelReply.response["modelName"]))
-            model.clear();
-        if (model == "webOS TV")
-            model.clear();
-        const Json configuredModel = config_.document["device"]["model"];
-        if (model.empty() && service::javascriptTruthy(configuredModel))
-            model = service::javascriptString(configuredModel);
-        sources.isOled = service::oledModel(model) ||
-                         service::hasOledPanelRecords(systemRoot_);
-    }
-
-    if (sources.isOled) {
-        Json propertiesRequest = Json::object();
-        Json propertyKeys = Json::array();
-        propertyKeys.add(Json::text("panelUsageTime"));
-        propertyKeys.add(Json::text("lastCompensationTimestamp"));
-        propertiesRequest.set("keys", propertyKeys);
-        LunaReply propertiesReply;
-        if (waitForLuna(
-                luna_, "com.webos.service.tv.systemproperty/getSystemProperties",
-                propertiesRequest, propertiesReply))
-            sources.systemProperties = propertiesReply.response;
-
-        const Json usage = sources.systemProperties["panelUsageTime"];
-        if (!service::javascriptTruthy(usage)) {
-            // `subscribe` is mandatory: webOS 10.3.2 answers {} with "Missing
-            // mandatory field: 'subscribe'" and the hours fall back to a file.
-            Json panelRequest = Json::object();
-            panelRequest.set("subscribe", Json::flag(false));
-            LunaReply panelReply;
-            if (waitForLuna(
-                    luna_, "com.webos.service.panelcontroller/getPanelUsageTime",
-                    panelRequest, panelReply))
-                sources.panelController = panelReply.response;
-        }
-
-        LunaReply displayReply;
-        (void)waitForLuna(
-            luna_, "com.webos.service.tv.display/getClearPanelNoiseStatus",
-            Json::object(), displayReply);
-        sources.displayStatus = displayReply.response;
-
-        LunaReply gsrReply;
-        const bool gsrAnswered = waitForLuna(luna_, "com.webos.service.oledepl/getGlobalStressReduction",
-                                             Json::object(), gsrReply);
-        if (gsrAnswered && gsrReply.response["returnValue"].boolean() &&
-            gsrReply.response["enable"].isBoolean()) {
-            sources.serviceControls = true;
-            Json protections = Json::object();
-            protections.set("gsr", Json::flag(gsrReply.response["enable"].boolean()));
-            protections.set("gsrStressCount",
-                gsrReply.response["stressCount"].isNumber()
-                    ? gsrReply.response["stressCount"] : Json());
-            LunaReply tpcReply;
-            // A reply that does not say enable is no answer: it must not read as off.
-            if (waitForLuna(
-                    luna_, "com.webos.service.oledepl/getTemporalPeakControl",
-                    Json::object(), tpcReply) &&
-                tpcReply.response["returnValue"].boolean() &&
-                tpcReply.response["enable"].isBoolean())
-                protections.set("tpc", Json::flag(tpcReply.response["enable"].boolean()));
-            else
-                protections.set("tpc", Json());
-            // LG's service answers "off" for a moment when an app starts (one 2 s sample in a poll of
-            // the B3, then "on" again) and the reading was held for the 30 s of the cache, so a change
-            // from the last reading is asked again, up to three times 1.5 s apart, and kept only if it
-            // lasts. A change the owner made here has no last reading to differ from: a write clears it.
-            Json lastReading;
-            {
-                std::lock_guard<std::mutex> cacheLock(oledCareCacheMutex_);
-                lastReading = oledCareCache_;
-            }
-            const auto differs = [&lastReading](const Json &reading) {
-                for (const char *key : {"gsr", "tpc"})
-                    if (lastReading[key].isBoolean() && reading[key].isBoolean() &&
-                        lastReading[key].boolean() != reading[key].boolean())
-                        return true;
-                return false;
-            };
-            for (int again = 0; again < 3 && lastReading.isObject() && differs(protections); ++again) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(
-                    environmentNumber("CLEANTV_OLED_CONFIRM_MS", 1500)));
-                LunaReply confirmGsr, confirmTpc;
-                if (!(waitForLuna(luna_, "com.webos.service.oledepl/getGlobalStressReduction",
-                                  Json::object(), confirmGsr) &&
-                      confirmGsr.response["returnValue"].boolean() &&
-                      confirmGsr.response["enable"].isBoolean()))
-                    break;
-                Json next = Json::object();
-                next.set("gsr", Json::flag(confirmGsr.response["enable"].boolean()));
-                next.set("gsrStressCount", confirmGsr.response["stressCount"].isNumber()
-                    ? confirmGsr.response["stressCount"] : Json());
-                next.set("tpc", waitForLuna(luna_, "com.webos.service.oledepl/getTemporalPeakControl",
-                                            Json::object(), confirmTpc) &&
-                                    confirmTpc.response["returnValue"].boolean() &&
-                                    confirmTpc.response["enable"].isBoolean()
-                    ? Json::flag(confirmTpc.response["enable"].boolean()) : Json());
-                protections = next;
-            }
-            sources.liveProtections = protections;
-        } else if (!gsrAnswered || gsrReply.response["returnValue"].boolean()) {
-            // The TV was slow, or answered without a value (seen while a client starts, and the
-            // wrong reading was then held for the 30 s of the cache, long enough for a sweep of
-            // the TV's own screen to turn the real protection off): keep the last reading, and
-            // say nothing is known when there is none.
-            Json previous;
-            {
-                std::lock_guard<std::mutex> cacheLock(oledCareCacheMutex_);
-                previous = oledCareCache_;
-            }
-            sources.serviceControls = gsrAnswered || previous["serviceControls"].boolean();
-            if (previous.isObject()) {
-                Json protections = Json::object();
-                protections.set("gsr", previous["gsr"].isBoolean() ? previous["gsr"] : Json());
-                protections.set("tpc", previous["tpc"].isBoolean() ? previous["tpc"] : Json());
-                protections.set("gsrStressCount", previous["gsrStressCount"]);
-                sources.liveProtections = protections;
-            } else {
-                Json protections = Json::object();
-                protections.set("gsr", Json());
-                protections.set("tpc", Json());
-                protections.set("gsrStressCount", Json());
-                sources.liveProtections = protections;
-            }
-        } else {
-            Json syspropRequest = Json::object();
-            Json syspropKeys = Json::array();
-            syspropKeys.add(Json::text("OledTPC"));
-            syspropKeys.add(Json::text("OledGSR"));
-            syspropRequest.set("keys", syspropKeys);
-            LunaReply syspropReply;
-            if (waitForLuna(
-                    luna_, "com.webos.service.tv.systemproperty/getProperties",
-                    syspropRequest, syspropReply) &&
-                syspropReply.response["returnValue"].boolean() &&
-                syspropReply.response["OledTPC"].valid()) {
-                sources.serviceControls = true;
-                Json protections = Json::object();
-                protections.set("gsr", Json::flag(
-                    service::javascriptString(syspropReply.response["OledGSR"]) ==
-                    "true"));
-                protections.set("tpc", Json::flag(
-                    service::javascriptString(syspropReply.response["OledTPC"]) ==
-                    "true"));
-                protections.set("gsrStressCount", Json());
-                sources.liveProtections = protections;
-            }
-        }
-
-        Json pictureRequest = Json::object();
-        pictureRequest.set("category", Json::text("picture"));
-        Json pictureKeys = Json::array();
-        pictureKeys.add(Json::text("screenShift"));
-        pictureKeys.add(Json::text("logoLuminanceAdjust"));
-        pictureRequest.set("keys", pictureKeys);
-        LunaReply pictureReply;
-        pictureSettingsLock =
-            std::unique_lock<std::mutex>(systemSettingsControlMutex_);
-        if (waitForLuna(
-                luna_, "com.webos.service.settings/getSystemSettings",
-                pictureRequest, pictureReply))
-            sources.pictureSettings = pictureReply.response["settings"];
-    }
-
-    Json response = service::oledCareResponse(sources);
-    {
-        std::lock_guard<std::mutex> cacheLock(oledCareCacheMutex_);
-        oledCareCache_ = response;
-        oledCareCacheValid_ = true;
-        oledCareCachedAt_ = std::chrono::steady_clock::now();
-    }
-    if (pictureSettingsLock.owns_lock())
-        pictureSettingsLock.unlock();
-    sendMetricsJson(exchange, response.dump());
 }
 
 void HttpFrontDoor::invalidatePrivacyCache() const {
@@ -2690,20 +2301,6 @@ Json HttpFrontDoor::lgSettingsInputNames() const {
     }
     std::lock_guard<std::mutex> lock(inputNameCacheMutex_);
     return inputNameCache_.isObject() ? inputNameCache_ : Json::object();
-}
-
-void HttpFrontDoor::sendLgSettings(HttpExchange &exchange) const {
-    std::string selected;
-    std::vector<std::string> sections;
-    if (queryParameter(exchange.request().query, "section", selected))
-        sections = splitCommaSeparated(selected);
-    sections.erase(std::remove(sections.begin(), sections.end(), std::string()),
-                   sections.end());
-    const Json data = collectLgSettingsData(sections);
-    Json response = service::lgSettingsResponse(
-        sections, data["settings"], data["descriptions"], data["dimensions"],
-        lgSettingsInputNames());
-    sendMetricsJson(exchange, response.dump());
 }
 
 Json HttpFrontDoor::collectMqttLgSettings() const {
@@ -4961,11 +4558,6 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
         }
         return;
     }
-    if (request.uri == "/api/oledcare" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendOledCare(exchange);
-        return;
-    }
     if (request.uri == "/api/privacy") {
         sendPrivacyProjection(exchange);
         return;
@@ -4986,209 +4578,6 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
             setUpdateBlock(exchange);
         else
             sendSetupError(exchange, 405, "method not allowed");
-        return;
-    }
-    if (request.uri == "/api/prometheus/metrics" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        const Json prometheusConfig = currentConfigDocument()["prometheus"];
-        if (!prometheusConfig["enabled"].isBoolean() ||
-            !prometheusConfig["enabled"].boolean()) {
-            (void)exchange.respond(404,
-                                   {{"Content-Type", "application/json"},
-                                    {"Cache-Control", "no-store"},
-                                    {"X-Content-Type-Options", "nosniff"}},
-                                   "{\"ok\":false,\"error\":\"not found\"}");
-            return;
-        }
-        const Json system = withStatsWindows(service::collectSystem(systemRoot_, dataRoot_), "stats");
-        Json syslog, ntp, watch;
-        const Json stats = statsCollector()->collect(system);
-        if (!stats["ok"].boolean()) {
-            (void)exchange.respond(502,
-                                   {{"Content-Type", "application/json; charset=utf-8"},
-                                    {"Cache-Control", "no-store"},
-                                    {"X-Content-Type-Options", "nosniff"}},
-                                   "{\"ok\":false,\"error\":\"native service unavailable\"}");
-            return;
-        }
-        if (syslogStatus_) syslog = syslogStatus_();
-        if (ntpStatus_) ntp = ntpStatus_();
-        if (historyRecorder_ && historyRecorder_->status()["enabled"].boolean())
-            watch = historyRecorder_->totals(0, std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::system_clock::now().time_since_epoch()).count());
-        const std::string rendered = service::renderPrometheus(stats, version_, syslog, ntp, watch);
-        (void)exchange.respond(200,
-                               {{"Content-Type", "text/plain; version=0.0.4; charset=utf-8"},
-                                {"Cache-Control", "no-store"},
-                                {"X-Content-Type-Options", "nosniff"}},
-                               rendered);
-        return;
-    }
-    if (request.uri == "/api/stats" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        std::string fast;
-        const bool wantsEarly = queryParameter(request.query, "fast", fast) && fast == "1";
-
-        Json system = service::collectSystem(systemRoot_, dataRoot_);
-        // A fixed snapshot in place of the procfs read, for tests.
-        if (const char *fixture = std::getenv("CLEANTV_STATS_SYSTEM_JSON")) {
-            std::ifstream file(fixture);
-            std::string contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-            const Json given = Json::parse(contents);
-            if (given.isObject()) system = given;
-        }
-        if (!system["ok"].isBoolean() || !system["ok"].boolean()) {
-            sendMetricsJson(exchange, system.dump());
-            return;
-        }
-        std::string with;
-        const bool withSettings = queryParameter(request.query, "with", with) &&
-                                  with == "settings";
-        std::string reader = "stats";
-        std::string requestedReader;
-        if (queryParameter(request.query, "reader", requestedReader) &&
-            requestedReader == "publish") {
-            if (!loopbackRequest(request)) {
-                (void)exchange.respond(403,
-                                       {{"Content-Type", "application/json"},
-                                        {"Cache-Control", "no-store"},
-                                        {"X-Content-Type-Options", "nosniff"}},
-                                       "{\"ok\":false,\"error\":\"publish reader is TV-local\"}");
-                return;
-            }
-            reader = "publish";
-        }
-        const Json systemWithWindows = withStatsWindows(system, reader);
-        if (wantsEarly) {
-            const Json early = statsCollector()->early(systemWithWindows);
-            if (early.valid()) {
-                sendMetricsJson(exchange, early.dump());
-                return;
-            }
-        }
-        Json stats = statsCollector()->collect(systemWithWindows);
-        // PicCap's row, where the app is installed and answering.
-        const Json piccapCapture = piccapStatus()->read();
-        if (piccapCapture.isObject()) {
-            Json copy = Json::object();
-            for (const std::string &key : stats.keys()) copy.set(key, stats[key]);
-            copy.set("piccapCapture", piccapCapture);
-            stats = copy;
-        }
-        if (withSettings && stats["ok"].boolean()) {
-            const Json settingsData = collectLgSettingsData({"sound", "hdmi", "devices"});
-            const Json settingsResponse = service::lgSettingsResponse(
-                {"sound", "hdmi", "devices"}, settingsData["settings"], settingsData["descriptions"],
-                settingsData["dimensions"], lgSettingsInputNames());
-            Json copy = Json::object();
-            for (const std::string &key : stats.keys()) copy.set(key, stats[key]);
-            copy.set("lgSettings", settingsResponse["rows"]);
-            stats = copy;
-        }
-        sendMetricsJson(exchange, stats.dump());
-        return;
-    }
-    if (request.uri == "/api/history" && request.method == "POST" && historyRecorder_) {
-        if (!config_.allowControl) {
-            sendSetupError(exchange, 403, "controls disabled in config");
-            return;
-        }
-        if (!sameOriginRequest(request)) {
-            sendSetupError(exchange, 403, "cross-origin request refused");
-            return;
-        }
-        Json payload;
-        if (!readSetupPayload(exchange, payload)) return;
-        const std::string action = payload["action"].string();
-        std::string error;
-        bool ok = false;
-        if (action == "enabled" && payload["enabled"].isBoolean())
-            ok = historyRecorder_->setEnabled(payload["enabled"].boolean(), &error);
-        else if (action == "clear")
-            ok = historyRecorder_->clear(&error);
-        else {
-            sendSetupError(exchange, 400, "invalid history action");
-            return;
-        }
-        Json response = historyRecorder_->status();
-        response.set("ok", Json::flag(ok));
-        if (!ok) response.set("error", Json::text(error.empty() ? "history operation failed" : error));
-        (void)exchange.respond(ok ? 200 : 500,
-                               {{"Content-Type", "application/json"},
-                                {"Cache-Control", "no-store"},
-                                {"X-Content-Type-Options", "nosniff"}},
-                               response.dump());
-        return;
-    }
-
-    if (request.uri == "/api/history" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        long days = 35;
-        std::string rawDays;
-        if (queryParameter(request.query, "days", rawDays) && !rawDays.empty()) {
-            char *end = nullptr;
-            errno = 0;
-            const long parsed = std::strtol(rawDays.c_str(), &end, 10);
-            if (end != rawDays.c_str() && errno != ERANGE && parsed >= 1 && parsed <= 400)
-                days = parsed;
-        }
-        const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                  std::chrono::system_clock::now().time_since_epoch())
-                                  .count();
-        const int64_t fromMs = nowMs - static_cast<int64_t>(days) * 86400000LL;
-        Json overlay;
-        std::string error;
-        if (historyRecorder_) {
-            overlay = historyRecorder_->overlay(fromMs, nowMs);
-            overlay.set("titles", historyTitles(overlay["titles"], overlay["ids"]));
-        } else {
-            // With the recorder off, the months already on disk are the answer.
-            overlay = Json::object();
-            overlay.set("hours", Json::object());
-            overlay.set("titles", Json::object());
-            overlay.set("enabled", Json::flag(false));
-            overlay.set("clockSet", Json::flag(true));
-            overlay.set("readPersisted", Json::flag(true));
-        }
-        Json response;
-        if (!service::queryHistory(dataRoot_ + "/history", fromMs, nowMs,
-                                   overlay, response, error)) {
-            Json failure = Json::object();
-            failure.set("ok", Json::flag(false));
-            failure.set("error", Json::text(error));
-            (void)exchange.respond(500,
-                                   {{"Content-Type", "application/json"},
-                                    {"Cache-Control", "no-store"},
-                                    {"X-Content-Type-Options", "nosniff"}},
-                                   failure.dump());
-            return;
-        }
-        sendMetricsJson(exchange, response.dump());
-        return;
-    }
-    if (request.uri == "/api/processes" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendProcessMetrics(exchange, allProcessesRequested(request.query), procRoot_);
-        return;
-    }
-    if (request.uri == "/api/logs" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendLogs(exchange);
-        return;
-    }
-    if (request.uri == "/api/hdmi" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendHdmiInputs(exchange);
-        return;
-    }
-    if (request.uri == "/api/lgsettings" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendLgSettings(exchange);
-        return;
-    }
-    if (request.uri == "/api/cpu" &&
-        (request.method == "GET" || request.method == "HEAD")) {
-        sendMetricsJson(exchange, collectCpuMetrics());
         return;
     }
     if (request.uri == "/api/settings" && request.method == "GET") {
@@ -5237,17 +4626,6 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
     }
     if (staticAssets_.handle(exchange))
         return;
-    // Read-only routes: another method gets a plain 405.
-    static const char *const kReadOnlyRoutes[] = {
-        "/api/cpu", "/api/processes", "/api/hdmi", "/api/logs", "/api/stats",
-        "/api/lgsettings", "/api/oledcare",
-    };
-    for (const char *route : kReadOnlyRoutes) {
-        if (request.uri == route) {
-            sendSetupError(exchange, 405, "GET only");
-            return;
-        }
-    }
     // Every route in the manifest is answered above.
     sendSetupError(exchange, 404, "not found");
 }

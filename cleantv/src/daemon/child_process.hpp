@@ -61,7 +61,10 @@ struct ChildResult {
 };
 
 struct ChildRunnerOptions {
-    std::chrono::milliseconds startupGap{150};
+    // The wider gap at start kept the server off WebAppMgr's back when the
+    // server shared the boot with a launcher; it no longer does, and the
+    // spacing delayed the first readings by seconds.
+    std::chrono::milliseconds startupGap{50};
     std::chrono::milliseconds regularGap{50};
     std::chrono::milliseconds startupWindow{30000};
     std::chrono::milliseconds terminateGrace{100};

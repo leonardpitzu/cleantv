@@ -18,7 +18,8 @@ struct HaDiscoveryOptions {
     Json pictureModes;
     Json soundOutputs;
     Json lgSettings;
-    std::string iconBaseUrl;
+    // cleanTV's version, published as each config's origin; none when empty.
+    std::string serverVersion;
     bool applyCapabilities = false;
     bool allowPower = true;
     bool piccap = true;

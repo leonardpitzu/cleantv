@@ -135,8 +135,9 @@ Save OLED panel hours and eliminate burn-in risk when streaming audio:
 alias: "TV: Turn Off Screen for Music"
 trigger:
   - platform: state
-    entity_id: sensor.lg_tv_active_app
-    to: "spotify"
+    entity_id: sensor.lg_tv_play_state
+    attribute: app
+    to: "Spotify"
     for:
       seconds: 30
 condition:
@@ -156,7 +157,7 @@ Trigger an ambient lighting scene whenever 4K Dolby Vision playback begins:
 alias: "Cinema: Dim Lights on Dolby Vision"
 trigger:
   - platform: template
-    value_template: "{{ states('sensor.lg_tv_dynamic_range').startswith('Dolby Vision') }}"
+    value_template: "{{ state_attr('sensor.lg_tv_video_signal', 'dynamic_range') == 'Dolby Vision' }}"
 action:
   - service: scene.turn_on
     target:

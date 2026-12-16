@@ -32,7 +32,8 @@ Ihtisham Arif; see [Credits](#credits).
 * **[Switches off LG background services](https://leonardpitzu.github.io/cleantv/apps/tv-app/)**
   that the TV does not need.
 * **[Bridges the TV to Home Assistant](https://leonardpitzu.github.io/cleantv/integrations/home-assistant/)**
-  over MQTT, with discovery, controls, telemetry and
+  over MQTT, with discovery, controls, the panel's and the system's health at
+  a glance and
   [remote button events](https://leonardpitzu.github.io/cleantv/integrations/home-assistant-remote-buttons/).
 
 ## Compatibility

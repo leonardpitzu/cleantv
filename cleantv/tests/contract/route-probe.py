@@ -78,7 +78,7 @@ def main():
         config = root / "config.json"
         config.write_text(json.dumps({"host": "127.0.0.1", "port": port, "token": token,
                                       "allowControl": True, "allowPower": False,
-                                      "iconServer": True, "prometheus": {"enabled": True}}))
+                                      "iconServer": True}))
         environment = os.environ.copy()
         environment["CLEANTV_DATA_DIR"] = str(root / "data")
         # The firmware update block would change the host's iptables.

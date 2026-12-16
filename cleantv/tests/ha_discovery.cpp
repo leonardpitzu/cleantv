@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "daemon/ha_discovery.hpp"
 #include "daemon/ha_entity_catalogue.hpp"
 #include <cstdlib>
@@ -63,27 +64,31 @@ int main(int argc, char **argv) {
         dynamic.pictureModes = fixture["pictureModes"];
         dynamic.soundOutputs = fixture["soundOutputs"];
         dynamic.lgSettings = fixture["lgRows"];
-        dynamic.iconBaseUrl = fixture["iconBaseUrl"].string();
         std::cout << encodedBatch(buildHaDiscoveryBatch(dynamic)).dump() << '\n';
         return 0;
     }
 
-    check(haDiscoveryTemplates().size() == 113,
+    check(haDiscoveryTemplates().size() == 71,
           "discovery templates do not cover all current entities");
-    check(baseline.publish.size() == 113,
+    check(baseline.publish.size() == 71,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear.size() == 9,
+    check(baseline.clear.size() == 55,
           "baseline discovery batch did not clear every retired entity");
     check(baseline.clear[6] == "homeassistant/button/lg_tv/power_on/config" &&
               baseline.clear[7] == "homeassistant/button/lg_tv/power_off/config",
           "the Power On and Power Off buttons the power switch replaced were not cleared");
     check(baseline.clear[8] == "homeassistant/select/lg_tv/screensaver_mode/config",
           "the Screen Saver Mode select cleanTV dropped was not cleared");
+    check(std::find(baseline.clear.begin(), baseline.clear.end(),
+                    "homeassistant/sensor/lg_tv/oled_panel_hours/config") != baseline.clear.end() &&
+              std::find(baseline.clear.begin(), baseline.clear.end(),
+                        "homeassistant/binary_sensor/lg_tv/hdmi_allm/config") != baseline.clear.end(),
+          "the sensors folded into the headline entities were not cleared");
     check(baseline.publish.front().topic ==
-              "homeassistant/sensor/lg_tv/soc_temperature/config",
+              "homeassistant/sensor/lg_tv/system_health/config",
           "baseline discovery topic changed");
     check(baseline.publish.front().payload.find(
-              "\"default_entity_id\":\"sensor.lg_tv_soc_temperature\"") !=
+              "\"default_entity_id\":\"sensor.lg_tv_system_health\"") !=
               std::string::npos,
           "default entity id is missing from the native discovery payload");
     struct Published { std::string topic; std::string payload; bool retained; };
@@ -115,16 +120,16 @@ int main(int argc, char **argv) {
         "{\"name\":\"Living Room\",\"model\":\"OLED C2\","
         "\"manufacturer\":\"LG\",\"sw_version\":\"webOS 9\"}");
     const HaDiscoveryBatch filtered = buildHaDiscoveryBatch(custom);
-    check(filtered.publish.size() == 109,
+    check(filtered.publish.size() == 68,
           "capability and user configuration filters changed the entity set");
-    check(filtered.publish.front().topic == "ha/sensor/living_room/soc_temperature/config",
+    check(filtered.publish.front().topic == "ha/sensor/living_room/system_health/config",
           "custom discovery prefix or device id was not applied");
     check(filtered.publish.front().payload.find("livingroom/telemetry") !=
               std::string::npos,
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 13,
+    check(filtered.clear.size() == 58,
           "withheld and retired discovery topics were not scheduled for cleanup");
     check(haDefaultEntityId("sensor", " Living Room!TV ", "cpu_load") ==
               "sensor.living_room_tv_cpu_load",

@@ -51,6 +51,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -374,7 +375,53 @@ struct MqttDiscoveryRuntime {
     bool isOled = false;
     bool published = false;
     std::string publishedSignature;
+    // What this connection has sent, by topic ("" for a cleared one): only a config that
+    // differs goes out again. A copy on disk is sent at connect, before the TV is read.
+    std::map<std::string, std::string> sent;
+    std::string cachePath;
 };
+
+void sendDiscoveryMessages(
+    const std::shared_ptr<MqttDiscoveryRuntime> &runtime, cleantv::daemon::MqttClient *client,
+    const std::vector<std::pair<std::string, std::string>> &messages, size_t &queued,
+    bool &accepted) {
+    for (const auto &message : messages) {
+        const auto found = runtime->sent.find(message.first);
+        if (found != runtime->sent.end() && found->second == message.second)
+            continue;
+        if (!client->publish(message.first, message.second, true)) {
+            accepted = false;
+            return;
+        }
+        runtime->sent[message.first] = message.second;
+        ++queued;
+    }
+}
+
+// At connect: the configs last sent, so Home Assistant has its entities before the
+// TV's capabilities and LG settings have been read.
+void publishCachedMqttDiscovery(
+    const std::shared_ptr<MqttDiscoveryRuntime> &runtime,
+    cleantv::daemon::MqttClient *client, cleantv::daemon::Logger *logger) {
+    using cleantv::Json;
+    runtime->sent.clear();
+    if (!client || !client->connected() || runtime->cachePath.empty())
+        return;
+    const Json cached = cleantv::JsonFile(runtime->cachePath, 4 * 1024 * 1024).load().value;
+    if (!cached.isObject())
+        return;
+    std::vector<std::pair<std::string, std::string>> messages;
+    for (const std::string &topic : cached.keys())
+        if (cached[topic].isString())
+            messages.emplace_back(topic, cached[topic].string());
+    size_t queued = 0;
+    bool accepted = true;
+    sendDiscoveryMessages(runtime, client, messages, queued, accepted);
+    if (logger)
+        logger->info("native MQTT: queued " + std::to_string(queued) +
+                     " Home Assistant configs from the last start");
+}
+
 
 cleantv::Json mqttDiscoveryInstalledApps(const cleantv::Json &response) {
     using namespace cleantv;
@@ -464,16 +511,27 @@ void publishMqttDiscoveryIfReady(
     if (runtime->published && runtime->publishedSignature == signatureText)
         return;
     const HaDiscoveryBatch batch = buildHaDiscoveryBatch(runtime->options);
-    const bool accepted = publishHaDiscoveryBatch(batch,
-        [client](const std::string &topic, const std::string &payload, bool retained) {
-            return client->publish(topic, payload, retained);
-        });
+    std::vector<std::pair<std::string, std::string>> messages;
+    for (const std::string &topic : batch.clear)
+        messages.emplace_back(topic, std::string());
+    for (const HaDiscoveryMessage &message : batch.publish)
+        messages.emplace_back(message.topic, message.payload);
+    size_t queued = 0;
+    bool accepted = true;
+    sendDiscoveryMessages(runtime, client, messages, queued, accepted);
     runtime->published = true;
     runtime->publishedSignature = signatureText;
+    if (accepted && queued > 0 && !runtime->cachePath.empty()) {
+        Json record = Json::object();
+        for (const auto &message : messages)
+            record.set(message.first, Json::text(message.second));
+        std::string error;
+        if (!cleantv::JsonFile(runtime->cachePath, 4 * 1024 * 1024).save(record, &error) && logger)
+            logger->warning("native MQTT: discovery cache: " + error);
+    }
     if (logger && accepted)
-        logger->info("native MQTT: queued " +
-                     std::to_string(batch.publish.size()) +
-                     " Home Assistant configs");
+        logger->info("native MQTT: queued " + std::to_string(queued) + " of " +
+                     std::to_string(messages.size()) + " Home Assistant configs (the rest unchanged)");
     else if (logger)
         logger->warning("native MQTT: discovery batch was only partly queued");
 }
@@ -725,6 +783,7 @@ int main(int argc, char **argv) {
                         return mqttClient && mqttClient->setWill(payload);
                     }));
                 mqttDiscovery = std::make_shared<MqttDiscoveryRuntime>();
+                mqttDiscovery->cachePath = dataDirectory() + "/discovery.json";
                 HaDiscoveryOptions &discoveryOptions = mqttDiscovery->options;
                 discoveryOptions.topicPrefix = prefix;
                 discoveryOptions.discoveryPrefix =
@@ -735,6 +794,7 @@ int main(int argc, char **argv) {
                 if (deviceId.empty()) deviceId = "lg_b8_tv";
                 discoveryOptions.deviceId = deviceId;
                 discoveryOptions.allowPower = loaded.config.allowPower;
+                discoveryOptions.serverVersion = CLEANTV_SERVER_VERSION;
                 // The PicCap switch waits for PicCap to answer (piccapPresent below).
                 discoveryOptions.piccap = false;
                 discoveryOptions.applyCapabilities = true;
@@ -844,7 +904,7 @@ int main(int argc, char **argv) {
                     // until a collection has run.
                     const Json inputs = frontDoor ? frontDoor->mqttDiscoveryInputs() : Json();
                     if (inputs.isObject()) {
-                        for (const char *key : {"model", "sw_version"}) {
+                        for (const char *key : {"model", "sw_version", "hw_version"}) {
                             const Json value = inputs["device"][key];
                             if (value.isString() && !value.string().empty())
                                 mqttDiscovery->options.device.set(key, value);
@@ -1097,7 +1157,7 @@ int main(int argc, char **argv) {
                                 &mqttErrorLogged,
                                 mqttLastPublishMs, mqttErrorActive,
                                 updateMqttStatus,
-                                &logger, mqttEnabled,
+                                &logger,
                                 mqttDiscovery]() {
                         std::unique_ptr<StateSubscriptions> *subscriptionsRef =
                             &stateSubscriptions;
@@ -1111,8 +1171,7 @@ int main(int argc, char **argv) {
                             std::make_shared<std::function<void()>>();
                         *startStateGroups = [subscriptionsRef, batteryRef, historyRef,
                                              loggerRef,
-                                             stateGroupsStarted,
-                                             mqttEnabled]() {
+                                             stateGroupsStarted]() {
                             if (*stateGroupsStarted)
                                 return;
                             *stateGroupsStarted = true;
@@ -1123,10 +1182,6 @@ int main(int argc, char **argv) {
                                     "remote battery: could not start native poller");
                             if (*historyRef)
                                 (*historyRef)->start((*subscriptionsRef)->snapshot());
-                            if (mqttEnabled) {
-                                (void)(*subscriptionsRef)->startGroup("surface");
-                                (void)(*subscriptionsRef)->startGroup("focus");
-                            }
                         };
                         if (mqttDiscovery) {
                             mqttDiscovery->pendingInputs = 10;
@@ -1414,8 +1469,11 @@ int main(int argc, char **argv) {
                                                     !mqttTelemetryPublisher ||
                                                     !mqttAvailability)
                                                     return;
-                                                if (mqttDiscovery)
+                                                if (mqttDiscovery) {
                                                     mqttDiscovery->published = false;
+                                                    publishCachedMqttDiscovery(
+                                                        mqttDiscovery, mqttClient.get(), &logger);
+                                                }
                                                 mqttAvailability->onConnected();
                                                 updateMqttStatus("connected", "");
                                                 mqttPublisher->publishSnapshot();

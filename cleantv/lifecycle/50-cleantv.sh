@@ -61,21 +61,6 @@ fi
 # Detach fully so upstart/webosbrew startup is never held up by this.
 # cleantvctl starts the watchdog alongside the daemon.
 (
-  # Started alongside WebAppMgr, the server's start held WebAppMgr back: on a B3
-  # (webOS 10.3.2) it was up at 35-39 s with the server waiting for it and at
-  # 47-54 s without. Home in front ends the wait too. Capped, as a TV whose
-  # WebAppMgr never comes up still wants the server; timed by the clock, as
-  # each systemctl call took about 2 s. The hosts table above already blocks
-  # the update servers meanwhile.
-  if [ -f /etc/systemd/system/webapp-mgr.service ]; then
-    hold_from=$(cut -d. -f1 /proc/uptime)
-    while [ $(( $(cut -d. -f1 /proc/uptime) - hold_from )) -lt 30 ] &&
-          ! grep -q "'com.webos.app.home' is foreground" /var/log/bootd.log 2>/dev/null &&
-          ! systemctl is-active -q webapp-mgr.service 2>/dev/null; do
-      sleep 1
-    done
-    bootlog "server held $(( $(cut -d. -f1 /proc/uptime) - hold_from )) s for WebAppMgr"
-  fi
   # The Homebrew Channel updates the app's files without running its setup,
   # which the app's page runs only when the app is opened. This hook is a link
   # into the app, so a newer app's setup also runs here, at the next start.

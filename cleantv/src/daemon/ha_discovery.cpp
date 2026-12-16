@@ -57,51 +57,6 @@ Json deviceFor(const Json &templateDevice, const Json &overrideDevice,
     return device;
 }
 
-bool validAppIconId(const std::string &id) {
-    if (id.empty() || id.size() > 128)
-        return false;
-    const auto alphanumeric = [](unsigned char value) {
-        return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
-               (value >= '0' && value <= '9');
-    };
-    if (!alphanumeric(static_cast<unsigned char>(id[0])) && id[0] != '_' && id[0] != '-')
-        return false;
-    for (unsigned char value : id)
-        if (!alphanumeric(value) && value != '_' && value != '-' && value != '.')
-            return false;
-    return true;
-}
-
-std::string appColor(const Json &value) {
-    if (!value.isString())
-        return std::string();
-    std::string color = value.string();
-    while (!color.empty() && std::isspace(static_cast<unsigned char>(color.front())))
-        color.erase(color.begin());
-    while (!color.empty() && std::isspace(static_cast<unsigned char>(color.back())))
-        color.pop_back();
-    if (color.size() != 4 && color.size() != 7)
-        return std::string();
-    if (color[0] != '#')
-        return std::string();
-    std::string hex;
-    for (size_t index = 1; index < color.size(); ++index) {
-        const unsigned char value = static_cast<unsigned char>(color[index]);
-        if (!std::isxdigit(value))
-            return std::string();
-        hex += static_cast<char>(std::tolower(value));
-    }
-    if (hex.size() == 3) {
-        std::string expanded;
-        for (char value : hex) {
-            expanded += value;
-            expanded += value;
-        }
-        hex = std::move(expanded);
-    }
-    return "#" + hex;
-}
-
 void applyNamedSelect(Json &conf, const std::vector<std::string> &ids,
                       const Json &names, const std::string &stateExpression) {
     Json byId = Json::object();
@@ -191,38 +146,10 @@ void applyInstalledApps(Json &conf, const HaDiscoveryOptions &options) {
     add("com.palm.app.settings", "Settings");
 
     Json toId = Json::object();
-    Json appIcons = Json::object();
-    Json appColors = Json::object();
+    for (const std::string &id : byId.keys())
+        toId.set(byId[id].string(), Json::text(id));
     Json attrs = Json::object();
-    for (const std::string &id : byId.keys()) {
-        const std::string name = byId[id].string();
-        toId.set(name, Json::text(id));
-        if (!options.iconBaseUrl.empty() && validAppIconId(id))
-            appIcons.set(id, Json::text(options.iconBaseUrl + id + ".png"));
-    }
-    if (!options.iconBaseUrl.empty())
-        attrs.set("app_icons", appIcons);
-    for (const Json &app : options.installedApps.items()) {
-        const std::string id = app["id"].string();
-        const std::string color = appColor(app["iconColor"]);
-        if (!color.empty() && byId.has(id))
-            appColors.set(id, Json::text(color));
-    }
     attrs.set("app_ids", toId);
-    // app_ids comes first and the optional maps after it.
-    if (!options.iconBaseUrl.empty()) {
-        Json ordered = Json::object();
-        ordered.set("app_ids", toId);
-        ordered.set("app_icons", appIcons);
-        if (!appColors.keys().empty())
-            ordered.set("app_colors", appColors);
-        attrs = ordered;
-    } else if (!appColors.keys().empty()) {
-        Json ordered = Json::object();
-        ordered.set("app_ids", toId);
-        ordered.set("app_colors", appColors);
-        attrs = ordered;
-    }
 
     Json optionNames = Json::array();
     for (const std::string &name : toId.keys())
@@ -371,7 +298,30 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
         {"sensor", "oled_light"}, {"sensor", "hdmi_cable_errors"},
         {"sensor", "soc_current"}, {"binary_sensor", "standby_stuck"},
         {"button", "power_on"}, {"button", "power_off"},
-        {"select", "screensaver_mode"}
+        {"select", "screensaver_mode"},
+        // Folded into Display Health, System Health, Audio, Video Signal,
+        // Player State and Watch Time as attributes (1.1.0).
+        {"sensor", "soc_temperature"}, {"sensor", "cpu_load"}, {"sensor", "memory_usage"},
+        {"sensor", "swap_usage"}, {"sensor", "wifi_signal"}, {"sensor", "download_rate"},
+        {"sensor", "upload_rate"}, {"sensor", "flash_health"}, {"sensor", "flash_wear"},
+        {"sensor", "active_app"}, {"sensor", "dynamic_range"}, {"sensor", "picture_mode"},
+        {"sensor", "hdmi_link_mode"}, {"sensor", "hdmi_chroma"}, {"sensor", "hdmi_hdcp"},
+        {"sensor", "video_colorimetry"}, {"sensor", "sound_format"},
+        {"sensor", "audio_output"}, {"sensor", "uptime"}, {"sensor", "watch_time_today"},
+        {"sensor", "watch_time_week"}, {"sensor", "watch_top_app_today"},
+        {"sensor", "tvweb_version"}, {"sensor", "mac_address"},
+        {"sensor", "remote_battery"}, {"sensor", "soc_architecture"},
+        {"sensor", "oled_cell_type"}, {"sensor", "tcon_firmware"},
+        {"sensor", "oled_panel_hours"}, {"sensor", "oled_hours_since_compensation"},
+        {"sensor", "oled_hours_until_compensation"},
+        {"sensor", "oled_hours_since_refresher"}, {"sensor", "oled_hours_until_refresher"},
+        {"sensor", "oled_compensation_status"}, {"sensor", "oled_refresher_status"},
+        {"sensor", "oled_short_cycles"}, {"sensor", "oled_refresher_cycles"},
+        {"sensor", "oled_gsr_stress_count"}, {"sensor", "oled_failure_alerts"},
+        {"sensor", "gpu_clock"}, {"sensor", "panel_dimming"},
+        {"sensor", "app_storage_free"}, {"sensor", "ambient_light"},
+        {"binary_sensor", "hdmi_allm"}, {"binary_sensor", "hdmi_vrr"},
+        {"binary_sensor", "oled_asbl_dimmer"}
     };
     for (const auto &entity : retired)
         batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));
@@ -396,6 +346,13 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
             haDefaultEntityId(type, options.deviceId, id)));
         conf.set("device", deviceFor(item["conf"]["device"], options.device,
                                      options.deviceId));
+        if (!options.serverVersion.empty()) {
+            Json origin = Json::object();
+            origin.set("name", Json::text("cleanTV"));
+            origin.set("sw_version", Json::text(options.serverVersion));
+            origin.set("support_url", Json::text("https://github.com/leonardpitzu/cleantv"));
+            conf.set("origin", origin);
+        }
         batch.publish.push_back({discoveryTopic(options, type, id), conf.dump(false)});
     }
     return batch;

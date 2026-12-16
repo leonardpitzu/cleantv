@@ -370,6 +370,23 @@ Json HistoryRecorder::summary(int64_t wallMs, int utcOffsetMinutes) {
         title = found != titles_.end() && !found->second.empty() ? found->second : top;
     }
     out.set("top_today", top.empty() ? Json() : Json::text(title));
+    const auto minutes = [](double seconds) { return std::floor(seconds / 60 + 0.5); };
+    out.set("today_min", Json::numeric(minutes(watched(today))));
+    out.set("week_min", Json::numeric(minutes(watched(week))));
+    // Minutes per app today, by title, for the watch time entity's attributes.
+    Json apps = Json::object();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const std::string &key : today.keys()) {
+            const double appMinutes = minutes(today[key].number());
+            if (idle(key) || appMinutes < 1)
+                continue;
+            const auto found = titles_.find(key);
+            const std::string name = found != titles_.end() && !found->second.empty() ? found->second : key;
+            apps.set(name, Json::numeric(apps[name].number() + appMinutes));
+        }
+    }
+    out.set("apps_today", apps);
     return out;
 }
 

@@ -20,22 +20,22 @@ Every entity the TV publishes, by category. Which categories are published is se
 | `switch` | `switch.lg_tv_logo_light` | Logo Light | Toggle front illuminated TV logo |
 | `number` | `number.lg_tv_volume` | Volume | Volume slider (0–100). Unavailable when the level is set on an external sound device |
 | `select` | `select.lg_tv_input_source` | Input Source | HDMI 1–4, Live TV |
-| `select` | `select.lg_tv_app` | Launch App | Installed apps and LG Settings; `app_ids` attribute maps option labels to stable app IDs. `app_colors` gives each app's `iconColor` from its `appinfo.json` as `#rrggbb`, where it has one, and with **Share app icons** on in the Home Assistant tab, `app_icons` gives each app's icon as `http://<tv-ip>:8082/icons/<appId>.png` |
+| `select` | `select.lg_tv_app` | Launch App | Installed apps and LG Settings; `app_ids` attribute maps option labels to stable app IDs |
 | `select` | `select.lg_tv_picture_mode` | Picture Mode | Switch profiles (ISF Dark/Bright, Cinema, Game, Standard) |
 | `select` | `select.lg_tv_energy_saving` | Energy Saving Step | `auto`, `off`, `min`, `med`, `max`, `screen_off` |
 | `select` | `select.lg_tv_sound_output` | Sound Output | Switch outputs (TV Speaker, HDMI ARC, Optical, Headphone) |
 | `select` | `select.lg_tv_sleep_timer` | Sleep Timer | Off, 10, 30, 60, 90, 120 minutes |
 | `switch` | `switch.lg_tv_on_timer` | On Timer | LG's On Timer, with its time and repeat days as attributes. The time and days are set in LG's menu |
 | `switch` | `switch.lg_tv_off_timer` | Off Timer | LG's Off Timer, with its time and repeat days as attributes. The time and days are set in LG's menu |
-| `button` | `button.lg_tv_volume_up` | Volume Up | One step up, as the remote's key; reaches an HDMI ARC/eARC receiver that takes no set level. Unavailable over optical |
-| `button` | `button.lg_tv_volume_down` | Volume Down | One step down, as the remote's key. Unavailable over optical |
-| `button` | `button.lg_tv_remote_up` | Remote Up | Presses Up on the remote |
-| `button` | `button.lg_tv_remote_down` | Remote Down | Presses Down on the remote |
-| `button` | `button.lg_tv_remote_left` | Remote Left | Presses Left on the remote |
-| `button` | `button.lg_tv_remote_right` | Remote Right | Presses Right on the remote |
-| `button` | `button.lg_tv_remote_ok` | Remote OK | Presses OK on the remote |
-| `button` | `button.lg_tv_remote_back` | Remote Back | Presses Back on the remote |
-| `button` | `button.lg_tv_remote_home` | Remote Home | Presses Home on the remote |
+| `button` | `button.lg_tv_volume_up` | Volume Up | *Disabled by default.* One step up, as the remote's key; reaches an HDMI ARC/eARC receiver that takes no set level. Unavailable over optical |
+| `button` | `button.lg_tv_volume_down` | Volume Down | *Disabled by default.* One step down, as the remote's key. Unavailable over optical |
+| `button` | `button.lg_tv_remote_up` | Remote Up | *Disabled by default.* Presses Up on the remote |
+| `button` | `button.lg_tv_remote_down` | Remote Down | *Disabled by default.* Presses Down on the remote |
+| `button` | `button.lg_tv_remote_left` | Remote Left | *Disabled by default.* Presses Left on the remote |
+| `button` | `button.lg_tv_remote_right` | Remote Right | *Disabled by default.* Presses Right on the remote |
+| `button` | `button.lg_tv_remote_ok` | Remote OK | *Disabled by default.* Presses OK on the remote |
+| `button` | `button.lg_tv_remote_back` | Remote Back | *Disabled by default.* Presses Back on the remote |
+| `button` | `button.lg_tv_remote_home` | Remote Home | *Disabled by default.* Presses Home on the remote |
 | `event` | `event.lg_tv_remote_button` | Remote Button | Fires when a color button, a streaming button, Movies, Alexa, Google Assistant or the microphone is pressed on the remote ([event types](home-assistant-remote-buttons.md#home-assistant-entity)) |
 | `button` | `button.lg_tv_play` | Play | Resume media playback |
 | `button` | `button.lg_tv_pause` | Pause | Pause media playback |
@@ -54,71 +54,75 @@ Every entity the TV publishes, by category. Which categories are published is se
 
 Playback reaches an HDMI source over CEC, where the TV has only one key for both halves of play/pause. Pause and Play / Pause behave as expected there; Play toggles rather than only resuming. On the built-in apps all four are exact.
 
-## OLED Panel Health (OLED TVs only)
+## Status
+
+Each area of the TV is one entity whose state reads at a glance, with the
+details as its attributes. An attribute is present only where the TV reports
+it, so an LCD, an older webOS or a TV without a given port lists fewer.
+
 | Domain | Entity ID | Name | Description |
 | :--- | :--- | :--- | :--- |
-| `sensor` | `sensor.lg_tv_oled_panel_hours` | OLED Panel Hours | Total cumulative operating hours (`h`) |
-| `sensor` | `sensor.lg_tv_oled_hours_since_compensation` | OLED Hours Since Short Cycle | Hours elapsed since last 4h compensation (`h`) |
-| `sensor` | `sensor.lg_tv_oled_hours_until_compensation` | OLED Hours Until Short Cycle | Hours until next short compensation due (`h`) |
-| `sensor` | `sensor.lg_tv_oled_compensation_status` | OLED Compensation Status | `Idle` or `Running` (active panel maintenance) |
-| `sensor` | `sensor.lg_tv_oled_hours_since_refresher` | OLED Hours Since Pixel Refresher | Hours elapsed since last 2,000h deep refresher (`h`) |
-| `sensor` | `sensor.lg_tv_oled_hours_until_refresher` | OLED Hours Until Pixel Refresher | Hours until next 2,000h deep refresher due (`h`) |
-| `sensor` | `sensor.lg_tv_oled_refresher_status` | Pixel Refresher Status | `Idle`, `Scheduled`, or `Running` (2,000h deep cycle) |
-| `sensor` | `sensor.lg_tv_oled_short_cycles` | OLED Short Cycles Completed | Lifetime completed Off-RS short compensation cycles |
-| `sensor` | `sensor.lg_tv_oled_refresher_cycles` | OLED Refresher Cycles Completed | Lifetime completed JB 2,000-hour deep refresher cycles |
-| `sensor` | `sensor.lg_tv_oled_gsr_stress_count` | OLED GSR Stress Events | Lifetime static-image stress events Global Stress Reduction has counted; unknown on TVs whose panel service does not report it |
-| `sensor` | `sensor.lg_tv_oled_failure_alerts` | OLED Compensation Failures | Total compensation failure alerts recorded on TV |
-| `binary_sensor` | `binary_sensor.lg_tv_oled_asbl_dimmer` | OLED ASBL Protection | State of Auto Static Brightness Limiter / GSR dimmer |
+| `sensor` | `sensor.lg_tv_display_health` | Display Health | `ok`, `maintenance due` or `attention`. On an LCD it reads `ok`, with the backlight and dimming as attributes |
+| `sensor` | `sensor.lg_tv_system_health` | System Health | `ok` or `warning`, with the processor, memory, storage, network and remote as attributes |
+| `sensor` | `sensor.lg_tv_video_signal` | Video Signal | HDMI resolution and refresh rate (e.g. `3840x2160 @ 120Hz`), `Internal / Standby` for an app, `Off` while the TV is off |
+| `sensor` | `sensor.lg_tv_audio` | Audio | Output the audio service is driving (e.g. *HDMI ARC*, *Headphone / AUX*) |
+| `sensor` | `sensor.lg_tv_play_state` | Player State | State of the TV's own media pipeline (`playing`, `paused`, `stopped`), `idle` with nothing playing, `Off` while the TV is off. Its `app` and `app_id` attributes name what is on screen |
+| `sensor` | `sensor.lg_tv_watch_time` | Watch Time Today | Minutes the screen has been on since the TV's local midnight, not counting time with the panel off or a screen saver showing (`min`). Needs the watch history |
+| `number` | `number.lg_tv_oled_light` | OLED Light | Sets the current picture mode's OLED Light (`0-100`); it sets the backlight on an LCD, where the entity is named Backlight |
 
-## HDMI 2.1 & Live Stream Telemetry
-| Domain | Entity ID | Name | Description |
-| :--- | :--- | :--- | :--- |
-| `sensor` | `sensor.lg_tv_video_signal` | Video Signal | HDMI resolution & refresh rate (e.g. `3840x2160 @ 120Hz`) |
-| `sensor` | `sensor.lg_tv_hdmi_link_mode` | HDMI Link Protocol | Active link rate (e.g. `FRL 48 Gbps`, `TMDS (6G)`) |
-| `sensor` | `sensor.lg_tv_hdmi_chroma` | HDMI Chroma Format | Chroma format (e.g. `RGB 4:4:4`, `YCbCr 4:2:2`) |
-| `sensor` | `sensor.lg_tv_hdmi_hdcp` | HDMI HDCP Version | HDCP protocol version (e.g. `HDCP 2.3`, `HDCP 2.2`, `HDCP 1.4`, or `None`) |
-| `binary_sensor` | `binary_sensor.lg_tv_hdmi_allm` | Auto Low Latency Mode (ALLM) | Auto Low Latency Mode active status |
-| `binary_sensor` | `binary_sensor.lg_tv_hdmi_vrr` | Variable Refresh Rate (VRR) | Variable Refresh Rate active status |
-| `sensor` | `sensor.lg_tv_video_colorimetry` | Video Color Space | Color space standard (e.g. `BT.709`, `BT.2020`) |
-| `sensor` | `sensor.lg_tv_dynamic_range` | Dynamic Range | **Dolby Vision**, **HDR**, **Technicolor HDR** or **SDR**, with ` · Low latency` added while the source has Auto Low Latency Mode on |
-| `sensor` | `sensor.lg_tv_picture_mode` | Picture Mode | Current profile (e.g. *Dolby Vision Cinema*, *Game*) |
-| `number` | `number.lg_tv_oled_light` | OLED Light | Sets the current picture mode's OLED Light (`0–100`); it sets the backlight on an LCD, where the entity keeps this name. Follows the remote and mode changes as they happen |
-| `sensor` | `sensor.lg_tv_panel_dimming` | Panel Dimming | Dynamic backlight/panel dimming state; LCD TVs only |
-| `sensor` | `sensor.lg_tv_audio_output` | Audio Output | Output the audio service is driving (e.g. *HDMI ARC*, *Headphone / AUX*) |
-| `sensor` | `sensor.lg_tv_active_app` | Active App | Current foreground app or friendly CEC device; `app_id` attribute identifies the app. Where the TV reports its windows, `control_app_id` names the one the remote's keys reach, such as LG's Settings or Home over an HDMI input, or is empty with nothing focused or the TV off. Empty window transitions settle for 200 ms; standby clears it immediately |
-| `sensor` | `sensor.lg_tv_sound_format` | Sound Format | Format of the sound the app or input on screen is sending, (e.g. *Opus*, *PCM*, *Dolby Digital Plus · Dolby Atmos*), or *None* while nothing plays. Attributes `codec` and `immersive` give the TV's own names (`eac3`, `atmos`). Published once the TV has answered with a format, which webOS 4 does not |
-| `sensor` | `sensor.lg_tv_play_state` | Player State | State of the TV's own media pipeline (`playing`, `paused`, `stopped`), or `idle` with nothing playing. Published once the TV has reported playback, and kept from then on |
+Display Health reads `maintenance due` while a compensation or Pixel
+Refresher cycle is overdue, and `attention` once the panel has recorded a
+failed compensation; its `reasons` attribute says which. LG runs those cycles
+in standby, so a long evening of viewing can show one as due until the TV is
+next switched off. System Health reads `warning` when the SoC is above 80 °C,
+app storage is under 10 % free, the flash reports wear past 90 % or a state
+other than `Normal`, or the remote's battery is under 15 %; `reasons` lists
+them too.
 
-The five HDMI entities are published per field, and only once the TV has
-reported that field. An HDMI 2.0 port reports as connected but carries none of
-the 2.1 lines, so a 2018 TV such as a B8 gets none of them rather than a row
-of Unknowns.
+The OLED counters are read every 30 minutes while the TV is on and once as it
+goes off, and kept on the TV between starts, so they show while it is off.
+While the TV is off nothing but its power state is read, and the other
+attributes keep their last values.
 
-## Hardware, Remote & System Diagnostics
-| Domain | Entity ID | Name | Description |
-| :--- | :--- | :--- | :--- |
-| `sensor` | `sensor.lg_tv_remote_battery` | Remote Battery | Battery percentage of the paired Magic Remote (`%`), read when the remote is first used after the TV switches on, then at most hourly: from LG's remote service on webOS 4, over Bluetooth on webOS 9 and 10. Not read on other versions. Unknown until the remote has been read once; remembered across restarts |
-| `sensor` | `sensor.lg_tv_soc_architecture` | SoC Architecture | Processor platform (e.g. `Alpha 9 Gen 5 (O22)`) |
-| `sensor` | `sensor.lg_tv_oled_cell_type` | OLED Cell Info | Panel silicon cell identification (e.g. `08/00/1/03`) |
-| `sensor` | `sensor.lg_tv_tcon_firmware` | TCON Firmware | Timing Controller FPGA firmware version |
-| `sensor` | `sensor.lg_tv_soc_temperature` | SoC Temperature | TV processor temperature (`°C`) |
-| `sensor` | `sensor.lg_tv_cpu_load` | CPU Usage | Share of the whole processor in use since the last update (`%`); parked cores count as idle |
-| `sensor` | `sensor.lg_tv_gpu_clock` | GPU Clock | Real-time GPU frequency (`MHz`) |
-| `sensor` | `sensor.lg_tv_memory_usage` | Memory Usage | System RAM usage (`%`) |
-| `sensor` | `sensor.lg_tv_swap_usage` | Swap Usage | Swap usage (`%`), backed by zram or a flash partition depending on the TV |
-| `sensor` | `sensor.lg_tv_app_storage_free` | App Storage Free | Available storage on `/media/developer` (`GB`) |
-| `sensor` | `sensor.lg_tv_ambient_light` | Ambient Light | Ambient room illuminance (`lux`, if sensor present) |
-| `sensor` | `sensor.lg_tv_wifi_signal` | Wi-Fi Signal | Wi-Fi signal strength (`dBm`) |
-| `sensor` | `sensor.lg_tv_download_rate` | Download Rate | Live network throughput (`kB/s`) |
-| `sensor` | `sensor.lg_tv_upload_rate` | Upload Rate | Live network upload throughput (`kB/s`) |
-| `sensor` | `sensor.lg_tv_flash_health` | Flash Storage Health | eMMC end-of-life state: `Normal`, `Warning` or `Urgent` |
-| `sensor` | `sensor.lg_tv_flash_wear` | Flash Wear Level | JEDEC write-cycle consumption (`0–10%`) |
-| `sensor` | `sensor.lg_tv_mac_address` | MAC Address | MAC address of the interface the TV is using (diagnostic) |
-| `sensor` | `sensor.lg_tv_uptime` | Uptime | When the TV's processor last booted; standby does not reset it, but on a TV that suspends in standby, such as a B8 with Quick Start, it comes out later than the real boot (diagnostic) |
-| `sensor` | `sensor.lg_tv_watch_time_today` | Watch Time Today | Hours the screen has been on since the TV's local midnight, not counting time with the panel off or LG's screen saver showing (`h`). Published only while **Watch time** is on in the Server tab |
-| `sensor` | `sensor.lg_tv_watch_time_week` | Watch Time, Last 7 Days | The same over today and the six days before it (`h`) |
-| `sensor` | `sensor.lg_tv_watch_top_app_today` | Most Watched Today | The app or input on screen longest today |
-| `sensor` | `sensor.lg_tv_tvweb_version` | Server Version | Version of this server, not TV firmware (diagnostic) |
+### Attributes
+
+| Entity | Attribute | Meaning |
+| :--- | :--- | :--- |
+| Display Health | `panel_hours` | Total operating hours of the panel (OLED) |
+| | `hours_since_compensation`, `hours_until_compensation`, `compensation_interval_hours` | The short compensation cycle LG runs about every 4 hours of use (OLED) |
+| | `compensation_status`, `compensation_cycles` | `Idle` or `Running`, and the cycles completed (OLED) |
+| | `hours_since_refresher`, `hours_until_refresher`, `refresher_interval_hours` | The Pixel Refresher, about every 2,000 hours (OLED) |
+| | `refresher_status`, `refresher_cycles` | `Idle`, `Scheduled` or `Running`, and the cycles completed (OLED) |
+| | `gsr_stress_count` | Static-image stress events Global Stress Reduction has counted (OLED) |
+| | `compensation_failures` | Compensation failures the panel has recorded (OLED) |
+| | `asbl_protection`, `gsr_protection` | Whether Auto Static Brightness Limiter and Global Stress Reduction are on (OLED) |
+| | `oled_light` or `backlight` | The current picture mode's OLED Light, or the backlight on an LCD |
+| | `panel_dimming` | Local dimming state (LCD) |
+| | `ambient_light_lux` | Room illuminance, where the TV has a light sensor |
+| | `cell_type`, `tcon_firmware` | Panel cell identification and timing controller firmware (OLED) |
+| | `reasons` | Why the state is not `ok` |
+| System Health | `soc_temperature` | Processor temperature (°C) |
+| | `cpu_load` | Share of the whole processor in use since the last update (%); parked cores count as idle |
+| | `gpu_clock_mhz` | GPU frequency |
+| | `memory_used_pct`, `swap_used_pct` | RAM and swap in use (%) |
+| | `storage_free_gb`, `storage_free_pct` | Free space on `/media/developer` |
+| | `flash_health`, `flash_wear`, `flash_life_used` | eMMC end-of-life state (`Normal`, `Warning`, `Urgent`) and LG's wear bands (e.g. `0-10%`) |
+| | `boot_time` | When the processor last booted; standby does not reset it on a TV that stays up in standby |
+| | `remote_battery` | Magic Remote battery (%), read when the remote is first used after the TV starts |
+| | `wifi_signal_dbm`, `download_kbps`, `upload_kbps` | Wi-Fi signal and network throughput |
+| | `reasons` | Why the state is `warning` |
+| Video Signal | `input` | The app or input on screen |
+| | `link_mode`, `chroma`, `hdcp`, `allm`, `vrr` | The HDMI 2.1 link: rate (e.g. `FRL 48 Gbps`), chroma format, HDCP version, Auto Low Latency Mode and Variable Refresh Rate. An HDMI 2.0 port reports none of them |
+| | `color_space`, `hdr_format`, `dynamic_range` | Colour space (e.g. `BT.2020`), the picture engine's HDR mode and **Dolby Vision**, **HDR**, **Technicolor HDR** or **SDR** |
+| | `picture_mode` | Current profile (e.g. *Dolby Vision Cinema*, *Game*) |
+| Audio | `sound_format`, `codec`, `immersive` | Format of the sound the app or input on screen sends (e.g. *Dolby Digital Plus · Dolby Atmos*), `None` with none |
+| | `sound_mode`, `output`, `bluetooth_audio` | LG's sound mode, the chosen output and whether a Bluetooth audio device is connected |
+| Player State | `app`, `app_id` | The app or input on screen, by name and by LG's app ID |
+| Watch Time Today | `week_minutes` | The same over today and the six days before it |
+| | `top_app_today`, `apps_today` | The app or input on screen longest today, and minutes per app or input |
+
+The TV's model, firmware, SoC and network address are on the device itself
+in Home Assistant, and the server version is its origin.
 
 ## LG settings
 

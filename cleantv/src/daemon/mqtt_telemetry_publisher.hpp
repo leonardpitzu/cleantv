@@ -6,6 +6,7 @@
 #include "domain/live_state.hpp"
 #include "service/cpu_windows.hpp"
 #include "service/network_rates.hpp"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <functional>
@@ -89,6 +90,8 @@ class MqttTelemetryPublisher {
     std::condition_variable systemWorkerCondition_;
     std::thread systemWorker_;
     Json cachedExtra_;
+    // The TV is off: the LG settings rows are not read again until it is on.
+    std::atomic<bool> asleep_{false};
     Json fullPayload_;
     bool collectAgain_ = false;
     std::chrono::steady_clock::time_point extraCollectedAt_;

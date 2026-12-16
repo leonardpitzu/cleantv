@@ -1,18 +1,13 @@
 # Home Assistant entities the last release published, as <domain>.<id>.
 # check-entity-stability.py compares the daemon's discovery golden with this
 # list; --record rewrites it from the golden when a release is cut.
-# release: v0.118.0
-binary_sensor.hdmi_allm
-binary_sensor.hdmi_vrr
-binary_sensor.oled_asbl_dimmer
+# release: v1.1.0
 binary_sensor.power
 binary_sensor.screen_saver_active
 button.fast_forward
 button.pause
 button.play
 button.play_pause
-button.power_off
-button.power_on
 button.remote_back
 button.remote_down
 button.remote_home
@@ -41,54 +36,15 @@ select.input_source
 select.oled_logo_dimming
 select.picture_mode
 select.prevent_input_delay
-select.screensaver_mode
 select.sleep_timer
 select.sound_mode
 select.sound_output
-sensor.active_app
-sensor.ambient_light
-sensor.app_storage_free
-sensor.audio_output
-sensor.cpu_load
-sensor.download_rate
-sensor.dynamic_range
-sensor.flash_health
-sensor.flash_wear
-sensor.gpu_clock
-sensor.hdmi_chroma
-sensor.hdmi_hdcp
-sensor.hdmi_link_mode
-sensor.mac_address
-sensor.memory_usage
-sensor.oled_cell_type
-sensor.oled_compensation_status
-sensor.oled_failure_alerts
-sensor.oled_hours_since_compensation
-sensor.oled_hours_since_refresher
-sensor.oled_hours_until_compensation
-sensor.oled_hours_until_refresher
-sensor.oled_panel_hours
-sensor.oled_refresher_cycles
-sensor.oled_refresher_status
-sensor.oled_short_cycles
-sensor.panel_dimming
-sensor.picture_mode
+sensor.audio
+sensor.display_health
 sensor.play_state
-sensor.remote_battery
-sensor.soc_architecture
-sensor.soc_temperature
-sensor.sound_format
-sensor.swap_usage
-sensor.tcon_firmware
-sensor.tvweb_version
-sensor.upload_rate
-sensor.uptime
-sensor.video_colorimetry
+sensor.system_health
 sensor.video_signal
-sensor.watch_time_today
-sensor.watch_time_week
-sensor.watch_top_app_today
-sensor.wifi_signal
+sensor.watch_time
 switch.ad_blocker
 switch.ads_while_watching
 switch.ai_game_sound
@@ -109,6 +65,7 @@ switch.oled_screen_shift
 switch.on_timer
 switch.piccap
 switch.pixel_refresher_schedule
+switch.power_switch
 switch.screen_saver_ads
 switch.simplink
 switch.smart_tips
@@ -116,4 +73,3 @@ switch.smart_tips_in_settings
 switch.standby_light
 switch.vrr_gsync
 text.screen_notification
-update.server_update

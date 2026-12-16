@@ -40,7 +40,10 @@ the MQTT client, topics and telemetry against a scripted broker.
 
 The `native-daemon-runtime-*` cases (`cleantv/tests/daemon_runtime.py`) start
 the real daemon on a fixture root with `native-fake-luna-send` as its
-`luna-send` (`CLEANTV_FAKE_LUNA_MODE` picks a scenario) and drive it over HTTP.
+`luna-send` (`CLEANTV_FAKE_LUNA_MODE` picks a scenario) and drive it over HTTP
+and a stand-in MQTT broker, reading what Home Assistant would see from the
+telemetry it publishes. `native-stats-collector` also checks that a TV that is
+off is asked only for its power state.
 `native-route-probe` asks the daemon for every route in
 `cleantv/contract/routes.json` and fails on one it does not serve.
 `native-csrf-policy` holds every route that changes something to its

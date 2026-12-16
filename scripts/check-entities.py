@@ -13,17 +13,10 @@ This walks every discovery entity in the daemon's golden
 (cleantv/tests/fixtures/ha-golden.json, which the native-ha-golden test holds
 equal to what the daemon publishes), extracts the telemetry fields its
 templates read (value_json.get('a') and (value_json.get('a') or {}).get('b')),
-and resolves each against a /api/stats response.
+and resolves each against a stats payload saved from the TV (the daemon's
+stats collector, which the telemetry is built from).
 
-    ./scripts/check-entities.py <tv-ip> [--token TOKEN] [--stats FILE]
-
-A set with `token` configured - which the README recommends - answers /api/
-with 401, so pass the same token here. CLEANTV_TOKEN works too, and is the
-better place for it: an argument is visible to every other process on the
-machine for as long as the run takes.
-
---stats reads a saved /api/stats response instead of fetching one, so the
-check can run against a recorded payload with no TV on the network.
+    ./scripts/check-entities.py --stats FILE
 
 A field the response lacks is fine if hardware the response's TV does not have
 reports it (another fixture TV's stats, or the daemon's own code, names it);
@@ -31,7 +24,7 @@ it fails when nothing does, which is what a renamed or mistyped field looks like
 
 Exits non-zero if any field fails to resolve.
 """
-import json, os, re, sys, urllib.request, urllib.error, urllib.parse, pathlib
+import json, re, sys, pathlib
 
 args = sys.argv[1:]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -52,33 +45,15 @@ def take(flag):
 
 
 stats_file = take('--stats')
-token = take('--token') or os.environ.get('CLEANTV_TOKEN')
-tv = args[0] if args else None
-
-if stats_file:
-    try:
-        stats = json.loads(pathlib.Path(stats_file).read_text(encoding='utf-8'))
-    except Exception as e:
-        sys.exit(f'could not read {stats_file}: {e}')
-elif not tv:
-    sys.exit('usage: check-entities.py <tv-ip> [--token TOKEN] [--stats FILE]')
-else:
-    url = f'http://{tv}:8080/api/stats'
-    if token:
-        url += '?k=' + urllib.parse.quote(token, safe='')
-    try:
-        with urllib.request.urlopen(url, timeout=10) as r:
-            stats = json.load(r)
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            sys.exit(f'{tv} rejected the request: pass --token, or set CLEANTV_TOKEN, '
-                     'to match `token` in its config.json')
-        sys.exit(f'could not reach {tv}: {e}')
-    except Exception as e:
-        sys.exit(f'could not reach {tv}: {e}')
+if not stats_file or args:
+    sys.exit('usage: check-entities.py --stats FILE')
+try:
+    stats = json.loads(pathlib.Path(stats_file).read_text(encoding='utf-8'))
+except Exception as e:
+    sys.exit(f'could not read {stats_file}: {e}')
 
 if not isinstance(stats, dict) or not stats.get('ok'):
-    sys.exit(f'not a usable /api/stats payload: {str(stats)[:120]}')
+    sys.exit(f'not a usable stats payload: {str(stats)[:120]}')
 
 others = []
 for f in sorted(FIXTURES.glob('stats-*.json')):

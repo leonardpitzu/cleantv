@@ -31,8 +31,8 @@ Paths are from the repository root.
   `services_keeper` (background services held off), `devtools_firewall`,
   `luna` and `child_process` (luna-send calls, subscriptions and the spacing
   of child starts), `state_subscriptions` (live state), `stats_collector`
-  (`/api/stats`), `mqtt_*` and `ha_*` (the MQTT client, topics, Home Assistant
-  discovery and telemetry), `ntp_client`, `syslog_forwarder`.
+  (what the telemetry is built from), `mqtt_*` and `ha_*` (the MQTT client,
+  topics, Home Assistant discovery and telemetry), `ntp_client`, `syslog_forwarder`.
 - `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
   `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
   `config_settings`, `piccap`, `system_metrics`, and the process and system
@@ -77,7 +77,8 @@ Paths are from the repository root.
     it for bounded one-shot calls and supervised subscriptions with reconnect
     backoff.
   - `StateSubscriptions` owns the live state groups; `StatsCollector` builds
-    `/api/stats` from the system snapshot and the TV's services.
+    the snapshot the telemetry is made from; while the TV is off it asks only
+    for the power state.
   - `http_frontdoor` handles every route. A request is answered only from a
     loopback peer with a loopback `Host`, and a request that changes something
     must be JSON. `contract/routes.json` lists every route with its owner, and

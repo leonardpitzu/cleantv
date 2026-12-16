@@ -89,7 +89,7 @@ target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_metrics src/service/kernel_files.cpp src/service/process_metrics.cpp
   src/service/system_metrics.cpp src/service/hdmi_inputs.cpp src/service/logs.cpp
   src/service/ntp.cpp src/service/cpu_windows.cpp src/service/network_rates.cpp
-  src/service/syslog.cpp src/service/prometheus.cpp src/service/oled_care.cpp
+  src/service/syslog.cpp src/service/oled_care.cpp
   src/service/stuck_child_reaper.cpp
   src/service/sound_outputs.cpp)
 target_link_libraries(cleantv_metrics PUBLIC cleantv_core cleantv_names Threads::Threads)
@@ -99,7 +99,7 @@ target_link_libraries(cleantv_history PUBLIC cleantv_core cleantv_names cleantv_
 target_compile_options(cleantv_history PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_tv_services src/service/control_commands.cpp src/service/js_values.cpp
   src/service/adblock.cpp src/service/adblock_store.cpp src/service/app_ids.cpp
-  src/service/app_list.cpp src/service/app_icons.cpp src/service/app_kinds.cpp
+  src/service/app_list.cpp
   src/service/stats_fields.cpp src/service/lg_settings.cpp src/service/piccap.cpp
   src/service/privacy_consent.cpp src/service/privacy_service.cpp
   src/service/config_settings.cpp src/service/remote_input.cpp
@@ -254,10 +254,6 @@ if(BUILD_TESTING)
   add_test(NAME native-ha-golden
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ha_golden.py
       $<TARGET_FILE:native-ha-entity-catalogue-tests> $<TARGET_FILE:native-ha-discovery-tests>)
-  add_executable(native-app-icons-tests tests/app_icons.cpp)
-  target_link_libraries(native-app-icons-tests PRIVATE cleantv_tv_services)
-  target_compile_options(native-app-icons-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-app-icons COMMAND native-app-icons-tests)
   add_executable(native-logger-tests tests/logger.cpp)
   target_link_libraries(native-logger-tests PRIVATE cleantv_daemon)
   target_compile_options(native-logger-tests PRIVATE -Wall -Wextra -Werror)
@@ -306,12 +302,6 @@ if(BUILD_TESTING)
   target_link_libraries(native-metrics-tests PRIVATE cleantv_metrics)
   target_compile_options(native-metrics-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-metrics COMMAND native-metrics-tests)
-  add_executable(native-prometheus-renderer src/service/prometheus_main.cpp)
-  target_link_libraries(native-prometheus-renderer PRIVATE cleantv_metrics)
-  target_compile_options(native-prometheus-renderer PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-prometheus-golden COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/prometheus_golden.py"
-    "$<TARGET_FILE:native-prometheus-renderer>")
   add_executable(native-hdmi-inputs-tests tests/hdmi_inputs.cpp)
   target_link_libraries(native-hdmi-inputs-tests PRIVATE cleantv_metrics)
   target_compile_definitions(native-hdmi-inputs-tests PRIVATE CLEANTV_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")

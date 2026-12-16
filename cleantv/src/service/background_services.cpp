@@ -597,9 +597,12 @@ bool syncBackgroundServiceBootScript(const std::string &systemRoot,
     lines.push_back("  wait");
     lines.push_back("  bootlog \"services: stubs bound\"");
     if (!units.empty()) {
-        std::string stop = "  systemctl stop";
+        // In the background: the stubs already hold the programs, and the stop
+        // took 1.3 s, which held back the hooks after this one, the server's
+        // among them.
+        std::string stop = "  ( systemctl stop";
         for (const std::string &unit : units) stop += " \"" + unit + "\"";
-        lines.push_back(stop + " 2>/dev/null");
+        lines.push_back(stop + " 2>/dev/null; bootlog \"services: units stopped\" ) &");
     }
     if (!jobs.empty()) {
         lines.push_back("elif which initctl >/dev/null 2>&1; then");

@@ -99,13 +99,9 @@ class HttpFrontDoor {
     Json executeMqttControl(const Json &payload) const;
 
   private:
-    std::string collectCpuMetrics() const;
     Json withStatsWindows(const Json &system, const std::string &reader) const;
-    void sendLogs(HttpExchange &exchange) const;
-    void sendHdmiInputs(HttpExchange &exchange) const;
     Json serverStatus() const;
-    // /api/stats; null until the managers it
-    // needs are present.
+    // The TV readings behind the MQTT telemetry.
     StatsCollector *statsCollector() const;
     // What the main Home profile is called until the owner renames it: the TV's own series.
     std::string mainProfileName() const;
@@ -114,9 +110,6 @@ class HttpFrontDoor {
     // The cached reverse-DNS name of an address; a stale one is looked up behind
     // the answer, so a caller never waits on DNS.
     std::string localHostname(const std::string &address) const;
-    // /api/history's app names: the recorded titles, with the installed apps' names
-    // for the ids the history holds over them.
-    Json historyTitles(const Json &recorded, const Json &ids) const;
     // The TV's model: config.json's device.model, else what the TV reports (kept
     // once it has answered), as the server filled it in at start.
     std::string tvModelName() const;
@@ -136,7 +129,6 @@ class HttpFrontDoor {
     // config.json as it is now. config_ is read once at start, so settings
     // written since (by this daemon or by hand) show only through this.
     Json currentConfigDocument() const;
-    void sendOledCare(HttpExchange &exchange) const;
     void sendPrivacyProjection(HttpExchange &exchange) const;
     void sendBackgroundServices(HttpExchange &exchange) const;
     void setBackgroundService(HttpExchange &exchange) const;
@@ -149,7 +141,6 @@ class HttpFrontDoor {
     void invalidatePrivacyCache() const;
     // A write the TV accepted, from the dashboard or MQTT: the next stats read is made afresh.
     void invalidateStatsAfterWrite() const;
-    void sendLgSettings(HttpExchange &exchange) const;
     Json collectLgSettingsData(const std::vector<std::string> &sections) const;
     Json lgSettingsInputNames() const;
     void invalidateLgSettingsCache() const;
@@ -230,11 +221,6 @@ class HttpFrontDoor {
     unsigned cpuWindowMs_;
     mutable service::SystemCpuWindows statsCpuWindows_;
     mutable service::SystemNetworkRates statsNetworkRates_;
-    mutable std::mutex cpuMetricsMutex_;
-    mutable std::condition_variable cpuMetricsCondition_;
-    mutable bool cpuMetricsInFlight_ = false;
-    mutable uint64_t cpuMetricsGeneration_ = 0;
-    mutable std::string cpuMetricsResponse_;
     mutable std::mutex hdmiReceiverMutex_;
     mutable std::condition_variable hdmiReceiverCondition_;
     mutable bool hdmiReceiverLoading_ = false;

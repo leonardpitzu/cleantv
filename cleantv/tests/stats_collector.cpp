@@ -985,6 +985,28 @@ void discoveryInputsFollowTheStatsRead() {
     check(tv.collector->discoveryInputs()["pictureModes"].size() == 2, "a copy, not the collector's state");
 }
 
+// ---- off --------------------------------------------------------------------
+
+void offReadsOnlyPower() {
+    Tv tv;
+    seedLiveReads(tv);
+    const Json on = tv.collect();
+    check(on["app"].string() == "netflix", "read while on");
+    tv.replies[kPower].clear();
+    tv.say(kPower, "{\"returnValue\":true,\"state\":\"Suspend\"}");
+    const int before = tv.calls;
+    const Json off = tv.later(120000);
+    check(tv.calls == before + 1, "only the power state is asked while off: " +
+                                  std::to_string(tv.calls - before) + " calls");
+    check(off["app"].string() == "netflix", "the reading from while it was on stands in");
+    check(!off["powerState"]["systemOn"].boolean(), "the power state is the new one");
+    check(!off["media"].isObject() && !off["signal"].isString(), "nothing plays while off");
+    tv.replies[kPower].clear();
+    tv.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
+    tv.later(120000);
+    check(tv.calls > before + 3, "everything is read again once it is on");
+}
+
 int main() {
     struct Named {
         const char *name;
@@ -1037,6 +1059,7 @@ int main() {
         {"device: defaults and retries", deviceDefaultsAndDetectionRetries},
         {"device: the TV's model", deviceModelFromTheTv},
         {"discovery inputs: device, picture modes, sound outputs", discoveryInputsFollowTheStatsRead},
+        {"off: only power is read", offReadsOnlyPower},
     };
     int failed = 0;
     for (const Named &c : cases) {

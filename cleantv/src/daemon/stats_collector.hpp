@@ -128,6 +128,9 @@ class StatsCollector {
     Pending pending_;
     std::map<std::string, Cached> cache_;
     Json lastStats_;
+    // The last reading taken while the TV was on, which stands in while it is off.
+    Json lastAwake_;
+    Json lastAwakePicture_;
     long long lastStatsAt_ = 0;
     // Whether a collection has finished since the daemon started.
     std::atomic<bool> collected_{false};

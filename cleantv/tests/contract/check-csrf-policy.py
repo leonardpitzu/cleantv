@@ -8,9 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "contract/routes.json"
 POLICY = ROOT / "src/daemon/http_csrf.cpp"
-EXCEPTIONS = {
-    "/api/history": "native history POST validates JSON, loopback and same-origin when Origin is present",
-}
+EXCEPTIONS = {}
 
 
 def expected_policy(routes):

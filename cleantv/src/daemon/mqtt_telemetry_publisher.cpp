@@ -315,8 +315,9 @@ void MqttTelemetryPublisher::scheduleSystemTimer() {
         return;
     const Json power = cache_.snapshot()["power"];
     const Json systemOn = power["systemOn"];
-    const unsigned interval = systemOn.isBoolean() && !systemOn.boolean()
-        ? 60000U : std::max(1000U, options_.intervalMs);
+    const bool asleep = systemOn.isBoolean() && !systemOn.boolean();
+    asleep_.store(asleep);
+    const unsigned interval = asleep ? 60000U : std::max(1000U, options_.intervalMs);
     if (systemTimer_ && systemTimerIntervalMs_ == interval)
         return;
     if (systemTimer_)
@@ -423,8 +424,9 @@ void MqttTelemetryPublisher::systemWorkerLoop() {
         }
         if (options_.collectExtra) {
             const auto now = std::chrono::steady_clock::now();
-            const bool expired = extraCollectedAt_ == std::chrono::steady_clock::time_point() ||
-                now - extraCollectedAt_ >= std::chrono::seconds(120);
+            const bool never = extraCollectedAt_ == std::chrono::steady_clock::time_point();
+            const bool expired = never ||
+                (!asleep_.load() && now - extraCollectedAt_ >= std::chrono::seconds(120));
             if (expired) {
                 extraFresh = true;
                 extraCollectedAt_ = now;

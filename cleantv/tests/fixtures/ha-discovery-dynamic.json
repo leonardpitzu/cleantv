@@ -1,6 +1,6 @@
 {
   "installedApps": [
-    {"id": "netflix", "title": "Streaming", "iconColor": "#AbC"},
+    {"id": "netflix", "title": "Streaming"},
     {"id": "prime.video", "title": "Streaming"},
     {"id": "z_invalid/id", "title": "Invalid Icon Id"}
   ],
@@ -12,7 +12,6 @@
   "soundOutputs": [
     "tv_speaker", "external_optical", "external_arc", "wisa_speaker", "custom_output"
   ],
-  "iconBaseUrl": "http://tv.local/icons/",
   "lgRows": [
     {
       "id": "soundMode", "type": "choice", "value": "aiSound",
