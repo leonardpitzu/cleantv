@@ -1,4 +1,5 @@
 #include "domain/live_state.hpp"
+#include "core/js_values.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <cmath>
@@ -22,24 +23,6 @@ bool hasField(const Json &object, const std::string &key) {
     return std::find(keys.begin(), keys.end(), key) != keys.end();
 }
 
-bool primaryDisplay(const Json &window) {
-    const Json display = window["displayId"];
-    return !hasField(window, "displayId") ||
-           (display.isNumber() && display.number() == 0);
-}
-
-bool truthy(const Json &value) {
-    if (!value.valid())
-        return false;
-    if (value.isBoolean())
-        return value.boolean();
-    if (value.isNumber())
-        return value.number() != 0;
-    if (value.isString())
-        return !value.string().empty();
-    return true;
-}
-
 Json applicationValues(const std::string &appId, const MappingOptions &options) {
     const std::string shortId = names::shortAppId(appId, options.inputAliases);
     Json values = Json::object();
@@ -61,7 +44,7 @@ std::string scalarString(const Json &value) {
 Json mediaValue(const std::string &state, const Json &playerType, bool fullScreen) {
     Json media = Json::object();
     media.set("state", Json::text(state));
-    if (truthy(playerType) && playerType.isString())
+    if (javascriptTruthy(playerType) && playerType.isString())
         media.set("playerType", playerType);
     else
         media.set("playerType", Json());
@@ -78,7 +61,7 @@ Json mapMedia(const Json &response) {
     if (acbs.isArray()) {
         const Json pipe = acbs.size() ? acbs[0] : Json();
         const Json playState = pipe["playStateNow"];
-        if (truthy(playState)) {
+        if (javascriptTruthy(playState)) {
             return mediaValue(scalarString(playState), pipe["playerType"],
                               !pipe["isFullScreen"].isBoolean() ||
                                   pipe["isFullScreen"].boolean());
@@ -91,7 +74,7 @@ Json mapMedia(const Json &response) {
         return Json();
     for (const Json &app : windows.items()) {
         const Json playState = app["playState"];
-        if (truthy(playState))
+        if (javascriptTruthy(playState))
             return mediaValue(scalarString(playState), app["type"], true);
     }
     return mediaValue("idle", Json(), false);
@@ -103,10 +86,10 @@ void addAudioValues(Json &values, const Json &response, bool nested) {
     if (validLevel(volume))
         values.set("volume", volume);
     if ((nested && muted.isBoolean()) || (!nested && hasField(response, "muted")))
-        values.set("muted", Json::flag(truthy(muted)));
+        values.set("muted", Json::flag(javascriptTruthy(muted)));
 
     const Json outputValue = nested ? response["soundOutput"] : response["scenario"];
-    std::string output = truthy(outputValue) ? outputValue.string() : "";
+    std::string output = javascriptTruthy(outputValue) ? outputValue.string() : "";
     if (!nested) {
         const std::string prefix = "mastervolume_";
         if (output.compare(0, prefix.size(), prefix) == 0)
@@ -116,44 +99,6 @@ void addAudioValues(Json &values, const Json &response, bool nested) {
         values.set("output", names::soundOutput(output)["display"]);
 }
 
-Json mapSurface(const Json &response) {
-    const Json windows = response["foregroundAppInfo"];
-    if (!windows.isArray())
-        return Json();
-    std::string card, home, overlay;
-    for (const Json &window : windows.items()) {
-        if (!primaryDisplay(window))
-            continue;
-        const std::string appId = window["appId"].string();
-        const std::string type = window["windowType"].string();
-        if (type == "_WEBOS_WINDOW_TYPE_CARD")
-            card = appId;
-        if (type == "_WEBOS_WINDOW_TYPE_HOME" && appId == "com.webos.app.home")
-            home = appId;
-        if (type == "_WEBOS_WINDOW_TYPE_OVERLAY" &&
-            (appId.compare(0, 13, "com.palm.app.") == 0 ||
-             appId.compare(0, 14, "com.webos.app.") == 0))
-            overlay = appId;
-    }
-    Json values = Json::object();
-    values.set("control_app_id", Json::text(!overlay.empty() ? overlay
-                                                   : !home.empty() ? home : card));
-    return values;
-}
-
-Json mapFocus(const Json &response) {
-    const Json windows = response["focusedWindowInfo"];
-    if (!windows.isArray())
-        return Json();
-    std::string appId;
-    for (const Json &window : windows.items()) {
-        if (primaryDisplay(window))
-            appId = window["appId"].string();
-    }
-    Json values = Json::object();
-    values.set("control_app_id", Json::text(appId));
-    return values;
-}
 } // namespace
 
 void Cache::onChange(Listener listener) {
@@ -232,9 +177,9 @@ Json mapSubscription(const std::string &group, const Json &response,
     }
     if (group == "power") {
         Json raw = response["state"];
-        if (!truthy(raw))
+        if (!javascriptTruthy(raw))
             raw = response["processing"];
-        if (!truthy(raw))
+        if (!javascriptTruthy(raw))
             return Json();
         const Json mapped = names::powerState(raw);
         Json values = Json::object();
@@ -249,10 +194,6 @@ Json mapSubscription(const std::string &group, const Json &response,
                    ? applicationValues(appId.string(), options)
                    : Json();
     }
-    if (group == "surface")
-        return mapSurface(response);
-    if (group == "focus")
-        return mapFocus(response);
     if (group == "audio") {
         Json values = Json::object();
         const Json status = response["volumeStatus"];

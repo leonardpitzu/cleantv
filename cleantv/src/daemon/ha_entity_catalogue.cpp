@@ -1,4 +1,5 @@
 #include "daemon/ha_entity_catalogue.hpp"
+#include "core/js_values.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <cstddef>
@@ -31,12 +32,6 @@ const Json &catalogueData() {
     "id": "input",
     "type": "select",
     "name": "Input",
-    "cat": "controls"
-  },
-  {
-    "id": "piccap",
-    "type": "switch",
-    "name": "PicCap Capture",
     "cat": "controls"
   },
   {
@@ -238,12 +233,6 @@ const Json &catalogueData() {
     "cat": "system"
   },
   {
-    "id": "watch_time",
-    "type": "sensor",
-    "name": "Watch Time Today",
-    "cat": "system"
-  },
-  {
     "id": "audio",
     "type": "sensor",
     "name": "Audio",
@@ -437,47 +426,7 @@ const Json &catalogueData() {
 
 Json haEntityCatalogue() { return catalogueData(); }
 
-Json haEntityCategories() {
-    Json out = Json::array();
-    // Each key beside its English, so scripts/check-strings.py can read the pair.
-    struct Category {
-        const char *id, *nameKey, *name, *descriptionKey, *description;
-    };
-    static const Category categories[] = {
-        {"controls", "srv.ha.cat.controls", "Controls & Media", "srv.ha.cat.controls.desc",
-         "Power, volume, mute, audio, playback buttons, apps, and input sources."},
-        {"oled", "srv.ha.cat.oled", "Display", "srv.ha.cat.oled.desc",
-         "Display health, with panel hours, care cycles and burn-in protections, and the OLED care controls."},
-        {"video", "srv.ha.cat.video", "Video & Picture", "srv.ha.cat.video.desc",
-         "Video signal, with HDMI link, HDR and colour details, and the picture and game settings."},
-        {"system", "srv.ha.cat.system", "System", "srv.ha.cat.system.desc",
-         "System health, with CPU, memory, SoC temperature, storage, network and remote battery, and watch time."},
-        {"diagnostics", "srv.ha.cat.diagnostics", "Diagnostics & Settings",
-         "srv.ha.cat.diagnostics.desc",
-         "Standby LED, sleep and power timers, ad blocker, and LG's promotions."}};
-    for (const Category &category : categories) {
-        Json item = Json::object();
-        item.set("id", Json::text(category.id));
-        item.set("name", Json::text(say::msg(category.nameKey, category.name)));
-        item.set("desc", Json::text(say::msg(category.descriptionKey, category.description)));
-        out.add(item);
-    }
-    return out;
-}
-
 namespace {
-bool truthy(const Json &value) {
-    if (!value.valid() || value.dump() == "null")
-        return false;
-    if (value.isBoolean())
-        return value.boolean();
-    if (value.isNumber())
-        return value.number() != 0;
-    if (value.isString())
-        return !value.string().empty();
-    return true;
-}
-
 bool explicitlyFalse(const Json &value) {
     return value.isBoolean() && !value.boolean();
 }
@@ -520,9 +469,7 @@ HaEntityFilterResult filterHaEntityCatalogue(const Json &catalogue,
             omit = true;
         if (explicitlyFalse(capabilities["hasOffTimer"]) && id == "off_timer")
             omit = true;
-        if (!truthy(capabilities["hasRemoteButtons"]) && id == "remote_button")
-            omit = true;
-        if (!truthy(capabilities["watchHistory"]) && id == "watch_time")
+        if (!javascriptTruthy(capabilities["hasRemoteButtons"]) && id == "remote_button")
             omit = true;
         const Json isOled = capabilities["isOled"];
         if (isOled.isBoolean() && !isOled.boolean() && inSet(oledOnly, id))

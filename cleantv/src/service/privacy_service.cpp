@@ -1,4 +1,6 @@
 #include "service/privacy_service.hpp"
+#include "core/files.hpp"
+#include "core/text.hpp"
 #include <cctype>
 #include <dirent.h>
 #include <fstream>
@@ -8,24 +10,6 @@
 namespace cleantv {
 namespace service {
 namespace {
-std::string trim(const std::string &text) {
-    size_t begin = 0;
-    while (begin < text.size() &&
-           std::isspace(static_cast<unsigned char>(text[begin])))
-        ++begin;
-    size_t end = text.size();
-    while (end > begin &&
-           std::isspace(static_cast<unsigned char>(text[end - 1])))
-        --end;
-    return text.substr(begin, end - begin);
-}
-
-std::string rooted(const std::string &root, const std::string &absolute) {
-    if (root.empty() || root == "/") return absolute;
-    return root[root.size() - 1] == '/' ? root + absolute.substr(1)
-                                        : root + absolute;
-}
-
 std::string firstArgument(const std::string &path) {
     std::ifstream input(path.c_str(), std::ios::in | std::ios::binary);
     std::string value;
@@ -40,15 +24,10 @@ bool numericName(const std::string &name) {
     return true;
 }
 
-std::string basename(const std::string &path) {
-    const size_t slash = path.find_last_of('/');
-    return path.substr(slash == std::string::npos ? 0 : slash + 1);
-}
-
 bool processRuns(const std::string &procRoot, const std::string &program) {
     DIR *directory = ::opendir(procRoot.c_str());
     if (!directory) return false;
-    const std::string expectedName = basename(program);
+    const std::string expectedName = fileNameOf(program);
     bool found = false;
     struct dirent *entry = nullptr;
     while (!found && (entry = ::readdir(directory)) != nullptr) {
@@ -56,7 +35,7 @@ bool processRuns(const std::string &procRoot, const std::string &program) {
         if (!numericName(pid)) continue;
         const std::string argument = firstArgument(procRoot + "/" + pid + "/cmdline");
         found = !argument.empty() &&
-            (argument == program || basename(argument) == expectedName);
+            (argument == program || fileNameOf(argument) == expectedName);
     }
     ::closedir(directory);
     return found;

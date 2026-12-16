@@ -1,7 +1,7 @@
 # cleanTV server
 
 The server that runs on the TV: `cleantv-daemon`, one C++14 process, and
-`cleantv-service`, a worker it calls for process and system metrics. The
+`cleantv-service`, a small worker the watchdog calls to clear stuck children. The
 daemon listens on 127.0.0.1 only and serves the TV app, which the TV's own
 browser shows. [ARCHITECTURE.md](ARCHITECTURE.md) defines the module
 boundaries.
@@ -15,9 +15,9 @@ web/             The TV app: ui.html and ui/app.{css,js}, strict ES5
 src/core/        JSON and small shared helpers
 src/daemon/      The daemon: HTTP front door, update blocker, ad blocker, services, MQTT, state
 src/domain/      Raw TV values as display strings, server-side messages
-src/service/     The logic the daemon calls, testable without a TV, and the metrics worker
+src/service/     The logic the daemon calls, testable without a TV, and the worker
 tests/           Unit tests, the daemon against a stand-in luna-send, contract and UI checks
-third_party/     CivetWeb, json-c, the ad blocker's domain lists and SDK runtime notices
+third_party/     CivetWeb (a submodule at an upstream release), json-c, the ad blocker's domain lists and SDK runtime notices
 tools/           runtime_payload.py, which stages the ARM runtime and its manifest
 ```
 
@@ -64,11 +64,8 @@ table at boot and exits.
 
 ## The worker
 
-`cleantv-service processes [--all]`, `cpu` and `system` print one versioned
-JSON reply and exit. `cleantv-service port [--data-root PATH]` prints the
-port from `config.json` (8080 when it is missing or invalid), which the
-lifecycle scripts read. `cleantv-service reap-stuck-children --pid PID` kills
-the daemon's children that are stuck on its executable; the watchdog calls it.
+`cleantv-service reap-stuck-children --pid PID` kills the daemon's children
+that are stuck on its executable; the watchdog calls it.
 
 ## The TV build
 

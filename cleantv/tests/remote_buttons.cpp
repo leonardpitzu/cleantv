@@ -40,49 +40,6 @@ void append(std::vector<unsigned char> &target, const std::vector<unsigned char>
 } // namespace
 
 int main() {
-    {
-        EventLoop loop(1, 8, 32);
-        std::mutex holdMutex;
-        std::condition_variable holdCondition;
-        unsigned heldCount = 0;
-        unsigned shortPressCount = 0;
-        RemoteHomeHoldTimer holdTimer(loop, [&]() {
-            std::lock_guard<std::mutex> lock(holdMutex);
-            ++heldCount;
-            holdCondition.notify_all();
-        }, EventLoop::Milliseconds(40), [&]() {
-            std::lock_guard<std::mutex> lock(holdMutex);
-            ++shortPressCount;
-            holdCondition.notify_all();
-        });
-        std::thread loopThread([&loop]() { loop.run(); });
-
-        holdTimer.onKeyEvent(true);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        holdTimer.onKeyEvent(false);
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
-        {
-            std::lock_guard<std::mutex> lock(holdMutex);
-            assert(heldCount == 0 && "a short Home press must cancel the hold action");
-            assert(shortPressCount == 1 && "a released short Home press must be reported once");
-        }
-
-        holdTimer.onKeyEvent(true);
-        {
-            std::unique_lock<std::mutex> lock(holdMutex);
-            assert(holdCondition.wait_for(lock, std::chrono::milliseconds(500), [&]() {
-                return heldCount == 1;
-            }));
-        }
-        holdTimer.onKeyEvent(false);
-        holdTimer.stop();
-        loop.stop();
-        loopThread.join();
-        std::lock_guard<std::mutex> lock(holdMutex);
-        assert(heldCount == 1 && "one held Home press must emit one hold action");
-        assert(shortPressCount == 1 && "a completed hold must not be reported as a short press");
-    }
-
     RemoteButtonsParser parser32(16);
     const std::vector<unsigned char> red = event(16, 1, 398, 1);
     const std::vector<RemoteButtonEvent> partial = parser32.feed(red.data(), 9);

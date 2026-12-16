@@ -60,7 +60,6 @@ class MqttClient {
     bool subscribe(const std::string &topic, unsigned qos = 0);
     bool setWill(const std::string &payload);
     bool connected() const;
-    long long latencyMilliseconds() const;
 
   private:
     struct Outbound {
@@ -86,7 +85,6 @@ class MqttClient {
     ErrorHandler errorHandler_;
     std::thread thread_;
     std::atomic<bool> connected_{false};
-    std::atomic<long long> latencyMs_{-1};
     bool running_ = false;
     bool reconnectNow_ = false;
 };

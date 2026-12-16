@@ -17,7 +17,6 @@ void check(bool condition, const std::string &message) {
 }
 
 int main(int argc, char **argv) {
-    const Json categories = haEntityCategories();
     const Json catalogue = haEntityCatalogue();
     if (argc == 2 && std::string(argv[1]) == "--dump") {
         std::cout << catalogue.dump() << '\n';
@@ -31,22 +30,12 @@ int main(int argc, char **argv) {
                   << '\n';
         return 0;
     }
-    check(categories.isArray() && categories.size() == 5,
-          "Home Assistant categories changed");
-    check(catalogue.isArray() && catalogue.size() == 70,
+    check(catalogue.isArray() && catalogue.size() == 68,
           "native entity catalogue does not match the current legacy catalogue");
 
-    std::set<std::string> knownCategories;
-    for (const Json &category : categories.items()) {
-        check(category["id"].isString() && category["name"].isString() &&
-                  category["desc"].isString(),
-              "category metadata is incomplete");
-        knownCategories.insert(category["id"].string());
-    }
-    check(knownCategories.count("controls") && knownCategories.count("oled") &&
-              knownCategories.count("video") && knownCategories.count("system") &&
-              knownCategories.count("diagnostics"),
-          "required category is missing");
+    // The categories mqtt.entities can switch off.
+    const std::set<std::string> knownCategories = {"controls", "oled", "video", "system",
+                                                   "diagnostics"};
 
     std::set<std::string> seen;
     for (const Json &entity : catalogue.items()) {
@@ -65,7 +54,6 @@ int main(int argc, char **argv) {
     check(catalogue[0]["id"].string() == "display_panel" &&
               catalogue[catalogue.size() - 1]["id"].string() == "smart_tips_in_settings",
           "entity catalogue ordering changed");
-    std::cout << "native Home Assistant catalogue: " << catalogue.size()
-              << " entities across " << categories.size() << " categories\n";
+    std::cout << "native Home Assistant catalogue: " << catalogue.size() << " entities\n";
     return 0;
 }

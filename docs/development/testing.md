@@ -12,12 +12,12 @@ merged. Nothing in CI needs a TV.
   entity is gone without a reason (a deliberate removal is listed in
   `scripts/retired-entities.txt`), the shell scripts pass shellcheck, and the
   entity templates resolve against a B8's real stats.
-- **Package build** ([checks.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/checks.yml#L42-L51)):
+- **Package build** ([checks.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/checks.yml#L42-L53)):
   the Homebrew Channel package, on an Arm runner because the webOSbrew SDK has
   no x86_64 Linux build.
-- **Homebrew Channel compatibility check** ([checks.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/checks.yml#L56-L71)):
+- **Homebrew Channel compatibility check** ([checks.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/checks.yml#L58-L73)):
   `webosbrew-ipk-verify` on that package, for webOS 4 and later.
-- **cleanTV** ([cleantv.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/cleantv.yml#L32-L38)),
+- **cleanTV** ([cleantv.yml](https://github.com/leonardpitzu/cleantv/blob/main/.github/workflows/cleantv.yml#L34-L40)),
   when `cleantv/` changes: the host build with the address and
   undefined-behaviour sanitizers and its CTest suite, then the route manifest
   (`check-route-manifest.js`: every route in `cleantv/contract/routes.json`
@@ -27,6 +27,10 @@ merged. Nothing in CI needs a TV.
   Home Assistant's own validation.
 - **Docs** (`docs.yml`), when `docs/` or `mkdocs.yml` changes: the site
   built in strict mode, so a broken link fails.
+- **CivetWeb release** (`civetweb.yml`), weekly: fails when CivetWeb has a
+  release newer than the one the submodule is pinned to
+  (`scripts/check-civetweb.py`), so that upstream's fixes are taken in
+  ([moving the pin](contributing.md#civetweb)).
 
 ## The CTest suite
 

@@ -1,6 +1,5 @@
 #include "daemon/config.hpp"
 #include "daemon/json_file.hpp"
-#include "daemon/mqtt_setup.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <dirent.h>
@@ -62,17 +61,14 @@ void testDefaultsAndFirstSavePath(const std::string &root) {
     ConfigLoadResult result = ConfigLoader::load(optionsFor(root));
     check(!result.loaded, "missing config should leave defaults active");
     check(result.path == root + "/primary.json", "fresh install should write to primary path");
-    check(result.config.port == 8080 && result.config.host == "127.0.0.1" && result.config.token.empty() &&
-              result.config.allowControl && result.config.allowPower && !result.config.sideload,
-          "default file-only config values changed");
+    check(result.config.port == 8080, "the default port changed");
 }
 
 void testPrimaryPrecedenceAndMode(const std::string &root) {
     ConfigLoadOptions options = optionsFor(root);
     writeFile(options.primaryPath,
-              "{\"port\":9090,\"host\":\"127.0.0.1\",\"token\":\"secret\","
-              "\"allowControl\":false,\"allowPower\":false,"
-              "\"apps\":{\"sideload\":true,\"custom\":7},\"extra\":\"retained\"}",
+              "{\"port\":9090,"
+              "\"apps\":{\"custom\":7},\"extra\":\"retained\"}",
               0644);
     writeFile(options.fallbackPath, "{\"port\":8081}");
 
@@ -80,10 +76,7 @@ void testPrimaryPrecedenceAndMode(const std::string &root) {
     struct stat info;
     check(result.loaded && result.path == options.primaryPath,
           "primary config should win over fallback");
-    check(result.config.port == 9090 && result.config.host == "127.0.0.1" &&
-              result.config.token == "secret" && !result.config.allowControl &&
-              !result.config.allowPower && result.config.sideload,
-          "file-only config values were not read");
+    check(result.config.port == 9090, "the configured port was not read");
     check(result.config.document["extra"].string() == "retained" &&
               result.config.document["apps"]["custom"].number() == 7,
           "unknown config fields should remain available for round-trip callers");
@@ -94,11 +87,10 @@ void testPrimaryPrecedenceAndMode(const std::string &root) {
 void testMalformedPrimaryFallsBack(const std::string &root) {
     ConfigLoadOptions options = optionsFor(root);
     writeFile(options.primaryPath, "{invalid json");
-    writeFile(options.fallbackPath, "{\"port\":8081,\"apps\":{\"sideload\":true}}", 0644);
+    writeFile(options.fallbackPath, "{\"port\":8081}", 0644);
     ConfigLoadResult result = ConfigLoader::load(options);
     struct stat info;
-    check(result.loaded && result.path == options.fallbackPath && result.config.port == 8081 &&
-              result.config.sideload,
+    check(result.loaded && result.path == options.fallbackPath && result.config.port == 8081,
           "malformed primary should allow the fallback config to load");
     check(stat(options.fallbackPath.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
           "fallback config should be tightened to mode 0600");
@@ -112,12 +104,12 @@ void testOverrideDoesNotUseFallback(const std::string &root) {
     check(!missing.loaded && missing.path == options.overridePath && missing.config.port == 8080,
           "explicit config path should suppress fallback lookup");
 
-    writeFile(options.overridePath, "{\"port\":70000,\"allowControl\":\"false\"}");
+    writeFile(options.overridePath, "{\"port\":70000}");
     ConfigLoadResult invalidValues = ConfigLoader::load(options);
     check(invalidValues.loaded && invalidValues.path == options.overridePath &&
-              invalidValues.config.port == 8080 && invalidValues.config.allowControl,
+              invalidValues.config.port == 8080,
           "invalid typed values should leave safe defaults");
-    check(invalidValues.warnings.size() >= 2,
+    check(invalidValues.warnings.size() >= 1,
           "invalid typed values should produce actionable warnings");
 }
 
@@ -138,216 +130,54 @@ void testDataDirectorySeam(const std::string &root) {
           "relocating the data directory should preserve the local fallback path");
 }
 
-void testNetworkConfigWritesPreserveDocument(const std::string &root) {
-    const std::string path = root + "/network.json";
-    writeFile(path,
-              "{\"port\":8089,\"token\":\"kept\","
-              "\"mqtt\":{\"host\":\"broker.local\",\"password\":\"secret\"},"
-              "\"custom\":{\"owner\":\"user\"}}",
-              0644);
-    ConfigStore store(path);
-    std::string error;
-    check(store.setNetworkOpen(false, &error), "closing network access failed: " + error);
-
-    JsonFile file(path);
-    JsonFileResult closed = file.load();
-    check(closed.found && closed.value["host"].string() == "127.0.0.1" &&
-              closed.value["port"].number() == 8089 && closed.value["token"].string() == "kept" &&
-              closed.value["mqtt"]["password"].string() == "secret" &&
-              closed.value["custom"]["owner"].string() == "user",
-          "network config write did not preserve existing and unknown settings");
-    struct stat info;
-    check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
-          "network config write did not keep config permissions private");
-
-    check(store.setNetworkOpen(true, &error), "opening network access failed: " + error);
-    JsonFileResult opened = file.load();
-    check(opened.found && opened.value["host"].string() == "::" &&
-              opened.value["mqtt"]["host"].string() == "broker.local",
-          "opening network access did not select dual-stack while preserving config");
-}
-
-void testPhoneMqttSettingsAndAtomicSave(const std::string &root) {
-    Json config = Json::parse(
-        "{\"mqtt\":{\"tlsRejectUnauthorized\":false,\"topicPrefix\":\"saved_tv\","
-        "\"discoveryPrefix\":\"ha\",\"telemetryIntervalMs\":2500,"
-        "\"password\":\"old-secret\",\"unknown\":17,"
-        "\"entities\":{\"controls\":false,\"oled\":\"off\","
-        "\"disabled\":[\"valid_id\",\"bad id\"]}},"
-        "\"device\":{\"id\":\"lg_old\",\"name\":\"Old TV\",\"custom\":true},"
-        "\"custom\":{\"owner\":\"user\"}}");
-    Json payload = Json::parse(
-        "{\"host\":\" broker.local \",\"port\":\"1883\",\"tls\":true,"
-        "\"username\":\" user \"}");
-    Json mqtt;
-    Json device;
-    std::string error;
-    check(buildPhoneMqttSettings(payload, config, Json(), mqtt, device, error),
-          "valid phone MQTT settings were rejected: " + error);
-    check(mqtt["enabled"].boolean() && mqtt["host"].string() == "broker.local" &&
-              mqtt["port"].number() == 1883 && mqtt["tls"].boolean() &&
-              !mqtt["tlsRejectUnauthorized"].boolean() && mqtt["username"].string() == "user" &&
-              !mqtt.has("password") && mqtt["topicPrefix"].string() == "saved_tv" &&
-              mqtt["discoveryPrefix"].string() == "ha" &&
-              mqtt["telemetryIntervalMs"].number() == 2500,
-          "phone MQTT fields did not match the legacy normalized values");
-    check(!mqtt["entities"]["controls"].boolean() && mqtt["entities"]["oled"].boolean() &&
-              mqtt["entities"]["video"].boolean() &&
-              mqtt["entities"]["disabled"].size() == 1 &&
-              mqtt["entities"]["disabled"][static_cast<size_t>(0)].string() == "valid_id" &&
-              device["id"].string() == "lg_old" && device["name"].string() == "Old TV",
-          "phone setup entity defaults, disabled IDs or device identity changed");
-
-    const std::string path = root + "/mqtt.json";
+void testSettingsWritePreservesConfig(const std::string &root) {
+    const std::string path = root + "/settings.json";
     writeFile(path,
               "{\"token\":\"kept\",\"mqtt\":{\"password\":\"previous\","
               "\"privateExtension\":\"keep\"},\"device\":{\"custom\":7},"
               "\"custom\":{\"owner\":\"user\"}}",
               0644);
     ConfigStore store(path);
-    check(store.setMqttSetup(mqtt, device, &error),
-          "atomic MQTT setup config write failed: " + error);
+    std::string error;
+    Json patch = Json::parse("{\"mqtt\":{\"host\":\"broker.local\",\"port\":1883},"
+                             "\"device\":{\"name\":\"Living Room\"}}");
+    check(store.writeSettings(patch, &error), "settings write failed: " + error);
     JsonFileResult saved = JsonFile(path).load();
     check(saved.found && saved.value["token"].string() == "kept" &&
               saved.value["custom"]["owner"].string() == "user" &&
               saved.value["mqtt"]["privateExtension"].string() == "keep" &&
               saved.value["mqtt"]["password"].string() == "previous" &&
-              saved.value["device"]["custom"].number() == 7,
-          "MQTT setup write did not merge the validated fields into existing config");
-    struct stat info;
-    check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
-          "MQTT setup config write did not keep config permissions private");
-
-    Json clearPayload = Json::parse(
-        "{\"host\":\"broker.local\",\"port\":1883,\"password\":\"\"}");
-    check(buildPhoneMqttSettings(clearPayload, config, Json(), mqtt, device, error) &&
-              mqtt.has("password") && mqtt["password"].string().empty(),
-          "an explicitly empty phone password should clear the stored credential");
-
-    Json fresh = Json::parse("{\"mqtt\":{},\"device\":{}}");
-    Json identity = Json::parse("{\"id\":\"lg_c2_abcd\",\"prefix\":\"lgtv_c2_abcd\"}");
-    Json freshPayload = Json::parse("{\"host\":\"broker\",\"port\":1883}");
-    check(buildPhoneMqttSettings(freshPayload, fresh, identity, mqtt, device, error) &&
-              device["id"].string() == "lg_c2_abcd" &&
-              mqtt["topicPrefix"].string() == "lgtv_c2_abcd",
-          "phone setup did not apply a newly generated TV identity: " + error);
-
-    Json invalid = Json::parse("{\"host\":\"  \",\"port\":70000}");
-    check(!buildPhoneMqttSettings(invalid, Json::parse("{\"device\":{}}"), Json(),
-                                  mqtt, device, error) &&
-              error.find("broker address is required") != std::string::npos &&
-              error.find("port must be between 1 and 65535") != std::string::npos &&
-              error.find("device id must") != std::string::npos,
-          "invalid phone MQTT settings did not report all validation failures");
-
-    // The address typed on the phone is a host name or address, not a URL.
-    Json scheme = Json::parse("{\"host\":\"mqtt://broker.local\",\"port\":1883}");
-    check(!buildPhoneMqttSettings(scheme, config, Json(), mqtt, device, error) &&
-              error.find("no mqtt://") != std::string::npos,
-          "a phone MQTT address with a scheme was accepted: " + error);
-}
-
-void testObjectSectionPatchPreservesConfig(const std::string &root) {
-    const std::string path = root + "/screen-time-config.json";
-    writeFile(path,
-              "{\"token\":\"kept\",\"screenTime\":{"
-              "\"enabled\":true,\"dailyMinutes\":30,\"customPolicy\":\"kept\"},"
-              "\"mqtt\":{\"host\":\"broker.local\"},\"custom\":7}",
-              0644);
-    ConfigStore store(path);
-    Json patch = Json::parse("{\"dailyMinutes\":45,\"bedtimeStart\":\"22:00\"}");
-    Json savedSection;
-    std::string error;
-    check(store.patchObjectSection("screenTime", patch, &savedSection, &error),
-          "native screen-time config patch failed: " + error);
-    check(savedSection["enabled"].boolean() && savedSection["dailyMinutes"].number() == 45 &&
-              savedSection["bedtimeStart"].string() == "22:00" &&
-              savedSection["customPolicy"].string() == "kept",
-          "native screen-time patch did not merge existing section values");
-    JsonFileResult saved = JsonFile(path).load();
-    check(saved.found && saved.value["token"].string() == "kept" &&
               saved.value["mqtt"]["host"].string() == "broker.local" &&
-              saved.value["custom"].number() == 7 &&
-              saved.value["screenTime"]["dailyMinutes"].number() == 45,
-          "native screen-time patch did not preserve unrelated config values");
+              saved.value["device"]["custom"].number() == 7 &&
+              saved.value["device"]["name"].string() == "Living Room",
+          "settings write did not merge into the existing config");
     struct stat info;
     check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
-          "native screen-time patch did not keep config permissions private");
+          "settings write did not keep config permissions private");
+    check(!store.writeSettings(Json::parse("{\"mqtt\":[]}"), &error) && !error.empty(),
+          "a settings patch without mqtt and device objects was accepted");
 
-    const std::string lockPath = path + ".lock";
-    check(mkdir(lockPath.c_str(), 0700) == 0,
-          "could not create stale config lock fixture");
-    writeFile(lockPath + "/owner", "2147483647:stale", 0600);
-    Json staleRecoveryPatch = Json::parse("{\"action\":\"warn\"}");
-    check(store.patchObjectSection("screenTime", staleRecoveryPatch, &savedSection, &error),
-          "native config store did not recover a dead writer lock: " + error);
-    check(access(lockPath.c_str(), F_OK) != 0 &&
-              savedSection["action"].string() == "warn",
-          "native config store left a stale lock or lost the recovered update");
-    check(!store.patchObjectSection("screenTime", Json::array(), nullptr, &error) &&
-              !error.empty(),
-          "native config store accepted a non-object section patch");
-
-    // A writer that holds the lock (this process is a live owner) is waited for, and the
-    // update made after it is merged onto what that writer saved (test-routes.js).
-    check(mkdir(lockPath.c_str(), 0700) == 0, "could not create live config lock fixture");
-    writeFile(lockPath + "/owner", std::to_string(getpid()) + ":test", 0600);
-    std::thread holder([&path, &lockPath]() {
-        usleep(80000);
-        writeFile(path, "{\"token\":\"kept\",\"custom\":7,\"screenTime\":{\"enabled\":true,"
-                        "\"dailyMinutes\":15,\"action\":\"warn\",\"customPolicy\":\"kept\","
-                        "\"bedtimeStart\":\"22:00\"},"
-                        "\"mqtt\":{\"host\":\"broker.local\",\"port\":1883}}", 0600);
-        unlink((lockPath + "/owner").c_str());
-        rmdir(lockPath.c_str());
+    // Two saves at once, as two HTTP workers would make them, each keep their change.
+    auto saveRepeatedly = [&store](const char *patchText, std::string *saveError) {
+        bool allSaved = true;
+        for (int round = 0; round < 20; ++round)
+            allSaved = store.writeSettings(Json::parse(patchText), saveError) && allSaved;
+        return allSaved;
+    };
+    bool firstSaved = false, secondSaved = false;
+    std::string firstError, secondError;
+    std::thread first([&]() {
+        firstSaved = saveRepeatedly("{\"mqtt\":{\"username\":\"user\"},\"device\":{}}", &firstError);
     });
-    const auto waitStart = std::chrono::steady_clock::now();
-    Json livePatch = Json::parse("{\"action\":\"act\"}");
-    Json liveSection;
-    const bool liveWritten = store.patchObjectSection("screenTime", livePatch, &liveSection, &error);
-    const auto waited = std::chrono::steady_clock::now() - waitStart;
-    holder.join();
-    check(liveWritten, "native config store failed behind a live writer: " + error);
-    check(waited >= std::chrono::milliseconds(60),
-          "native config store did not wait for a live config lock");
+    std::thread second([&]() {
+        secondSaved = saveRepeatedly("{\"mqtt\":{},\"device\":{\"id\":\"den\"}}", &secondError);
+    });
+    first.join();
+    second.join();
     saved = JsonFile(path).load();
-    check(saved.value["mqtt"]["port"].number() == 1883 &&
-              saved.value["screenTime"]["dailyMinutes"].number() == 15 &&
-              saved.value["screenTime"]["action"].string() == "act",
-          "native config store lost the update made while it waited");
-
-}
-
-void testNetworkDebuggerWritePreservesConfig(const std::string &root) {
-    const std::string path = root + "/devtools-config.json";
-    writeFile(path,
-              "{\"host\":\"127.0.0.1\",\"port\":8090,\"token\":\"keep\","
-              "\"allowControl\":false,\"allowPower\":false,"
-              "\"mqtt\":{\"password\":\"secret\"},\"custom\":{\"id\":7}}",
-              0644);
-    ConfigStore store(path);
-    std::string error;
-    check(store.setNetworkDebuggerAllowed(true, &error),
-          "native DevTools config write failed: " + error);
-    JsonFileResult saved = JsonFile(path).load();
-    check(saved.found && saved.value["allowNetworkDebugger"].boolean() &&
-              saved.value["host"].string() == "127.0.0.1" &&
-              saved.value["port"].number() == 8090 &&
-              saved.value["token"].string() == "keep" &&
-              !saved.value["allowControl"].boolean() &&
-              !saved.value["allowPower"].boolean() &&
-              saved.value["mqtt"]["password"].string() == "secret" &&
-              saved.value["custom"]["id"].number() == 7,
-          "DevTools config write changed unrelated or file-only settings");
-    struct stat info;
-    check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
-          "DevTools config write did not keep config permissions private");
-    check(store.setNetworkDebuggerAllowed(false, &error),
-          "native DevTools config reset failed: " + error);
-    saved = JsonFile(path).load();
-    check(saved.found && !saved.value["allowNetworkDebugger"].boolean() &&
-              saved.value["mqtt"]["password"].string() == "secret",
-          "DevTools config reset did not preserve other config fields");
+    check(firstSaved && secondSaved && saved.value["mqtt"]["username"].string() == "user" &&
+              saved.value["device"]["id"].string() == "den",
+          "concurrent settings saves lost an update: " + firstError + secondError);
 }
 
 void testJsonParserFuzz(const std::string &root) {
@@ -382,11 +212,7 @@ void testJsonParserFuzz(const std::string &root) {
                              "{\"port\":true}",
                              "{\"port\":0}",
                              "{\"port\":65536}",
-                             "{\"host\":17}",
                              "{\"apps\":[]}",
-                             "{\"apps\":{\"sideload\":\"yes\"}}",
-                             "{\"allowControl\":false}",
-                             "{\"token\":null}",
                              "{invalid",
                              "{\"port\":8080} trailing"};
     for (const char *sample : samples) {
@@ -406,10 +232,7 @@ int main() {
         testMalformedPrimaryFallsBack(root);
         testOverrideDoesNotUseFallback(root);
         testDataDirectorySeam(root);
-        testNetworkConfigWritesPreserveDocument(root);
-        testPhoneMqttSettingsAndAtomicSave(root);
-        testObjectSectionPatchPreservesConfig(root);
-        testNetworkDebuggerWritePreservesConfig(root);
+        testSettingsWritePreservesConfig(root);
         testJsonParserFuzz(root);
         removeDirectory(root);
         return 0;

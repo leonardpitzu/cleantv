@@ -1,9 +1,9 @@
 #include "service/stats_fields.hpp"
-#include "service/js_values.hpp"
+#include "core/text.hpp"
+#include "core/js_values.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <cstdlib>
 #include <map>
 
@@ -30,46 +30,6 @@ std::string pad2(long long v) {
 }
 
 bool isNumber(const Json &value) { return value.isNumber(); }
-
-Json numberOrNull(const Json &meta, const char *key, double scale) {
-    return meta.isObject() && isNumber(meta[key]) ? Json::numeric(meta[key].number() / scale) : Json();
-}
-
-Json flagOrNull(const Json &value) {
-    if (value.isBoolean()) return Json::flag(value.boolean());
-    if (value.isNumber()) return Json::flag(value.number() != 0 && !std::isnan(value.number()));
-    return Json();
-}
-
-Json textOrNull(const Json &value) {
-    return value.isString() && !value.string().empty() ? value : Json();
-}
-
-std::string hexColor(const Json &value) {
-    if (!value.isString()) return std::string();
-    std::string text = value.string();
-    size_t start = 0, end = text.size();
-    while (start < end && std::isspace(static_cast<unsigned char>(text[start]))) ++start;
-    while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) --end;
-    text = text.substr(start, end - start);
-    if (text.size() != 4 && text.size() != 7) return std::string();
-    if (text[0] != '#') return std::string();
-    std::string digits;
-    for (size_t i = 1; i < text.size(); ++i) {
-        if (!std::isxdigit(static_cast<unsigned char>(text[i]))) return std::string();
-        digits.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(text[i]))));
-    }
-    if (digits.size() == 3) {
-        std::string expanded;
-        for (char c : digits) { expanded.push_back(c); expanded.push_back(c); }
-        digits = expanded;
-    }
-    return "#" + digits;
-}
-
-bool contains(const std::vector<std::string> &list, const std::string &value) {
-    return std::find(list.begin(), list.end(), value) != list.end();
-}
 
 std::vector<std::string> strings(const Json &array) {
     std::vector<std::string> out;
@@ -146,42 +106,6 @@ Json timerFrom(const Json &s, const std::string &prefix) {
 }
 } // namespace
 
-Json statsSignalFormat(const Json &reply) {
-    const Json sinks = reply["video"];
-    Json info;
-    if (sinks.isArray())
-        for (const Json &sink : sinks.items())
-            if (sink.isObject() && sink["connected"].isBoolean() && sink["connected"].boolean() &&
-                sink["videoInfo"].isObject()) {
-                info = sink["videoInfo"];
-                break;
-            }
-    if (!info.valid()) return Json();
-    const Json meta = info["HDMIHDRInfo"].isObject() ? info["HDMIHDRInfo"] : Json();
-    const Json colorimetry = info["colormetry"].isString() && info["colormetry"].string() == "FUTURE"
-        ? info["extendedColormetry"] : info["colormetry"];
-    Json eotf;
-    if (meta.valid() && isNumber(meta["EOTFtype"]))
-        eotf = names::signalEotf(static_cast<unsigned>(meta["EOTFtype"].number()));
-    Json hdrType;
-    if (info["hdrType"].isString() && !info["hdrType"].string().empty())
-        hdrType = names::signalHdrType(info["hdrType"].string());
-
-    Json out = Json::object();
-    out.set("type", hdrType.valid() ? hdrType["label"] : Json());
-    out.set("type_display", hdrType.valid() ? hdrType["display"] : Json());
-    out.set("eotf", eotf.valid() ? eotf["label"] : Json());
-    out.set("colorimetry", textOrNull(colorimetry));
-    out.set("encoding", textOrNull(info["pixelEncoding"]));
-    out.set("max_luminance", numberOrNull(meta, "maxDisplayMasteringLuminance", 1));
-    out.set("min_luminance", numberOrNull(meta, "minDisplayMasteringLuminance", 10000));
-    out.set("max_cll", numberOrNull(meta, "maximumContentLightLevel", 1));
-    out.set("max_fall", numberOrNull(meta, "maximumFrameAverageLightLevel", 1));
-    out.set("game_mode", flagOrNull(info["isGameMode"]));
-    out.set("freesync", flagOrNull(info["freesyncEnabled"]));
-    return out;
-}
-
 std::string statsVolumeControl(const Json &vs, const Json &sound) {
     if (vs.isObject() && vs["adjustVolume"].isBoolean()) {
         if (vs["adjustVolume"].boolean() ||
@@ -246,10 +170,6 @@ std::vector<std::string> statsOfferedSoundOutputs(const Json &values, const Json
     return sorted;
 }
 
-std::string statsClockTime(const Json &hour, const Json &minute) {
-    return pad2(toInt(hour, 0)) + ":" + pad2(toInt(minute, 0));
-}
-
 Json statsTimersFromSettings(const Json &settings) {
     if (!settings.isObject()) return Json();
     Json on = timerFrom(settings, "onTimer");
@@ -265,47 +185,6 @@ Json statsTimersFromSettings(const Json &settings) {
     }
     if (off.valid()) out.set("off", off);
     return on.valid() || off.valid() ? out : Json();
-}
-
-Json statsAppList(const Json &raw, Json &titles) {
-    if (!titles.isObject()) titles = Json::object();
-    std::vector<std::pair<std::string, Json>> entries;
-    std::map<std::string, bool> seen;
-    if (raw.isArray())
-        for (const Json &app : raw.items()) {
-            if (!app.isObject()) continue;
-            const std::string id = javascriptTruthy(app["id"]) ? javascriptString(app["id"]) : std::string();
-            if (!id.empty() && javascriptTruthy(app["title"]))
-                titles.set(id, Json::text(javascriptString(app["title"])));
-            const bool hidden = app["visible"].isBoolean() && !app["visible"].boolean();
-            if (id.empty() || hidden || id.compare(0, 23, "com.webos.app.container") == 0 ||
-                seen[id])
-                continue;
-            seen[id] = true;
-            Json entry = Json::object();
-            const std::string title = javascriptTruthy(app["title"]) ? javascriptString(app["title"]) : id;
-            entry.set("id", Json::text(id));
-            entry.set("title", Json::text(title));
-            const std::string color = hexColor(app["iconColor"]);
-            if (!color.empty()) entry.set("iconColor", Json::text(color));
-            entries.push_back({title, entry});
-        }
-    // Titles in dictionary order, as String.localeCompare orders them where the
-    // runtime has collation: letters regardless of case first, then lower case
-    // before upper where only the case differs.
-    const auto lower = [](std::string text) {
-        for (char &c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return text;
-    };
-    std::stable_sort(entries.begin(), entries.end(),
-                     [&lower](const std::pair<std::string, Json> &a, const std::pair<std::string, Json> &b) {
-                         const std::string left = lower(a.first), right = lower(b.first);
-                         if (left != right) return left < right;
-                         return a.first > b.first;
-                     });
-    Json list = Json::array();
-    for (const auto &entry : entries) list.add(entry.second);
-    return list;
 }
 
 Json inputSourceApps(const Json &raw) {
@@ -324,8 +203,7 @@ Json inputSourceApps(const Json &raw) {
             entry.set("id", Json::text(id));
             entry.set("title", Json::text(title));
             entry.set("system", Json::flag(app["systemApp"].boolean()));
-            std::string key = title;
-            for (char &c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            const std::string key = lower(title);
             entries.push_back({key, entry});
         }
     std::stable_sort(entries.begin(), entries.end(),

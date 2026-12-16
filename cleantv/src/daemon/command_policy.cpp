@@ -1,4 +1,5 @@
 #include "daemon/command_policy.hpp"
+#include "core/text.hpp"
 #include <algorithm>
 #include <cctype>
 #include <limits>
@@ -7,17 +8,6 @@ namespace cleantv {
 namespace daemon {
 namespace {
 const std::chrono::milliseconds kMaximumCommandTimeout(60000);
-
-std::string trim(const std::string &value) {
-    size_t begin = 0;
-    while (begin < value.size() &&
-           std::isspace(static_cast<unsigned char>(value[begin])))
-        ++begin;
-    size_t end = value.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1])))
-        --end;
-    return value.substr(begin, end - begin);
-}
 
 bool safeToken(const std::string &value, size_t maximum) {
     if (value.empty() || value.size() > maximum)
@@ -146,11 +136,6 @@ CommandDecision evaluateCommandPolicy(const CommandPolicySpec &command,
     if (command.firmware.hasMinimum && command.firmware.hasMaximum &&
         compareFirmwareVersions(command.firmware.minimum, command.firmware.maximum) > 0)
         return {CommandDecisionKind::Invalid, "firmware guard range is inverted"};
-
-    if (command.requiresControl && !context.allowControl)
-        return {CommandDecisionKind::Denied, "control is disabled"};
-    if (command.requiresPower && !context.allowPower)
-        return {CommandDecisionKind::Denied, "power control is disabled"};
 
     if (hasFirmwareGuard(command.firmware)) {
         FirmwareVersion firmware;
@@ -324,5 +309,21 @@ void CommandPolicyExecutor::audit(const std::string &action, const std::string &
         logger_->info(message);
 }
 
+
+bool CommandPolicyExecutor::submitAndWait(const CommandPolicySpec &command,
+                                          const CommandPolicyContext &context,
+                                          LunaReply &reply) {
+    CommandDecision decision;
+    const bool completed = awaitReply([&](LunaClient::Callback done) {
+        decision = submit(command, context, false, std::move(done));
+        return decision.kind == CommandDecisionKind::Queued;
+    }, command.timeout + std::chrono::milliseconds(1000), reply);
+    if (decision.kind != CommandDecisionKind::Queued) {
+        reply = LunaReply{};
+        reply.error = decision.reason;
+        return false;
+    }
+    return completed && !reply.timedOut && reply.error.empty() && reply.response.isObject();
+}
 } // namespace daemon
 } // namespace cleantv

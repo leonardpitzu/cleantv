@@ -1,12 +1,12 @@
 #include "daemon/child_process.hpp"
+#include "core/text.hpp"
+#include "core/clock.hpp"
 #include "daemon/adblock_manager.hpp"
-#include "daemon/apps_state.hpp"
 #include "daemon/config.hpp"
 #include "daemon/devtools_firewall.hpp"
 #include "daemon/update_blocker.hpp"
 #include "daemon/services_keeper.hpp"
 #include "daemon/event_loop.hpp"
-#include "daemon/hdmi_seen.hpp"
 #include "daemon/ha_discovery.hpp"
 #include "daemon/heartbeat.hpp"
 #include "daemon/http_frontdoor.hpp"
@@ -25,16 +25,9 @@
 #include "daemon/remote_battery.hpp"
 #include "daemon/remote_buttons.hpp"
 #include "daemon/state_subscriptions.hpp"
-#include "daemon/syslog_forwarder.hpp"
-#include "domain/names.hpp"
-#include "domain/say_translation.hpp"
-#include "service/piccap.hpp"
 #include "service/adblock_store.hpp"
-#include "service/history_recorder.hpp"
 #include "service/lg_settings.hpp"
 #include "service/oled_care.hpp"
-#include "service/sound_outputs.hpp"
-#include "service/stats_fields.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -86,7 +79,7 @@ void usage(std::ostream &output) {
     output << "Usage: cleantv-daemon [--config PATH] [--heartbeat PATH] [--workers COUNT]\n"
            << "                         [--listen] [--assets-root PATH]\n"
            << "                         [--proc-root PATH] [--system-root PATH]\n"
-           << "                         [--cpu-window-ms MS] [--restore-adblock]\n"
+           << "                         [--restore-adblock]\n"
            << "       cleantv-daemon --help\n";
 }
 
@@ -96,14 +89,6 @@ size_t parseWorkers(const std::string &value) {
     if (value.empty() || !end || *end || parsed < 1 || parsed > 64)
         throw std::runtime_error("--workers must be between 1 and 64");
     return static_cast<size_t>(parsed);
-}
-
-unsigned parseCpuWindow(const std::string &value) {
-    char *end = nullptr;
-    const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
-    if (value.empty() || !end || *end || parsed < 1 || parsed > 60000)
-        throw std::runtime_error("--cpu-window-ms must be between 1 and 60000");
-    return static_cast<unsigned>(parsed);
 }
 
 std::string configuredLogLevel(const cleantv::Json &document) {
@@ -163,40 +148,17 @@ cleantv::daemon::MqttClientOptions mqttOptions(
     return options;
 }
 
-cleantv::Json mqttDiscoveryCapabilities(
-    const cleantv::Json &userEntities, const cleantv::Json &system,
-    const cleantv::Json &probes, const std::string &dataRoot,
-    bool remoteButtons, bool watchHistory, bool isOled) {
+// What the entity filter reads: probes not yet answered are left out.
+cleantv::Json mqttDiscoveryCapabilities(const cleantv::Json &userEntities,
+                                        const cleantv::Json &probes, bool remoteButtons,
+                                        bool isOled) {
     using namespace cleantv;
     Json capabilities = Json::object();
-    const auto setProbe = [&capabilities, &probes](const char *name) {
+    for (const char *name : {"hasLogoLight", "hasOnTimer", "hasOffTimer"})
         if (probes[name].isBoolean())
             capabilities.set(name, probes[name]);
-    };
-    capabilities.set("hasRemoteInfo",
-        Json::flag(system["remote"]["paired"].boolean()));
-    capabilities.set("hasPnwash", Json::flag(system["hasPnwash"].boolean()));
-    capabilities.set("hasCell", Json::flag(probes["hasCell"].boolean()));
-    capabilities.set("hasHdmiProc", Json::flag(system["hasHdmiProc"].boolean()));
-    capabilities.set("hasMediaState", Json::flag(
-        access((dataRoot + "/media_seen").c_str(), F_OK) == 0));
-    setProbe("hasSoundFormat");
-    capabilities.set("hasHdrStatus", Json::flag(system["hasHdrStatus"].boolean()));
-    if (system["socArch"].isString() && !system["socArch"].string().empty())
-        capabilities.set("socArch", system["socArch"]);
-    setProbe("hasLogoLight");
-    setProbe("hasOnTimer");
-    setProbe("hasOffTimer");
-    capabilities.set("thermalPresent", Json::flag(system["thermalPresent"].boolean()));
-    capabilities.set("emmcWearPresent",
-        Json::flag(system["emmcWearPresent"].boolean()));
-    setProbe("hasLightSensor");
     capabilities.set("hasRemoteButtons", Json::flag(remoteButtons));
-    capabilities.set("hasGpuClock", Json::flag(system["gpuHz"].isNumber()));
-    capabilities.set("watchHistory", Json::flag(watchHistory));
     capabilities.set("isOled", Json::flag(isOled));
-    capabilities.set("hdmiSeen",
-        daemon::readHdmiSeen(dataRoot + "/hdmi_seen"));
     capabilities.set("userEntities", userEntities);
     return capabilities;
 }
@@ -209,35 +171,13 @@ bool mqttIsOled(const cleantv::Json &config,
     if (!forced.isString() || forced.string().empty())
         forced = config["device"]["panel"];
     if (forced.isString() && !forced.string().empty()) {
-        std::string panel = forced.string();
-        std::transform(panel.begin(), panel.end(), panel.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::string panel = lower(forced.string());
         return panel.find("oled") != std::string::npos;
     }
     const std::string model = detectedModel.empty()
         ? config["device"]["model"].string() : detectedModel;
     return service::hasOledPanelTypeMarker(systemRoot) ||
            service::oledModel(model) || service::hasOledPanelRecords(systemRoot);
-}
-
-void mqttObserveHdmiFacts(const cleantv::Json &system,
-                                const std::string &dataRoot) {
-    using namespace cleantv;
-    Json observed = Json::object();
-    for (const Json &port : system["hdmiPortFacts"].items()) {
-        const Json link = port["link"];
-        for (const auto &field : {std::pair<const char *, const char *>{"phy_mode", "phy_mode"},
-                                  {"chroma", "chroma"}, {"hdcp", "hdcp"}}) {
-            const Json value = link[field.first];
-            if (value.valid())
-                observed.set(field.second, value);
-        }
-        for (const char *field : {"allm", "vrr"})
-            if (port[field].valid())
-                observed.set(field, port[field]);
-    }
-    if (!observed.keys().empty())
-        (void)daemon::recordHdmiSeen(dataRoot + "/hdmi_seen", observed);
 }
 
 class MqttCommandDispatcher {
@@ -364,15 +304,10 @@ class MqttCommandDispatcher {
 struct MqttDiscoveryRuntime {
     cleantv::daemon::HaDiscoveryOptions options;
     cleantv::Json probedCapabilities = cleantv::Json::object();
-    cleantv::Json soundOutputValues;
-    cleantv::Json soundOutputConfigs;
-    std::string currentSoundOutput;
     std::string detectedModel;
     unsigned pendingInputs = 0;
     bool lgSettingsReady = false;
     bool capabilitiesReady = false;
-    // The picture modes and sound outputs come from the stats read once it has run.
-    bool collectorInputs = false;
     bool isOled = false;
     bool published = false;
     std::string publishedSignature;
@@ -424,27 +359,6 @@ void publishCachedMqttDiscovery(
 }
 
 
-cleantv::Json mqttDiscoveryInstalledApps(const cleantv::Json &response) {
-    return cleantv::service::inputSourceApps(response["launchPoints"].isArray()
-        ? response["launchPoints"] : response["apps"]);
-}
-
-cleantv::Json mqttDiscoveryPictureModes(const cleantv::Json &response) {
-    using namespace cleantv;
-    Json modes = Json::array();
-    for (const Json &entry : response["values"]["arrayExt"].items()) {
-        if (!entry["visible"].isBoolean() || !entry["visible"].boolean() ||
-            (entry["active"].isBoolean() && !entry["active"].boolean()) ||
-            !entry["value"].isString() || entry["value"].string().empty())
-            continue;
-        Json mode = Json::object();
-        mode.set("value", entry["value"]);
-        mode.set("label", names::pictureMode(entry["value"].string())["display"]);
-        modes.add(mode);
-    }
-    return modes;
-}
-
 void publishMqttDiscoveryIfReady(
     const std::shared_ptr<MqttDiscoveryRuntime> &runtime,
     cleantv::daemon::MqttClient *client, cleantv::daemon::Logger *logger) {
@@ -474,8 +388,6 @@ void publishMqttDiscoveryIfReady(
     signature.set("pictureModes", runtime->options.pictureModes);
     signature.set("soundOutputs", runtime->options.soundOutputs);
     signature.set("lgSettings", runtime->options.lgSettings);
-    signature.set("allowPower", Json::flag(runtime->options.allowPower));
-    signature.set("piccap", Json::flag(runtime->options.piccap));
     const std::string signatureText = signature.dump(false);
     if (runtime->published && runtime->publishedSignature == signatureText)
         return;
@@ -504,6 +416,601 @@ void publishMqttDiscoveryIfReady(
     else if (logger)
         logger->warning("native MQTT: discovery batch was only partly queued");
 }
+
+// Where the MQTT bridge stands, for /api/settings.
+class MqttStanding {
+  public:
+    void set(const std::string &state, const std::string &detail) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        state_ = state;
+        detail_ = detail;
+    }
+
+    Json report() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return Json::object({{"state", Json::text(state_)}, {"detail", Json::text(detail_)}});
+    }
+
+    // A broker error stays shown until the next connect: a dropped connection
+    // does not replace it with "connecting".
+    std::atomic<bool> errorActive{false};
+    // Each error is logged once between connects.
+    std::atomic<bool> errorLogged{false};
+
+  private:
+    mutable std::mutex mutex_;
+    std::string state_ = "disabled";
+    std::string detail_;
+};
+
+// What the resident daemon runs. Members are destroyed in reverse order: the HTTP
+// server first, then the front door, and the state subscriptions last.
+struct Daemon {
+    Daemon(EventLoop &loop, LunaClient &luna, ChildProcessRunner &children,
+           CommandPolicyExecutor &commandPolicy, Logger &logger,
+           const cleantv::daemon::ConfigLoadResult &loaded)
+        : loop(loop), luna(luna), children(children), commandPolicy(commandPolicy),
+          logger(logger), loaded(loaded), config(loaded.config.document) {}
+
+    // Publishes on the broker connection, once there is one.
+    std::function<bool(const std::string &, const std::string &, bool)> mqttPublish() {
+        return [this](const std::string &topic, const std::string &payload, bool retained) {
+            return mqttClient && mqttClient->publish(topic, payload, retained);
+        };
+    }
+
+    EventLoop &loop;
+    LunaClient &luna;
+    ChildProcessRunner &children;
+    CommandPolicyExecutor &commandPolicy;
+    Logger &logger;
+    const cleantv::daemon::ConfigLoadResult &loaded;
+    const Json config;
+    std::string systemRoot;
+    std::string procRoot;
+    std::string assetsRoot;
+
+    MqttStanding mqttStanding;
+    std::shared_ptr<MqttDiscoveryRuntime> discovery;
+    bool stateGroupsStarted = false;
+    bool shutdownStarted = false;
+
+    std::unique_ptr<StateSubscriptions> stateSubscriptions;
+    std::unique_ptr<MqttClient> mqttClient;
+    std::unique_ptr<MqttTopics> mqttTopics;
+    std::unique_ptr<MqttStatePublisher> mqttPublisher;
+    std::unique_ptr<MqttTelemetryPublisher> mqttTelemetryPublisher;
+    std::unique_ptr<MqttAvailabilityPublisher> mqttAvailability;
+    std::unique_ptr<RemoteButtonsReader> remoteButtonsReader;
+    std::unique_ptr<MqttCommandDispatcher> mqttCommandDispatcher;
+    std::unique_ptr<NtpClient> ntpClient;
+    std::unique_ptr<RemoteBattery> remoteBattery;
+    std::unique_ptr<AdBlockManager> adBlockManager;
+    std::unique_ptr<DevtoolsFirewall> devtoolsFirewall;
+    std::unique_ptr<ServicesKeeper> servicesKeeper;
+    std::unique_ptr<UpdateBlocker> updateBlocker;
+    std::unique_ptr<HttpFrontDoor> frontDoor;
+    HttpServer httpServer;
+};
+
+void startStateGroups(Daemon &d) {
+    if (d.stateGroupsStarted)
+        return;
+    d.stateGroupsStarted = true;
+    if (!d.stateSubscriptions || !d.stateSubscriptions->start())
+        return;
+    if (d.remoteBattery && !d.remoteBattery->start())
+        d.logger.warning("remote battery: could not start native poller");
+}
+
+// One of the reads discovery waits for. The state groups start once all have
+// answered, so their subscriptions do not hold the workers the reads need.
+void discoveryInputRead(Daemon &d, const std::string &label) {
+    MqttDiscoveryRuntime &runtime = *d.discovery;
+    if (runtime.pendingInputs > 0)
+        --runtime.pendingInputs;
+    d.logger.debug("native MQTT: read " + label);
+    if (runtime.pendingInputs == 0)
+        startStateGroups(d);
+    publishMqttDiscoveryIfReady(d.discovery, d.mqttClient.get(), &d.logger);
+}
+
+struct DiscoveryRead {
+    const char *uri;
+    Json payload;
+    const char *what;
+    std::function<void(const Json &response)> apply;
+    // Stands in for the answer when the call could not be queued.
+    std::function<void()> unavailable;
+};
+
+// The capabilities only a Luna call shows. The inputs, apps and picture modes
+// come from the stats read, which discovery waits for anyway.
+std::vector<DiscoveryRead> discoveryReads(MqttDiscoveryRuntime *runtime) {
+    const auto capability = [runtime](const char *name, bool present) {
+        runtime->probedCapabilities.set(name, Json::flag(present));
+    };
+    return {
+        {"com.webos.service.tv.systemproperty/getSystemProperties",
+         Json::object({{"keys", Json::array({Json::text("tv.model.logoLight"),
+                                             Json::text("modelName")})}}),
+         "logo-light and model",
+         [runtime, capability](const Json &response) {
+             const Json logo = response["tv.model.logoLight"];
+             capability("hasLogoLight", logo.isBoolean() && logo.boolean());
+             if (response["modelName"].isString())
+                 runtime->detectedModel = response["modelName"].string();
+         },
+         [capability]() { capability("hasLogoLight", false); }},
+        {"com.webos.service.settings/getSystemSettings",
+         Json::object({{"category", Json::text("time")},
+                       {"keys", Json::array({Json::text("onTimerEnable"), Json::text("onTimerHour"),
+                                             Json::text("offTimerEnable"),
+                                             Json::text("offTimerHour")})}}),
+         "power timers",
+         [capability](const Json &response) {
+             if (!response["returnValue"].boolean())
+                 return;
+             const Json settings = response["settings"];
+             capability("hasOnTimer", settings.has("onTimerEnable") && settings.has("onTimerHour"));
+             capability("hasOffTimer",
+                        settings.has("offTimerEnable") && settings.has("offTimerHour"));
+         },
+         nullptr},
+    };
+}
+
+void readDiscoveryInputs(Daemon &d) {
+    Daemon *daemon = &d;
+    std::vector<DiscoveryRead> reads = discoveryReads(d.discovery.get());
+    d.discovery->pendingInputs = static_cast<unsigned>(reads.size());
+
+    for (const DiscoveryRead &read : reads) {
+        const std::function<void(const Json &)> apply = read.apply;
+        const std::string what = read.what;
+        if (d.luna.call(read.uri, read.payload, [daemon, apply, what](const LunaReply &reply) {
+                apply(reply.response);
+                discoveryInputRead(*daemon, what);
+            }))
+            continue;
+        d.logger.warning("native MQTT: " + what + " read was not queued");
+        if (read.unavailable)
+            read.unavailable();
+        discoveryInputRead(d, what + " unavailable");
+    }
+}
+
+std::shared_ptr<MqttDiscoveryRuntime> discoveryRuntime(const Daemon &d,
+                                                       const std::string &prefix) {
+    const Json mqttConfig = d.config["mqtt"];
+    const auto runtime = std::make_shared<MqttDiscoveryRuntime>();
+    runtime->cachePath = dataDirectory() + "/discovery.json";
+    runtime->isOled = mqttIsOled(d.config, d.systemRoot);
+    HaDiscoveryOptions &options = runtime->options;
+    options.topicPrefix = prefix;
+    options.discoveryPrefix = mqttConfig["discoveryPrefix"].string();
+    if (options.discoveryPrefix.empty())
+        options.discoveryPrefix = "homeassistant";
+    options.deviceId = d.config["device"]["id"].string();
+    if (options.deviceId.empty())
+        options.deviceId = "lg_b8_tv";
+    options.serverVersion = CLEANTV_SERVER_VERSION;
+    options.applyCapabilities = true;
+    options.installedApps = Json::array();
+    options.inputs = Json::array();
+    options.pictureModes = Json::array();
+    options.device = Json::object();
+    for (const char *key : {"name", "model", "manufacturer", "sw_version"}) {
+        const Json value = d.config["device"][key];
+        if (value.isString() && !value.string().empty())
+            options.device.set(key, value);
+    }
+    return runtime;
+}
+
+// After each stats read: what it found goes into discovery.
+void discoveryFromStats(Daemon &d, const Json &system) {
+    MqttDiscoveryRuntime &runtime = *d.discovery;
+    runtime.isOled = mqttIsOled(d.config, d.systemRoot, runtime.detectedModel);
+    // The network address goes into the device's own record, where Home Assistant
+    // shows it and its Wake-on-LAN integration can take it from: the one way to
+    // reach the TV once it is asleep.
+    const Json mac = system["net"]["mac"];
+    if (mac.isString() && !mac.string().empty() && !runtime.options.device.has("connections"))
+        runtime.options.device.set(
+            "connections", Json::array({Json::array({Json::text("mac"), mac})}));
+    const Json inputs = d.frontDoor ? d.frontDoor->mqttDiscoveryInputs() : Json();
+    if (inputs.isObject()) {
+        for (const char *key : {"model", "sw_version", "hw_version"}) {
+            const Json value = inputs["device"][key];
+            if (value.isString() && !value.string().empty())
+                runtime.options.device.set(key, value);
+        }
+        if (inputs["pictureModes"].size() > 0)
+            runtime.options.pictureModes = inputs["pictureModes"];
+        if (inputs["soundOutputs"].size() > 0)
+            runtime.options.soundOutputs = inputs["soundOutputs"];
+        // The Input select follows apps installed and devices plugged in.
+        if (inputs["apps"].size() > 0)
+            runtime.options.installedApps = inputs["apps"];
+        if (inputs["inputs"].size() > 0)
+            runtime.options.inputs = inputs["inputs"];
+    }
+    runtime.options.capabilities = mqttDiscoveryCapabilities(
+        d.config["mqtt"]["entities"], runtime.probedCapabilities,
+        RemoteButtonsReader::isSupported(), runtime.isOled);
+    runtime.capabilitiesReady = true;
+    publishMqttDiscoveryIfReady(d.discovery, d.mqttClient.get(), &d.logger);
+}
+
+// Telemetry is the whole stats read, not the live state and the system snapshot
+// alone; each read also feeds discovery.
+MqttTelemetryOptions telemetryOptions(Daemon &d) {
+    Daemon *daemon = &d;
+    MqttTelemetryOptions options;
+    options.systemRoot = d.systemRoot;
+    options.dataRoot = dataDirectory();
+    double interval = d.config["mqtt"]["telemetryIntervalMs"].number(30000);
+    if (!std::isfinite(interval) || interval < 1000 || interval > 3600000)
+        interval = 30000;
+    options.intervalMs = static_cast<unsigned>(interval);
+    options.onPublished = [daemon]() {
+        daemon->mqttStanding.set("connected", "");
+    };
+    options.collectExtra = [daemon]() {
+        return daemon->frontDoor ? daemon->frontDoor->collectMqttLgSettings() : Json::object();
+    };
+    options.compose = [daemon](const Json &system, const Json &extra) {
+        return daemon->frontDoor ? daemon->frontDoor->composeMqttTelemetry(system, extra)
+                                 : Json();
+    };
+    options.onCollected = [daemon](const Json &, const Json &extra) {
+        MqttDiscoveryRuntime &runtime = *daemon->discovery;
+        const Json rows = extra["rows"];
+        runtime.options.lgSettings = rows.isArray() ? rows : Json::array();
+        runtime.lgSettingsReady = true;
+        daemon->logger.debug("native MQTT: read " +
+                             std::to_string(runtime.options.lgSettings.size()) +
+                             " LG settings rows");
+        publishMqttDiscoveryIfReady(daemon->discovery, daemon->mqttClient.get(),
+                                    &daemon->logger);
+    };
+    options.onSystemCollected = [daemon](const Json &system) {
+        discoveryFromStats(*daemon, system);
+    };
+    return options;
+}
+
+// The remote's buttons go to Home Assistant as events.
+void setUpRemoteButtons(Daemon &d) {
+    RemoteButtonsReaderOptions options;
+    if (const char *inputDirectory = std::getenv("CLEANTV_REMOTE_INPUT_DIRECTORY")) {
+        options.inputDirectory = inputDirectory;
+        options.sysInputDirectory.clear();
+    }
+    if (const char *devicesPath = std::getenv("CLEANTV_REMOTE_INPUT_DEVICES"))
+        options.inputDevicesPath = devicesPath;
+    if (const char *logPath = std::getenv("CLEANTV_REMOTE_INPUT_LOG"))
+        options.inputLogPath = logPath;
+    Daemon *daemon = &d;
+    d.remoteButtonsReader.reset(new RemoteButtonsReader(
+        [daemon](const RemoteButtonEvent &event) {
+            if (event.type != RemoteButtonEventType::Button || !event.pressed ||
+                !daemon->mqttClient || !daemon->mqttTopics)
+                return;
+            const Json payload = Json::object({{"event_type", Json::text(event.button)},
+                                               {"button", Json::text(event.button)}});
+            (void)daemon->mqttClient->publish(daemon->mqttTopics->eventsButton(),
+                                              payload.dump(), false);
+        },
+        std::move(options)));
+}
+
+void setUpMqtt(Daemon &d) {
+    std::string prefix = d.config["mqtt"]["topicPrefix"].string();
+    if (prefix.empty())
+        prefix = "lgtv";
+    d.mqttTopics.reset(new MqttTopics(prefix));
+    d.mqttClient.reset(new MqttClient(mqttOptions(d.config, prefix)));
+    Daemon *daemon = &d;
+    d.mqttAvailability.reset(new MqttAvailabilityPublisher(
+        *d.mqttTopics, d.mqttPublish(), [daemon](const std::string &payload) {
+            return daemon->mqttClient && daemon->mqttClient->setWill(payload);
+        }));
+    d.discovery = discoveryRuntime(d, prefix);
+    d.mqttPublisher.reset(new MqttStatePublisher(d.stateSubscriptions->cache(), *d.mqttTopics,
+                                                 d.mqttPublish()));
+    d.mqttTelemetryPublisher.reset(new MqttTelemetryPublisher(
+        d.loop, d.stateSubscriptions->cache(), *d.mqttTopics, d.mqttPublish(),
+        telemetryOptions(d), &d.logger));
+    setUpRemoteButtons(d);
+}
+
+void onMqttConnected(Daemon &d) {
+    d.mqttStanding.errorActive.store(false, std::memory_order_release);
+    d.mqttStanding.errorLogged.store(false, std::memory_order_release);
+    Daemon *daemon = &d;
+    const bool queued = d.loop.post([daemon]() {
+        Daemon &d = *daemon;
+        if (!d.mqttClient || !d.mqttPublisher || !d.mqttTelemetryPublisher ||
+            !d.mqttAvailability)
+            return;
+        d.discovery->published = false;
+        publishCachedMqttDiscovery(d.discovery, d.mqttClient.get(), &d.logger);
+        d.mqttAvailability->onConnected();
+        d.mqttStanding.set("connected", "");
+        d.mqttPublisher->publishSnapshot();
+        d.mqttTelemetryPublisher->setConnected(true);
+        publishMqttDiscoveryIfReady(d.discovery, d.mqttClient.get(), &d.logger);
+    });
+    if (!queued)
+        d.logger.warning("native MQTT: could not queue connect snapshot");
+}
+
+void startMqttBridge(Daemon &d) {
+    if (!d.mqttPublisher->start()) {
+        d.logger.warning("native MQTT: state publisher could not start");
+        return;
+    }
+    if (!d.mqttTelemetryPublisher->start())
+        d.logger.warning("native MQTT: telemetry publisher could not start");
+    Daemon *daemon = &d;
+    d.mqttClient->setHandlers(
+        [daemon](const MqttMessage &message) {
+            const std::string prefix = daemon->mqttTopics->commandPrefix();
+            if (daemon->mqttCommandDispatcher &&
+                message.topic.compare(0, prefix.size(), prefix) == 0 &&
+                !daemon->mqttCommandDispatcher->enqueue(message))
+                daemon->logger.warning(
+                    "native MQTT: command queue is full or the message is invalid");
+        },
+        [daemon]() { onMqttConnected(*daemon); },
+        [daemon]() {
+            daemon->mqttTelemetryPublisher->setConnected(false);
+            if (!daemon->mqttStanding.errorActive.load(std::memory_order_acquire))
+                daemon->mqttStanding.set("connecting", "connection dropped, retrying");
+        },
+        [daemon](const std::string &error) {
+            daemon->mqttStanding.errorActive.store(true, std::memory_order_release);
+            daemon->mqttStanding.set("error", error);
+            if (!daemon->mqttStanding.errorLogged.exchange(true, std::memory_order_acq_rel))
+                daemon->logger.warning("native MQTT: " + error);
+        });
+    d.mqttStanding.set("connecting", "");
+    if (!d.mqttClient->start()) {
+        d.mqttStanding.errorActive.store(true, std::memory_order_release);
+        d.mqttStanding.set("error", "client could not start");
+        d.logger.warning("native MQTT: client could not start");
+    } else if (d.remoteButtonsReader && !d.remoteButtonsReader->start()) {
+        d.logger.warning("native MQTT: remote button reader unavailable");
+    }
+}
+
+// On the loop once it runs: with MQTT, the discovery reads first and the state
+// groups after them; then the bridge.
+void startStateAndMqtt(Daemon &d) {
+    if (d.discovery)
+        readDiscoveryInputs(d);
+    else
+        startStateGroups(d);
+    if (d.mqttClient)
+        startMqttBridge(d);
+}
+
+void watchStateChanges(Daemon &d) {
+    Daemon *daemon = &d;
+    d.stateSubscriptions->cache().onChange([daemon](const cleantv::state::Event &event) {
+        Daemon &d = *daemon;
+        if (d.frontDoor)
+            d.frontDoor->expireStats(event.group);
+        const bool systemOn = event.group == "power" && event.key == "systemOn" &&
+                              event.value.isBoolean();
+        // LG's own start-up switches some settings on again.
+        if (systemOn && event.value.boolean())
+            (void)d.loop.submitBlocking([daemon]() {
+                if (daemon->frontDoor)
+                    daemon->frontDoor->reapplyHeldSettings();
+            });
+        if (d.remoteBattery && systemOn)
+            d.remoteBattery->setPowerOn(event.value.boolean());
+        if (d.mqttAvailability && systemOn)
+            d.mqttAvailability->setSystemOn(event.value.boolean());
+    });
+}
+
+void createFrontDoor(Daemon &d) {
+    d.frontDoor.reset(new HttpFrontDoor(
+        d.loaded.config, CLEANTV_SERVER_VERSION, dataDirectory(), d.loaded.path, d.luna,
+        d.children, d.assetsRoot, d.procRoot, d.systemRoot, &d.logger,
+        &d.commandPolicy, d.stateSubscriptions.get(),
+        d.adBlockManager.get(), &d.loop));
+    Daemon *daemon = &d;
+    if (d.mqttClient)
+        d.frontDoor->setMqttStatusProvider(
+            [daemon]() { return daemon->mqttStanding.report(); });
+    if (d.mqttClient) {
+        d.mqttCommandDispatcher.reset(new MqttCommandDispatcher(
+            d.loop, *d.frontDoor, *d.mqttTelemetryPublisher, *d.mqttTopics, d.logger));
+        if (!d.mqttClient->subscribe(d.mqttTopics->commandPrefix() + "#", 0))
+            d.logger.warning("native MQTT: could not subscribe to command topics");
+    }
+}
+
+// Background services held off: retire old entries, bind the stubs of the
+// services switched off, and stop one that came back.
+void startServicesKeeper(Daemon &d) {
+    Daemon *daemon = &d;
+    ServicesKeeperDeps deps;
+    deps.systemRoot = d.systemRoot;
+    deps.dataRoot = dataDirectory();
+    deps.procRoot = d.procRoot;
+    deps.run = [daemon](const std::string &program, const std::vector<std::string> &arguments) {
+        ChildOptions options;
+        options.arguments.push_back(program);
+        options.arguments.insert(options.arguments.end(), arguments.begin(), arguments.end());
+        options.timeout = std::chrono::milliseconds(12000);
+        options.maximumOutputBytes = 16 * 1024;
+        return daemon->children.run(options).succeeded();
+    };
+    deps.bindStubs = [daemon](const cleantv::service::BackgroundServiceInfo &info,
+                              const std::string &id) {
+        std::string error;
+        return daemon->frontDoor && daemon->frontDoor->setServiceStubs(info, id, true, error);
+    };
+    deps.terminate = [](int pid) { (void)kill(pid, SIGTERM); };
+    deps.later = [daemon](std::chrono::milliseconds delay, std::function<void()> task) {
+        (void)daemon->loop.scheduleAfter(delay, std::move(task));
+    };
+    deps.log = [daemon](const std::string &message) { daemon->logger.info(message); };
+    d.servicesKeeper.reset(new ServicesKeeper(std::move(deps)));
+    (void)d.loop.submitBlocking([daemon]() { (void)daemon->servicesKeeper->start(); });
+    const auto enforce = [daemon]() {
+        (void)daemon->loop.submitBlocking(
+            [daemon]() { (void)daemon->servicesKeeper->enforce(); });
+    };
+    (void)d.loop.scheduleAfter(std::chrono::milliseconds(30000), enforce);
+    (void)d.loop.scheduleEvery(std::chrono::minutes(5), enforce);
+}
+
+// FW Block's layers against firmware updates: the full check at start and every
+// 10 minutes, the look for a download every 30 s.
+void startUpdateBlocker(Daemon &d) {
+    Daemon *daemon = &d;
+    UpdateBlockerDeps deps;
+    deps.systemRoot = d.systemRoot;
+    deps.dataRoot = dataDirectory();
+    deps.luna = [daemon](const std::string &uri, const Json &payload) {
+        LunaReply reply;
+        return callAndWait(daemon->luna, uri, payload, reply, std::chrono::seconds(8),
+                           std::chrono::milliseconds(5000))
+            ? reply.response : Json();
+    };
+    deps.run = [daemon](const std::vector<std::string> &arguments) {
+        ChildOptions options;
+        options.arguments = arguments;
+        options.timeout = std::chrono::milliseconds(8000);
+        options.maximumOutputBytes = 16 * 1024;
+        const ChildResult result = daemon->children.run(options);
+        return result.error.empty() && !result.timedOut ? result.exitCode : -1;
+    };
+    deps.blockHosts = [daemon](bool blocked) {
+        return daemon->adBlockManager &&
+               daemon->adBlockManager->setTvUpdatesBlocked(blocked)["ok"].boolean(false);
+    };
+    deps.bindMount = [](const std::string &source, const std::string &target) {
+        return ::mount(source.c_str(), target.c_str(), nullptr, MS_BIND, nullptr) == 0;
+    };
+    deps.unmount = [](const std::string &target) { return ::umount2(target.c_str(), 0) == 0; };
+    deps.now = []() { return static_cast<int64_t>(std::time(nullptr)); };
+    deps.log = [daemon](const std::string &message) { daemon->logger.info(message); };
+    d.updateBlocker.reset(new UpdateBlocker(std::move(deps)));
+    d.frontDoor->setUpdateBlocker(d.updateBlocker.get());
+    const auto check = [daemon]() {
+        (void)daemon->loop.submitBlocking([daemon]() { (void)daemon->updateBlocker->check(); });
+    };
+    check();
+    (void)d.loop.scheduleEvery(std::chrono::minutes(10), check);
+    (void)d.loop.scheduleEvery(std::chrono::seconds(30), [daemon]() {
+        (void)daemon->loop.submitBlocking([daemon]() { daemon->updateBlocker->guard(); });
+    });
+}
+
+// Builds and starts everything the --listen daemon runs, before the loop runs.
+void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
+    d.devtoolsFirewall.reset(new DevtoolsFirewall(d.children, d.systemRoot, d.procRoot,
+                                                  &d.logger));
+    d.adBlockManager.reset(new AdBlockManager(d.loop, d.luna, dataDirectory(), d.systemRoot,
+                                              &d.logger));
+    std::string adBlockError;
+    if (!d.adBlockManager->start(&adBlockError))
+        throw std::runtime_error("could not restore the ad-block hosts table" +
+                                 (adBlockError.empty() ? std::string() : ": " + adBlockError));
+    if (moduleEnabled("CLEANTV_NTP")) {
+        d.ntpClient.reset(new NtpClient(d.loop, d.luna, &d.logger));
+        (void)d.ntpClient->start(d.config);
+    }
+    d.stateSubscriptions.reset(new StateSubscriptions(
+        d.loop, d.luna, cleantv::state::MappingOptions(), &d.logger));
+    if (mqttEnabled)
+        setUpMqtt(d);
+    d.remoteBattery.reset(new RemoteBattery(d.loop, d.luna, dataDirectory(), d.systemRoot,
+                                            &d.logger));
+    watchStateChanges(d);
+    createFrontDoor(d);
+
+    std::string serverError;
+    HttpServerOptions httpOptions;
+    httpOptions.port = static_cast<unsigned short>(d.loaded.config.port);
+    httpOptions.workerCount = 32;
+    Daemon *daemon = &d;
+    if (!d.httpServer.start(
+            httpOptions, [daemon](HttpExchange &exchange) { daemon->frontDoor->handle(exchange); },
+            serverError))
+        throw std::runtime_error("could not start HTTP front door: " + serverError);
+
+    // Settings LG's own start-up switches back on are written off again.
+    (void)d.loop.submitBlocking([daemon]() { daemon->frontDoor->runStartupTasks(); });
+    if (moduleEnabled("CLEANTV_SERVICES"))
+        startServicesKeeper(d);
+    // Developer Mode opens WebAppMgr's DevTools on port 9998 to the whole
+    // network; the rule that closes it is lost at every reboot.
+    const bool debuggerAllowed = d.config["allowNetworkDebugger"].isBoolean() &&
+                                 d.config["allowNetworkDebugger"].boolean();
+    (void)d.loop.submitBlocking([daemon, debuggerAllowed]() {
+        (void)daemon->devtoolsFirewall->setNetworkAllowed(debuggerAllowed);
+    });
+    if (moduleEnabled("CLEANTV_UPDATE_BLOCK"))
+        startUpdateBlocker(d);
+    if (stateEnabled && !d.loop.post([daemon]() { startStateAndMqtt(*daemon); }))
+        throw std::runtime_error("could not schedule native state subscriptions");
+}
+
+// Called every 250 ms once a shutdown is asked for: stops taking MQTT commands,
+// and once the one running has finished, what holds Luna children, then the loop.
+void shutdownStep(Daemon &d) {
+    if (!d.shutdownStarted) {
+        d.shutdownStarted = true;
+        if (d.remoteButtonsReader)
+            d.remoteButtonsReader->stop();
+        if (d.mqttClient)
+            d.mqttClient->stop();
+        if (d.mqttCommandDispatcher)
+            d.mqttCommandDispatcher->stop();
+    }
+    // A command can be waiting for a Luna completion on this loop.
+    if (d.mqttCommandDispatcher && !d.mqttCommandDispatcher->idle())
+        return;
+    // Luna children are cancelled on the loop thread; its worker pool drains
+    // them as the loop stops.
+    if (d.remoteBattery)
+        d.remoteBattery->stop();
+    if (d.adBlockManager)
+        d.adBlockManager->stop();
+    if (d.mqttPublisher)
+        d.mqttPublisher->stop();
+    if (d.mqttTelemetryPublisher)
+        d.mqttTelemetryPublisher->stop();
+    if (d.stateSubscriptions)
+        d.stateSubscriptions->stop();
+    d.loop.stop();
+}
+
+// After the loop has stopped: the threads that run outside it.
+void stopThreads(Daemon &d) {
+    if (d.mqttCommandDispatcher)
+        d.mqttCommandDispatcher->join();
+    if (d.remoteButtonsReader)
+        d.remoteButtonsReader->stop();
+    if (d.mqttClient)
+        d.mqttClient->stop();
+    if (d.mqttPublisher)
+        d.mqttPublisher->stop();
+    if (d.mqttTelemetryPublisher)
+        d.mqttTelemetryPublisher->stop();
+    if (d.ntpClient)
+        d.ntpClient->stop();
+    d.httpServer.stop();
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -525,7 +1032,6 @@ int main(int argc, char **argv) {
         std::string procRoot = "/proc";
         std::string systemRoot = "/";
         size_t workerCount = 8;
-        unsigned cpuWindowMs = 5000;
         bool listen = false;
         bool restoreAdBlock = false;
         for (int index = 1; index < argc; ++index) {
@@ -536,8 +1042,7 @@ int main(int argc, char **argv) {
             }
             if ((argument == "--config" || argument == "--heartbeat" || argument == "--workers" ||
                  argument == "--assets-root" ||
-                 argument == "--proc-root" || argument == "--system-root" ||
-                 argument == "--cpu-window-ms") &&
+                 argument == "--proc-root" || argument == "--system-root") &&
                 index + 1 >= argc)
                 throw std::runtime_error(argument + " requires a value");
             if (argument == "--config")
@@ -552,8 +1057,6 @@ int main(int argc, char **argv) {
                 procRoot = argv[++index];
             else if (argument == "--system-root")
                 systemRoot = argv[++index];
-            else if (argument == "--cpu-window-ms")
-                cpuWindowMs = parseCpuWindow(argv[++index]);
             else if (argument == "--listen")
                 listen = true;
             else if (argument == "--restore-adblock")
@@ -573,17 +1076,7 @@ int main(int argc, char **argv) {
                                          (error.empty() ? std::string() : ": " + error));
             return 0;
         }
-        ConfigLoadResult firstLoad = ConfigLoader::load(configOptions);
-        if (firstLoad.loaded &&
-            migrateLegacyConfig(firstLoad.path, firstLoad.config.document))
-            firstLoad = ConfigLoader::load(configOptions);
-        // The same for the old piccap.enabled, which became an entity setting.
-        if (firstLoad.loaded) {
-            const Json piccapChange = service::piccapConfigMigration(firstLoad.config.document);
-            if (piccapChange.isObject() && ConfigStore(firstLoad.path).setTopLevel(piccapChange))
-                firstLoad = ConfigLoader::load(configOptions);
-        }
-        const ConfigLoadResult loaded = std::move(firstLoad);
+        const ConfigLoadResult loaded = ConfigLoader::load(configOptions);
         const char *supervisedValue = std::getenv("CLEANTV_SUPERVISED");
         const bool supervised = supervisedValue && std::string(supervisedValue) == "1";
         const pid_t supervisorPid = getppid();
@@ -598,6 +1091,10 @@ int main(int argc, char **argv) {
         // MQTT publishes the live state, so it needs the state subscriptions.
         const bool mqttEnabled = mqttRequested && stateEnabled &&
             mqttConfigured(loaded.config.document);
+        // Only MQTT switched on without a broker is worth a warning.
+        if (listen && mqttRequested && stateEnabled && !mqttEnabled &&
+            loaded.config.document["mqtt"]["enabled"].boolean())
+            logger.warning("MQTT requires an enabled broker with a host");
 
         // Each live Luna subscription holds a worker for as long as it runs: eight
         // of them with the state groups on, and a one-shot call queued behind a
@@ -630,935 +1127,21 @@ int main(int argc, char **argv) {
             luna.useBus(LunaBus::start(&logger));
         CommandPolicyExecutor commandPolicy(luna, &logger);
         Heartbeat heartbeat(loop, heartbeatPath);
-        std::unique_ptr<StateSubscriptions> stateSubscriptions;
-        std::unique_ptr<MqttClient> mqttClient;
-        std::unique_ptr<MqttTopics> mqttTopics;
-        std::unique_ptr<MqttStatePublisher> mqttPublisher;
-        std::unique_ptr<MqttTelemetryPublisher> mqttTelemetryPublisher;
-        std::unique_ptr<MqttAvailabilityPublisher> mqttAvailability;
-        std::unique_ptr<RemoteButtonsReader> remoteButtonsReader;
-        std::unique_ptr<MqttCommandDispatcher> mqttCommandDispatcher;
-        const std::shared_ptr<std::atomic<bool>> mqttErrorLogged =
-            std::make_shared<std::atomic<bool>>(false);
-        std::unique_ptr<service::HistoryRecorder> historyRecorder;
-        std::unique_ptr<SyslogForwarder> syslogForwarder;
-        std::unique_ptr<NtpClient> ntpClient;
-        std::unique_ptr<RemoteBattery> remoteBattery;
-        std::unique_ptr<AdBlockManager> adBlockManager;
-        std::unique_ptr<DevtoolsFirewall> devtoolsFirewall;
-        std::unique_ptr<ServicesKeeper> servicesKeeper;
-        std::unique_ptr<UpdateBlocker> updateBlocker;
-        std::function<Json()> mqttStandingProvider;
-        std::unique_ptr<HttpFrontDoor> frontDoor;
-        HttpServer httpServer;
+        Daemon daemon(loop, luna, children, commandPolicy, logger, loaded);
+        daemon.systemRoot = systemRoot;
+        daemon.procRoot = procRoot;
+        daemon.assetsRoot = assetsRoot;
         if (listen) {
-            devtoolsFirewall.reset(new DevtoolsFirewall(children, systemRoot,
-                                                         procRoot, &logger));
-            adBlockManager.reset(new AdBlockManager(loop, luna, dataDirectory(),
-                                                     systemRoot, &logger));
-            std::string adBlockError;
-            if (!adBlockManager->start(&adBlockError))
-                throw std::runtime_error("could not restore the ad-block hosts table" +
-                                         (adBlockError.empty() ? std::string()
-                                                               : ": " + adBlockError));
-            const std::shared_ptr<std::atomic<long long>> mqttLastPublishMs =
-                std::make_shared<std::atomic<long long>>(0);
-            const std::shared_ptr<std::atomic<bool>> mqttErrorActive =
-                std::make_shared<std::atomic<bool>>(false);
-            // Where the bridge stands, for /api/settings.
-            struct MqttStanding {
-                std::mutex mutex;
-                std::string state = "disabled";
-                std::string detail;
-                long long sinceMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::system_clock::now().time_since_epoch()).count();
-            };
-            const std::shared_ptr<MqttStanding> mqttStanding = std::make_shared<MqttStanding>();
-            mqttStandingProvider = [mqttStanding, mqttLastPublishMs, &mqttClient]() {
-                Json standing = Json::object();
-                {
-                    std::lock_guard<std::mutex> lock(mqttStanding->mutex);
-                    standing.set("state", Json::text(mqttStanding->state));
-                    standing.set("detail", Json::text(mqttStanding->detail));
-                    standing.set("sinceMs", Json::numeric(static_cast<double>(mqttStanding->sinceMs)));
-                }
-                standing.set("lastPublishMs", Json::numeric(static_cast<double>(
-                    mqttLastPublishMs->load(std::memory_order_acquire))));
-                standing.set("latencyMs", Json::numeric(static_cast<double>(
-                    mqttClient ? mqttClient->latencyMilliseconds() : -1)));
-                return standing;
-            };
-            const std::function<void(const std::string &, const std::string &)>
-                updateMqttStatus = [mqttStanding](
-                        const std::string &state, const std::string &detail) {
-                    std::lock_guard<std::mutex> lock(mqttStanding->mutex);
-                    if (mqttStanding->state != state)
-                        mqttStanding->sinceMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                            std::chrono::system_clock::now().time_since_epoch()).count();
-                    mqttStanding->state = state;
-                    mqttStanding->detail = detail;
-                };
-            if (moduleEnabled("CLEANTV_SYSLOG")) {
-                SyslogForwarderOptions syslogOptions;
-                syslogOptions.procRoot = procRoot;
-                syslogForwarder.reset(new SyslogForwarder(
-                    loaded.config.document, children, &logger, std::move(syslogOptions)));
-                if (syslogForwarder->start()) {
-                    const std::string configuredName = loaded.config.document["device"]["name"].string();
-                    const std::string configuredSyslogHostname =
-                        loaded.config.document["syslog"]["hostname"].string();
-                    if (configuredSyslogHostname.empty() &&
-                        (configuredName.empty() || configuredName == "LG webOS TV" ||
-                         configuredName == "LG OLED B8 TV")) {
-                        Json properties = Json::object();
-                        Json keys = Json::array();
-                        keys.add(Json::text("modelName"));
-                        properties.set("keys", keys);
-                        (void)luna.call(
-                            "com.webos.service.tv.systemproperty/getSystemProperties", properties,
-                            [&syslogForwarder, configuredName](const LunaReply &reply) {
-                                const std::string model = reply.response["modelName"].string();
-                                if (syslogForwarder)
-                                    syslogForwarder->setHostname(
-                                        model.empty()
-                                            ? (configuredName.empty() ? "LG webOS TV" : configuredName)
-                                            : "LG " + model);
-                            });
-                    }
-                }
-            }
-            if (moduleEnabled("CLEANTV_NTP")) {
-                ntpClient.reset(new NtpClient(loop, luna, &logger));
-                (void)ntpClient->watchConfig(loaded.path, loaded.config.document);
-            }
-            stateSubscriptions.reset(new StateSubscriptions(
-                loop, luna, state::MappingOptions(), &logger));
-            std::shared_ptr<MqttDiscoveryRuntime> mqttDiscovery;
-            // Only MQTT switched on without a broker is worth a warning.
-            if (mqttRequested && stateEnabled && !mqttEnabled &&
-                loaded.config.document["mqtt"]["enabled"].boolean())
-                logger.warning("MQTT requires an enabled broker with a host");
-            if (mqttEnabled) {
-                const Json mqttConfig = loaded.config.document["mqtt"];
-                std::string prefix = mqttConfig["topicPrefix"].string();
-                if (prefix.empty()) prefix = "lgtv";
-                mqttTopics.reset(new MqttTopics(prefix));
-                mqttClient.reset(new MqttClient(
-                    mqttOptions(loaded.config.document, prefix)));
-                mqttAvailability.reset(new MqttAvailabilityPublisher(
-                    *mqttTopics,
-                    [&mqttClient](const std::string &topic,
-                                        const std::string &payload, bool retained) {
-                        return mqttClient &&
-                               mqttClient->publish(topic, payload, retained);
-                    },
-                    [&mqttClient](const std::string &payload) {
-                        return mqttClient && mqttClient->setWill(payload);
-                    }));
-                mqttDiscovery = std::make_shared<MqttDiscoveryRuntime>();
-                mqttDiscovery->cachePath = dataDirectory() + "/discovery.json";
-                HaDiscoveryOptions &discoveryOptions = mqttDiscovery->options;
-                discoveryOptions.topicPrefix = prefix;
-                discoveryOptions.discoveryPrefix =
-                    mqttConfig["discoveryPrefix"].string();
-                if (discoveryOptions.discoveryPrefix.empty())
-                    discoveryOptions.discoveryPrefix = "homeassistant";
-                std::string deviceId = loaded.config.document["device"]["id"].string();
-                if (deviceId.empty()) deviceId = "lg_b8_tv";
-                discoveryOptions.deviceId = deviceId;
-                discoveryOptions.allowPower = loaded.config.allowPower;
-                discoveryOptions.serverVersion = CLEANTV_SERVER_VERSION;
-                // The PicCap switch waits for PicCap to answer (piccapPresent below).
-                discoveryOptions.piccap = false;
-                discoveryOptions.applyCapabilities = true;
-                mqttDiscovery->isOled = mqttIsOled(
-                    loaded.config.document, systemRoot);
-                discoveryOptions.installedApps = Json::array();
-                discoveryOptions.inputs = Json::array();
-                discoveryOptions.pictureModes = Json::array();
-                const Json configuredDevice = loaded.config.document["device"];
-                discoveryOptions.device = Json::object();
-                for (const char *key : {"name", "model", "manufacturer", "sw_version"}) {
-                    const Json value = configuredDevice[key];
-                    if (value.isString() && !value.string().empty())
-                        discoveryOptions.device.set(key, value);
-                }
-                mqttPublisher.reset(new MqttStatePublisher(
-                    loop, stateSubscriptions->cache(), *mqttTopics,
-                    [&mqttClient](const std::string &topic,
-                                       const std::string &payload, bool retained) {
-                        return mqttClient &&
-                               mqttClient->publish(topic, payload, retained);
-                    }));
-                MqttTelemetryOptions telemetryOptions;
-                telemetryOptions.systemRoot = systemRoot;
-                telemetryOptions.dataRoot = dataDirectory();
-                double telemetryInterval = mqttConfig["telemetryIntervalMs"].number(30000);
-                if (!std::isfinite(telemetryInterval) || telemetryInterval < 1000 ||
-                    telemetryInterval > 3600000)
-                    telemetryInterval = 30000;
-                telemetryOptions.intervalMs = static_cast<unsigned>(telemetryInterval);
-                telemetryOptions.onPublished = [mqttLastPublishMs,
-                    updateMqttStatus]() {
-                    const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::system_clock::now().time_since_epoch()).count();
-                    mqttLastPublishMs->store(nowMs, std::memory_order_release);
-                    updateMqttStatus("connected", "");
-                };
-                telemetryOptions.collectExtra = [&frontDoor]() {
-                    return frontDoor ? frontDoor->collectMqttLgSettings() : Json::object();
-                };
-                // Telemetry is the whole stats read, not the live state and the
-                // system snapshot alone.
-                // Whether PicCap answered, for the discovery of its switch.
-                const std::shared_ptr<std::atomic<bool>> piccapPresent =
-                    std::make_shared<std::atomic<bool>>(false);
-                telemetryOptions.composeFull = [&frontDoor, &mqttClient, piccapPresent,
-                                                piccapTopic = mqttTopics->state("piccap/power")](
-                    const Json &system, const Json &extra) {
-                    Json payload = frontDoor ? frontDoor->composeMqttTelemetry(system, extra) : Json();
-                    if (!payload.valid())
-                        return payload;
-                    // The PicCap switch reads its own retained topic: ON or OFF while
-                    // PicCap answers, and cleared once it stops.
-                    const bool present = payload["piccap"].isObject();
-                    const bool was = piccapPresent->exchange(present);
-                    if (mqttClient && (present || was))
-                        (void)mqttClient->publish(
-                            piccapTopic,
-                            present ? (payload["piccap"]["power"].boolean() ? "ON" : "OFF") : "",
-                            true);
-                    return payload;
-                };
-                telemetryOptions.onCollected = [mqttDiscovery,
-                    &mqttClient, &logger](const Json &, const Json &extra) {
-                    if (!mqttDiscovery)
-                        return;
-                    const Json rows = extra["rows"];
-                    mqttDiscovery->options.lgSettings = rows.isArray()
-                        ? rows : Json::array();
-                    mqttDiscovery->lgSettingsReady = true;
-                    logger.debug("native MQTT: read " +
-                        std::to_string(mqttDiscovery->options.lgSettings.size()) +
-                        " LG settings rows");
-                    publishMqttDiscoveryIfReady(
-                        mqttDiscovery, mqttClient.get(), &logger);
-                };
-                const Json configuredMqttEntities = mqttConfig["entities"];
-                const std::string dataRoot = dataDirectory();
-                telemetryOptions.onSystemCollected = [piccapPresent, mqttDiscovery,
-                    &mqttClient, &logger, &historyRecorder, &frontDoor,
-                    configuredMqttEntities,
-                    configDocument = loaded.config.document,
-                    systemRoot, dataRoot](const Json &system) {
-                    if (!mqttDiscovery)
-                        return;
-                    mqttObserveHdmiFacts(system, dataRoot);
-                    const bool watchHistory = historyRecorder &&
-                        historyRecorder->status()["running"].boolean();
-                    mqttDiscovery->isOled = mqttIsOled(
-                        configDocument, systemRoot,
-                        mqttDiscovery->detectedModel);
-                    // The network address goes into the device's own record, where
-                    // Home Assistant shows it and its Wake-on-LAN integration can
-                    // take it from: the one way to reach the TV once it is asleep.
-                    const Json mac = system["net"]["mac"];
-                    if (mac.isString() && !mac.string().empty() &&
-                        !mqttDiscovery->options.device.has("connections")) {
-                        Json pair = Json::array();
-                        pair.add(Json::text("mac"));
-                        pair.add(mac);
-                        Json connections = Json::array();
-                        connections.add(pair);
-                        mqttDiscovery->options.device.set("connections", connections);
-                    }
-                    // What the stats read found, as the server's discovery takes it
-                    // from its own: the TV's model and firmware, the picture modes
-                    // and sound outputs it offers now. The reads made at start stand
-                    // until a collection has run.
-                    const Json inputs = frontDoor ? frontDoor->mqttDiscoveryInputs() : Json();
-                    if (inputs.isObject()) {
-                        for (const char *key : {"model", "sw_version", "hw_version"}) {
-                            const Json value = inputs["device"][key];
-                            if (value.isString() && !value.string().empty())
-                                mqttDiscovery->options.device.set(key, value);
-                        }
-                        if (inputs["pictureModes"].size() > 0)
-                            mqttDiscovery->options.pictureModes = inputs["pictureModes"];
-                        if (inputs["soundOutputs"].size() > 0)
-                            mqttDiscovery->options.soundOutputs = inputs["soundOutputs"];
-                        // The Input select follows apps installed and devices plugged in.
-                        if (inputs["apps"].size() > 0)
-                            mqttDiscovery->options.installedApps = inputs["apps"];
-                        if (inputs["inputs"].size() > 0)
-                            mqttDiscovery->options.inputs = inputs["inputs"];
-                        mqttDiscovery->collectorInputs = true;
-                    }
-                    // The PicCap switch exists once the app answers.
-                    mqttDiscovery->options.piccap = piccapPresent->load();
-                    mqttDiscovery->options.capabilities =
-                        mqttDiscoveryCapabilities(
-                            configuredMqttEntities, system,
-                            mqttDiscovery->probedCapabilities,
-                            dataRoot, RemoteButtonsReader::isSupported(),
-                            watchHistory, mqttDiscovery->isOled);
-                    mqttDiscovery->capabilitiesReady = true;
-                    publishMqttDiscoveryIfReady(
-                        mqttDiscovery, mqttClient.get(), &logger);
-                };
-                mqttTelemetryPublisher.reset(new MqttTelemetryPublisher(
-                    loop, stateSubscriptions->cache(), *mqttTopics,
-                    [&mqttClient](const std::string &topic,
-                                       const std::string &payload, bool retained) {
-                        return mqttClient &&
-                               mqttClient->publish(topic, payload, retained);
-                    }, std::move(telemetryOptions), &logger));
-                Json telemetryBase = Json::object();
-                telemetryBase.set("tvwebVersion", Json::text(CLEANTV_SERVER_VERSION));
-                Json telemetryDevice = Json::object();
-                telemetryDevice.set("id", configuredDevice["id"].isString()
-                    ? configuredDevice["id"] : Json::text("lg_tv"));
-                telemetryDevice.set("name", configuredDevice["name"].isString()
-                    ? configuredDevice["name"] : Json::text("LG webOS TV"));
-                telemetryDevice.set("model", configuredDevice["model"].isString()
-                    ? configuredDevice["model"] : Json::text("webOS TV"));
-                telemetryBase.set("device", telemetryDevice);
-                mqttTelemetryPublisher->setBase(telemetryBase);
-            }
-            // The remote's buttons go to Home Assistant as events.
-            if (mqttEnabled) {
-                RemoteButtonsReaderOptions remoteOptions;
-                const char *inputDirectory = std::getenv("CLEANTV_REMOTE_INPUT_DIRECTORY");
-                const char *inputDevicesPath = std::getenv("CLEANTV_REMOTE_INPUT_DEVICES");
-                const char *inputLogPath = std::getenv("CLEANTV_REMOTE_INPUT_LOG");
-                if (inputDirectory) {
-                    remoteOptions.inputDirectory = inputDirectory;
-                    remoteOptions.sysInputDirectory.clear();
-                }
-                if (inputDevicesPath) remoteOptions.inputDevicesPath = inputDevicesPath;
-                if (inputLogPath) remoteOptions.inputLogPath = inputLogPath;
-                remoteButtonsReader.reset(new RemoteButtonsReader(
-                    [&mqttClient, &mqttTopics](const RemoteButtonEvent &event) {
-                        if (event.type != RemoteButtonEventType::Button ||
-                            !event.pressed || !mqttClient || !mqttTopics)
-                            return;
-                        Json payload = Json::object();
-                        payload.set("event_type", Json::text(event.button));
-                        payload.set("button", Json::text(event.button));
-                        (void)mqttClient->publish(
-                            mqttTopics->eventsButton(), payload.dump(), false);
-                    }, std::move(remoteOptions)));
-            }
-            remoteBattery.reset(new RemoteBattery(loop, luna, dataDirectory(), systemRoot,
-                                                  &logger));
-            if (moduleEnabled("CLEANTV_HISTORY")) {
-                service::HistoryRecorderOptions historyOptions;
-                historyOptions.directory = dataDirectory() + "/history";
-                historyOptions.enabled = loaded.config.document["history"]["enabled"].boolean();
-                historyRecorder.reset(new service::HistoryRecorder(std::move(historyOptions)));
-            }
-            stateSubscriptions->cache().onChange(
-                [&syslogForwarder, &stateSubscriptions, &historyRecorder,
-                 &remoteBattery, &frontDoor, &loop, &mqttAvailability](
-                    const state::Event &event) {
-                if (frontDoor) frontDoor->expireStats(event.group);
-                // LG's own start-up switches some settings on again.
-                if (event.group == "power" && event.key == "systemOn" &&
-                    event.value.isBoolean() && event.value.boolean())
-                    (void)loop.submitBlocking([&frontDoor]() {
-                        if (frontDoor) frontDoor->reapplyHeldSettings();
-                    });
-                if (syslogForwarder && event.group == "power" && event.key == "state")
-                    syslogForwarder->flush();
-                if (historyRecorder && stateSubscriptions)
-                    historyRecorder->observe(event, stateSubscriptions->snapshot());
-                if (remoteBattery && event.group == "power" && event.key == "systemOn" &&
-                    event.value.isBoolean())
-                    remoteBattery->setPowerOn(event.value.boolean());
-                if (mqttAvailability && event.group == "power" &&
-                    event.key == "systemOn" && event.value.isBoolean())
-                    mqttAvailability->setSystemOn(event.value.boolean());
-            });
-            frontDoor.reset(new HttpFrontDoor(loaded.config, CLEANTV_SERVER_VERSION,
-                                              dataDirectory(), loaded.path, luna, children, assetsRoot, procRoot, systemRoot,
-                                              cpuWindowMs, &logger, historyRecorder.get(),
-                                              &commandPolicy, stateSubscriptions.get(),
-                                              adBlockManager.get(), devtoolsFirewall.get(),
-                                              &loop));
-            if (mqttEnabled)
-                frontDoor->setMqttStatusProvider(mqttStandingProvider);
-            // Only a forwarder that exists has a status to report, and the
-            // Server tab's NTP save waits only on a client that is running.
-            frontDoor->setStatusProviders(
-                ntpClient ? std::function<Json()>([&ntpClient]() { return ntpClient->status(); })
-                          : std::function<Json()>(),
-                syslogForwarder
-                    ? std::function<Json()>([&syslogForwarder]() { return syslogForwarder->status(); })
-                    : std::function<Json()>());
-
-            if (mqttClient && mqttTopics && mqttTelemetryPublisher) {
-                mqttCommandDispatcher.reset(new MqttCommandDispatcher(
-                    loop, *frontDoor, *mqttTelemetryPublisher,
-                    *mqttTopics, logger));
-                if (!mqttClient->subscribe(
-                        mqttTopics->commandPrefix() + "#", 0))
-                    logger.warning("native MQTT: could not subscribe to command topics");
-            }
-
-            std::string serverError;
-            HttpServerOptions httpOptions;
-            // Only the TV app on the TV itself talks to the server (no token).
-            httpOptions.host = "127.0.0.1";
-            httpOptions.port = static_cast<unsigned short>(loaded.config.port);
-            httpOptions.workerCount = 32;
-            if (!httpServer.start(
-                    httpOptions,
-                    [&frontDoor](HttpExchange &exchange) { frontDoor->handle(exchange); },
-                    serverError))
-                throw std::runtime_error("could not start HTTP front door: " + serverError);
+            startModules(daemon, mqttEnabled, stateEnabled);
             logger.info("startup: HTTP front door listening " + sinceStart() + " after main()");
-            if (httpServer.usingIpv4Fallback())
-                logger.warning("HTTP dual-stack listener unavailable; using IPv4-only fallback");
-
-            // Settings LG's own start-up switches back on are written off again.
-            (void)loop.submitBlocking([&frontDoor]() {
-                if (frontDoor) frontDoor->runStartupTasks();
-            });
-            // Background services held off: retire old entries, bind the stubs
-            // of the services switched off, and stop one that came back.
-            if (moduleEnabled("CLEANTV_SERVICES")) {
-                ServicesKeeperDeps keeperDeps;
-                keeperDeps.systemRoot = systemRoot;
-                keeperDeps.dataRoot = dataDirectory();
-                keeperDeps.procRoot = procRoot;
-                keeperDeps.run = [&children](const std::string &program,
-                                             const std::vector<std::string> &arguments) {
-                    ChildOptions options;
-                    options.arguments.push_back(program);
-                    options.arguments.insert(options.arguments.end(), arguments.begin(),
-                                             arguments.end());
-                    options.timeout = std::chrono::milliseconds(12000);
-                    options.maximumOutputBytes = 16 * 1024;
-                    return children.run(options).succeeded();
-                };
-                keeperDeps.bindStubs = [&frontDoor](const service::BackgroundServiceInfo &info,
-                                                    const std::string &id) {
-                    std::string error;
-                    return frontDoor && frontDoor->setServiceStubs(info, id, true, error);
-                };
-                keeperDeps.terminate = [](int pid) { (void)kill(pid, SIGTERM); };
-                keeperDeps.later = [&loop](std::chrono::milliseconds delay,
-                                           std::function<void()> task) {
-                    (void)loop.scheduleAfter(delay, std::move(task));
-                };
-                keeperDeps.log = [&logger](const std::string &message) { logger.info(message); };
-                servicesKeeper.reset(new ServicesKeeper(std::move(keeperDeps)));
-                (void)loop.submitBlocking([&servicesKeeper]() { (void)servicesKeeper->start(); });
-                const auto enforce = [&loop, &servicesKeeper]() {
-                    (void)loop.submitBlocking([&servicesKeeper]() { (void)servicesKeeper->enforce(); });
-                };
-                (void)loop.scheduleAfter(std::chrono::milliseconds(30000), enforce);
-                (void)loop.scheduleEvery(std::chrono::minutes(5), enforce);
-            }
-            // Developer Mode opens WebAppMgr's DevTools on port 9998 to the
-            // whole network; the rule that closes it is lost at every reboot.
-            if (devtoolsFirewall) {
-                const bool debuggerAllowed = loaded.config.document["allowNetworkDebugger"].isBoolean() &&
-                                             loaded.config.document["allowNetworkDebugger"].boolean();
-                (void)loop.submitBlocking([&devtoolsFirewall, debuggerAllowed]() {
-                    (void)devtoolsFirewall->setNetworkAllowed(debuggerAllowed);
-                });
-            }
-            // FW Block's layers against firmware updates: the full check at
-            // start and every 10 minutes, the look for a download every 30 s.
-            if (moduleEnabled("CLEANTV_UPDATE_BLOCK")) {
-                UpdateBlockerDeps updateDeps;
-                updateDeps.systemRoot = systemRoot;
-                updateDeps.dataRoot = dataDirectory();
-                updateDeps.luna = [&luna](const std::string &uri, const Json &payload) {
-                    struct Reply {
-                        std::mutex mutex;
-                        std::condition_variable done;
-                        bool complete = false;
-                        Json response;
-                    };
-                    const std::shared_ptr<Reply> reply = std::make_shared<Reply>();
-                    if (!luna.call(uri, payload, [reply](const LunaReply &value) {
-                            std::lock_guard<std::mutex> lock(reply->mutex);
-                            if (value.error.empty()) reply->response = value.response;
-                            reply->complete = true;
-                            reply->done.notify_one();
-                        }, "", false, std::chrono::milliseconds(5000)))
-                        return Json();
-                    std::unique_lock<std::mutex> lock(reply->mutex);
-                    if (!reply->done.wait_for(lock, std::chrono::seconds(8),
-                                              [&reply] { return reply->complete; }))
-                        return Json();
-                    return reply->response;
-                };
-                updateDeps.run = [&children](const std::vector<std::string> &arguments) {
-                    ChildOptions options;
-                    options.arguments = arguments;
-                    options.timeout = std::chrono::milliseconds(8000);
-                    options.maximumOutputBytes = 16 * 1024;
-                    const ChildResult result = children.run(options);
-                    return result.error.empty() && !result.timedOut ? result.exitCode : -1;
-                };
-                updateDeps.blockHosts = [&adBlockManager](bool blocked) {
-                    return adBlockManager &&
-                           adBlockManager->setTvUpdatesBlocked(blocked)["ok"].boolean(false);
-                };
-                updateDeps.bindMount = [](const std::string &source, const std::string &target) {
-                    return ::mount(source.c_str(), target.c_str(), nullptr, MS_BIND, nullptr) == 0;
-                };
-                updateDeps.unmount = [](const std::string &target) {
-                    return ::umount2(target.c_str(), 0) == 0;
-                };
-                updateDeps.now = []() { return static_cast<int64_t>(std::time(nullptr)); };
-                updateDeps.log = [&logger](const std::string &message) { logger.info(message); };
-                updateBlocker.reset(new UpdateBlocker(std::move(updateDeps)));
-                frontDoor->setUpdateBlocker(updateBlocker.get());
-                const auto updateCheck = [&loop, &updateBlocker]() {
-                    (void)loop.submitBlocking([&updateBlocker]() { (void)updateBlocker->check(); });
-                };
-                updateCheck();
-                (void)loop.scheduleEvery(std::chrono::minutes(10), updateCheck);
-                (void)loop.scheduleEvery(std::chrono::seconds(30), [&loop, &updateBlocker]() {
-                    (void)loop.submitBlocking([&updateBlocker]() { updateBlocker->guard(); });
-                });
-            }
-            if (stateEnabled) {
-                if (!loop.post([&loop, &luna, &stateSubscriptions, &historyRecorder, &remoteBattery,
-                                &mqttClient, &mqttAvailability,
-                                &mqttTopics, &mqttPublisher,
-                                &mqttTelemetryPublisher,
-                                &remoteButtonsReader, &mqttCommandDispatcher,
-                                &mqttErrorLogged,
-                                mqttLastPublishMs, mqttErrorActive,
-                                updateMqttStatus,
-                                &logger,
-                                mqttDiscovery]() {
-                        std::unique_ptr<StateSubscriptions> *subscriptionsRef =
-                            &stateSubscriptions;
-                        std::unique_ptr<RemoteBattery> *batteryRef = &remoteBattery;
-                        std::unique_ptr<service::HistoryRecorder> *historyRef =
-                            &historyRecorder;
-                        Logger *loggerRef = &logger;
-                        const std::shared_ptr<bool> stateGroupsStarted =
-                            std::make_shared<bool>(false);
-                        const std::shared_ptr<std::function<void()>> startStateGroups =
-                            std::make_shared<std::function<void()>>();
-                        *startStateGroups = [subscriptionsRef, batteryRef, historyRef,
-                                             loggerRef,
-                                             stateGroupsStarted]() {
-                            if (*stateGroupsStarted)
-                                return;
-                            *stateGroupsStarted = true;
-                            if (!*subscriptionsRef || !(*subscriptionsRef)->start())
-                                return;
-                            if (*batteryRef && !(*batteryRef)->start())
-                                loggerRef->warning(
-                                    "remote battery: could not start native poller");
-                            if (*historyRef)
-                                (*historyRef)->start((*subscriptionsRef)->snapshot());
-                        };
-                        if (mqttDiscovery) {
-                            mqttDiscovery->pendingInputs = 11;
-                            const auto finishInput = [mqttDiscovery,
-                                                      &mqttClient, &logger,
-                                                      startStateGroups](
-                                                          const std::string &label) {
-                                if (mqttDiscovery->pendingInputs > 0)
-                                    --mqttDiscovery->pendingInputs;
-                                logger.debug("native MQTT: read " + label);
-                                if (mqttDiscovery->pendingInputs == 0) {
-                                    if (!mqttDiscovery->collectorInputs) {
-                                        mqttDiscovery->options.soundOutputs =
-                                            service::offeredSoundOutputs(
-                                                mqttDiscovery->soundOutputValues,
-                                                mqttDiscovery->soundOutputConfigs,
-                                                mqttDiscovery->currentSoundOutput);
-                                        logger.debug("native MQTT: read " +
-                                            std::to_string(mqttDiscovery->options.soundOutputs.size()) +
-                                            " available sound outputs");
-                                    }
-                                    (*startStateGroups)();
-                                }
-                                publishMqttDiscoveryIfReady(
-                                    mqttDiscovery, mqttClient.get(), &logger);
-                            };
-                            const auto completeApps = [mqttDiscovery,
-                                                       finishInput](const Json &apps) {
-                                mqttDiscovery->options.installedApps = apps;
-                                finishInput("" + std::to_string(apps.size()) +
-                                            " installed apps");
-                            };
-                            const bool appsQueued = luna.call(
-                                "com.webos.applicationManager/listApps", Json::object(),
-                                [&luna, completeApps](const LunaReply &reply) {
-                                    const Json apps = mqttDiscoveryInstalledApps(reply.response);
-                                    if (apps.size() == 0) {
-                                        if (luna.call(
-                                                "com.webos.applicationManager/listLaunchPoints",
-                                                Json::object(),
-                                                [completeApps](const LunaReply &fallback) {
-                                                    completeApps(mqttDiscoveryInstalledApps(
-                                                        fallback.response));
-                                                }))
-                                            return;
-                                    }
-                                    completeApps(apps);
-                                });
-                            if (!appsQueued) {
-                                logger.warning(
-                                    "native MQTT: installed-app read was not queued");
-                                completeApps(Json::array());
-                            }
-
-                            const bool portsQueued = luna.call(
-                                "com.webos.service.eim/getAllInputStatus", Json::object(),
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    if (!mqttDiscovery->collectorInputs)
-                                        mqttDiscovery->options.inputs =
-                                            service::inputSourcePorts(reply.response["devices"]);
-                                    finishInput("" + std::to_string(
-                                        mqttDiscovery->options.inputs.size()) + " inputs");
-                                });
-                            if (!portsQueued) {
-                                logger.warning("native MQTT: input read was not queued");
-                                finishInput("inputs unavailable");
-                            }
-
-                            Json pictureRequest = Json::object();
-                            pictureRequest.set("category", Json::text("picture"));
-                            pictureRequest.set("key", Json::text("pictureMode"));
-                            const bool pictureQueued = luna.call(
-                                "com.webos.service.settings/getSystemSettingValues",
-                                pictureRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    if (!mqttDiscovery->collectorInputs)
-                                        mqttDiscovery->options.pictureModes =
-                                            mqttDiscoveryPictureModes(reply.response);
-                                    finishInput("" + std::to_string(
-                                        mqttDiscovery->options.pictureModes.size()) +
-                                        " picture modes");
-                                });
-                            if (!pictureQueued) {
-                                logger.warning(
-                                    "native MQTT: picture-mode read was not queued");
-                                mqttDiscovery->options.pictureModes = Json::array();
-                                finishInput("picture modes unavailable");
-                            }
-
-                            Json soundValuesRequest = Json::object();
-                            soundValuesRequest.set("category", Json::text("sound"));
-                            soundValuesRequest.set("key", Json::text("soundOutput"));
-                            const bool soundValuesQueued = luna.call(
-                                "com.webos.service.settings/getSystemSettingValues",
-                                soundValuesRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    const Json values = reply.response["values"]["arrayExt"];
-                                    mqttDiscovery->soundOutputValues = values.isArray()
-                                        ? values : Json::array();
-                                    finishInput("sound output choices");
-                                });
-                            if (!soundValuesQueued) {
-                                logger.warning(
-                                    "native MQTT: sound output choices were not queued");
-                                mqttDiscovery->soundOutputValues = Json::array();
-                                finishInput("sound output choices unavailable");
-                            }
-
-                            Json soundConfigRequest = Json::object();
-                            Json soundConfigNames = Json::array();
-                            for (const std::string &name : service::soundOutputConfigNames())
-                                soundConfigNames.add(Json::text(name));
-                            soundConfigRequest.set("configNames", soundConfigNames);
-                            const bool soundConfigQueued = luna.call(
-                                "com.webos.service.config/getConfigs", soundConfigRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    const Json configs = reply.response["configs"];
-                                    mqttDiscovery->soundOutputConfigs =
-                                        configs.isObject() ? configs : Json::object();
-                                    finishInput("sound output model capabilities");
-                                });
-                            if (!soundConfigQueued) {
-                                logger.warning(
-                                    "native MQTT: sound output model read was not queued");
-                                mqttDiscovery->soundOutputConfigs = Json::object();
-                                finishInput("sound output model unavailable");
-                            }
-
-                            Json currentSoundRequest = Json::object();
-                            currentSoundRequest.set("category", Json::text("sound"));
-                            const bool currentSoundQueued = luna.call(
-                                "com.webos.service.settings/getSystemSettings",
-                                currentSoundRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    mqttDiscovery->currentSoundOutput =
-                                        reply.response["settings"]["soundOutput"].string();
-                                    finishInput("current sound output");
-                                });
-                            if (!currentSoundQueued) {
-                                logger.warning(
-                                    "native MQTT: current sound output read was not queued");
-                                mqttDiscovery->currentSoundOutput.clear();
-                                finishInput("current sound output unavailable");
-                            }
-                            Json propertiesRequest = Json::object();
-                            Json propertyKeys = Json::array();
-                            propertyKeys.add(Json::text("tv.model.logoLight"));
-                            propertyKeys.add(Json::text("modelName"));
-                            propertiesRequest.set("keys", propertyKeys);
-                            const bool propertiesQueued = luna.call(
-                                "com.webos.service.tv.systemproperty/getSystemProperties",
-                                propertiesRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    const Json properties = reply.response;
-                                    const Json logo = properties["tv.model.logoLight"];
-                                    mqttDiscovery->probedCapabilities.set(
-                                        "hasLogoLight",
-                                        Json::flag(logo.isBoolean() && logo.boolean()));
-                                    if (properties["modelName"].isString())
-                                        mqttDiscovery->detectedModel =
-                                            properties["modelName"].string();
-                                    finishInput("logo-light and model capabilities");
-                                });
-                            if (!propertiesQueued) {
-                                mqttDiscovery->probedCapabilities.set(
-                                    "hasLogoLight", Json::flag(false));
-                                finishInput("logo-light and model capabilities unavailable");
-                            }
-
-                            const bool cellQueued = luna.call(
-                                "com.webos.service.panelcontroller/getOledCellInfo",
-                                Json::object(),
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    mqttDiscovery->probedCapabilities.set(
-                                        "hasCell", Json::flag(
-                                            reply.response["cellInfo"].valid()));
-                                    finishInput("OLED cell capability");
-                                });
-                            if (!cellQueued) {
-                                mqttDiscovery->probedCapabilities.set(
-                                    "hasCell", Json::flag(false));
-                                finishInput("OLED cell capability unavailable");
-                            }
-
-                            Json timerRequest = Json::object();
-                            timerRequest.set("category", Json::text("time"));
-                            Json timerKeys = Json::array();
-                            for (const char *key : {"onTimerEnable", "onTimerHour",
-                                                    "offTimerEnable", "offTimerHour"})
-                                timerKeys.add(Json::text(key));
-                            timerRequest.set("keys", timerKeys);
-                            const bool timerQueued = luna.call(
-                                "com.webos.service.settings/getSystemSettings",
-                                timerRequest,
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    const Json settings = reply.response["settings"];
-                                    if (reply.response["returnValue"].boolean()) {
-                                        mqttDiscovery->probedCapabilities.set(
-                                            "hasOnTimer", Json::flag(
-                                                settings.has("onTimerEnable") &&
-                                                settings.has("onTimerHour")));
-                                        mqttDiscovery->probedCapabilities.set(
-                                            "hasOffTimer", Json::flag(
-                                                settings.has("offTimerEnable") &&
-                                                settings.has("offTimerHour")));
-                                    }
-                                    finishInput("power-timer capabilities");
-                                });
-                            if (!timerQueued)
-                                finishInput("power-timer capabilities unavailable");
-
-                            const bool lightSensorQueued = luna.call(
-                                "com.webos.service.tv.display/getLightSensorData",
-                                Json::object(),
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    bool present = false;
-                                    for (const Json &sensor :
-                                         reply.response["sensorData"].items()) {
-                                        const std::string property =
-                                            sensor["property"].string();
-                                        const Json value = sensor["value"];
-                                        if ((property == "visibleLuminance" ||
-                                             property == "luminance") && value.valid() &&
-                                            !(value.isNumber() && value.number() == 65535)) {
-                                            present = true;
-                                            break;
-                                        }
-                                    }
-                                    mqttDiscovery->probedCapabilities.set(
-                                        "hasLightSensor", Json::flag(present));
-                                    finishInput("ambient-light capability");
-                                });
-                            if (!lightSensorQueued) {
-                                mqttDiscovery->probedCapabilities.set(
-                                    "hasLightSensor", Json::flag(false));
-                                finishInput("ambient-light capability unavailable");
-                            }
-
-                            const bool soundFormatQueued = luna.call(
-                                "com.webos.audio/tv/getAudioInputProperty",
-                                Json::object(),
-                                [mqttDiscovery, finishInput](const LunaReply &reply) {
-                                    const Json returned = reply.response["returnValue"];
-                                    const std::string error =
-                                        reply.response["errorText"].string();
-                                    if (returned.isBoolean() && returned.boolean())
-                                        mqttDiscovery->probedCapabilities.set(
-                                            "hasSoundFormat", Json::flag(true));
-                                    else if (returned.isBoolean() && !returned.boolean() &&
-                                             error.find("Unknown method") !=
-                                                 std::string::npos)
-                                        mqttDiscovery->probedCapabilities.set(
-                                            "hasSoundFormat", Json::flag(false));
-                                    finishInput("sound-format capability");
-                                });
-                            if (!soundFormatQueued)
-                                finishInput("sound-format capability unavailable");
-                        } else {
-                            (*startStateGroups)();
-                        }
-                        if (mqttPublisher && mqttClient && mqttTopics) {
-                            if (!mqttPublisher->start()) {
-                                logger.warning("native MQTT: state publisher could not start");
-                            } else {
-                                if (mqttTelemetryPublisher &&
-                                    !mqttTelemetryPublisher->start())
-                                    logger.warning(
-                                        "native MQTT: telemetry publisher could not start");
-                                mqttClient->setHandlers(
-                                    [&mqttCommandDispatcher, &mqttTopics, &logger](
-                                            const MqttMessage &message) {
-                                        if (mqttCommandDispatcher && mqttTopics &&
-                                            message.topic.compare(
-                                                0, mqttTopics->commandPrefix().size(),
-                                                mqttTopics->commandPrefix()) == 0 &&
-                                            !mqttCommandDispatcher->enqueue(message))
-                                            logger.warning(
-                                                "native MQTT: command queue is full or the message is invalid");
-                                    },
-                                    [&loop, &mqttClient, &mqttTopics,
-                                     &mqttPublisher, &mqttTelemetryPublisher,
-                                     &mqttAvailability,
-                                     &mqttErrorLogged,
-                                     mqttErrorActive,
-                                     updateMqttStatus,
-                                     &logger, mqttDiscovery]() {
-                                        mqttErrorActive->store(false,
-                                            std::memory_order_release);
-                                        mqttErrorLogged->store(false,
-                                            std::memory_order_release);
-                                        if (!loop.post([&mqttClient, &mqttTopics,
-                                                        &mqttPublisher,
-                                                        &mqttTelemetryPublisher, &logger,
-                                                        &mqttAvailability,
-                                                        updateMqttStatus,
-                                                        mqttDiscovery]() {
-                                                if (!mqttClient || !mqttTopics ||
-                                                    !mqttPublisher ||
-                                                    !mqttTelemetryPublisher ||
-                                                    !mqttAvailability)
-                                                    return;
-                                                if (mqttDiscovery) {
-                                                    mqttDiscovery->published = false;
-                                                    publishCachedMqttDiscovery(
-                                                        mqttDiscovery, mqttClient.get(), &logger);
-                                                }
-                                                mqttAvailability->onConnected();
-                                                updateMqttStatus("connected", "");
-                                                mqttPublisher->publishSnapshot();
-                                                mqttTelemetryPublisher->setConnected(true);
-                                                publishMqttDiscoveryIfReady(
-                                                    mqttDiscovery, mqttClient.get(), &logger);
-                                            }))
-                                            logger.warning("native MQTT: could not queue connect snapshot");
-                                    },
-                                    [&mqttTelemetryPublisher, mqttErrorActive,
-                                     updateMqttStatus]() {
-                                        if (mqttTelemetryPublisher)
-                                            mqttTelemetryPublisher->setConnected(false);
-                                        if (!mqttErrorActive->load(std::memory_order_acquire))
-                                            updateMqttStatus(
-                                                "connecting", "connection dropped, retrying");
-                                    },
-                                    [&logger, &mqttErrorLogged, mqttErrorActive,
-                                     updateMqttStatus](const std::string &error) {
-                                        mqttErrorActive->store(true, std::memory_order_release);
-                                        updateMqttStatus("error", error);
-                                        if (!mqttErrorLogged->exchange(
-                                                true, std::memory_order_acq_rel))
-                                            logger.warning("native MQTT: " + error);
-                                    });
-                                updateMqttStatus("connecting", "");
-                                if (!mqttClient->start()) {
-                                    mqttErrorActive->store(true, std::memory_order_release);
-                                    updateMqttStatus("error", "client could not start");
-                                    logger.warning("native MQTT: client could not start");
-                                } else if (remoteButtonsReader &&
-                                         !remoteButtonsReader->start())
-                                    logger.warning("native MQTT: remote button reader unavailable");
-                            }
-                        }
-                    }))
-                    throw std::runtime_error("could not schedule native state subscriptions");
-            }
         }
-        bool shutdownStarted = false;
-        const EventLoop::TimerId signalPoll =
-            loop.scheduleEvery(EventLoop::Milliseconds(250),
-            [&loop, &stateSubscriptions, &historyRecorder, &remoteBattery, &adBlockManager,
-             &mqttClient, &mqttPublisher,
-             &mqttTelemetryPublisher, &remoteButtonsReader,
-             &mqttCommandDispatcher, &shutdownStarted, &logger,
-             supervised, supervisorPid]() {
-                if (shutdownRequested || (supervised && getppid() != supervisorPid)) {
-                    if (!shutdownStarted) {
-                        shutdownStarted = true;
-                        if (remoteButtonsReader)
-                            remoteButtonsReader->stop();
-                        if (mqttClient)
-                            mqttClient->stop();
-                        if (mqttCommandDispatcher)
-                            mqttCommandDispatcher->stop();
-                    }
-                    // A current command can be waiting for a Luna completion
-                    // on this loop. Let it finish before the event loop drains.
-                    if (mqttCommandDispatcher &&
-                        !mqttCommandDispatcher->idle())
-                        return;
-                    // Cancel Luna children on the loop thread before stopping
-                    // the loop; its worker pool drains those children as part
-                    // of orderly shutdown.
-                    if (remoteBattery)
-                        remoteBattery->stop();
-                    if (adBlockManager)
-                        adBlockManager->stop();
-                    if (mqttPublisher)
-                        mqttPublisher->stop();
-                    if (mqttTelemetryPublisher)
-                        mqttTelemetryPublisher->stop();
-                    if (stateSubscriptions)
-                        stateSubscriptions->stop();
-                    if (historyRecorder) {
-                        std::string error;
-                        historyRecorder->stop(&error);
-                        if (!error.empty()) logger.error("history: " + error);
-                    }
-                    loop.stop();
-                }
+
+        const EventLoop::TimerId signalPoll = loop.scheduleEvery(
+            EventLoop::Milliseconds(250), [&daemon, supervised, supervisorPid]() {
+                if (shutdownRequested || (supervised && getppid() != supervisorPid))
+                    shutdownStep(daemon);
             });
-        const EventLoop::TimerId historyFlush = historyRecorder
-            ? loop.scheduleEvery(EventLoop::Milliseconds(600000), [&historyRecorder, &logger]() {
-                  if (!historyRecorder) return;
-                  std::string error;
-                  if (!historyRecorder->flush(&error) && !error.empty())
-                      logger.error("history: " + error);
-              })
-            : 0;
-        if (!signalPoll || (historyRecorder && !historyFlush) || !heartbeat.start())
+        if (!signalPoll || !heartbeat.start())
             throw std::runtime_error("could not initialize daemon timers");
 
         logger.info(std::string("starting resident runtime; config=") + loaded.path +
@@ -1569,21 +1152,7 @@ int main(int argc, char **argv) {
                     ", HTTP engine=CivetWeb/" + HttpServer::libraryVersion());
         logger.info("startup: event loop running " + sinceStart() + " after main()");
         loop.run();
-        if (mqttCommandDispatcher)
-            mqttCommandDispatcher->join();
-        if (remoteButtonsReader)
-            remoteButtonsReader->stop();
-        if (mqttClient)
-            mqttClient->stop();
-        if (mqttPublisher)
-            mqttPublisher->stop();
-        if (mqttTelemetryPublisher)
-            mqttTelemetryPublisher->stop();
-        if (ntpClient)
-            ntpClient->stop();
-        if (syslogForwarder)
-            syslogForwarder->stop();
-        httpServer.stop();
+        stopThreads(daemon);
         heartbeat.stop();
         if (heartbeat.failed()) {
             logger.error("heartbeat write failed; stopping daemon");

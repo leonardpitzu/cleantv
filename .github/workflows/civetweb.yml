@@ -1,0 +1,20 @@
+# CivetWeb is a git submodule pinned to an upstream release tag. This fails when
+# upstream tags a newer release, so its fixes are taken in rather than left
+# behind; the change that moves the pin runs the full build and tests.
+name: CivetWeb release
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    name: Latest CivetWeb release
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/check-civetweb.py

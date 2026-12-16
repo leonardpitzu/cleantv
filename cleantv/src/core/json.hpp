@@ -1,6 +1,8 @@
 #pragma once
 #include <json-c/json.h>
+#include <initializer_list>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cleantv {
@@ -17,6 +19,9 @@ class Json {
     static Json parse(const std::string &text);
     static Json object();
     static Json array();
+    // An object with these members, in this order, and an array of these items.
+    static Json object(std::initializer_list<std::pair<std::string, Json>> members);
+    static Json array(std::initializer_list<Json> items);
     static Json text(const std::string &value);
     static Json numeric(double value);
     static Json flag(bool value);
@@ -39,6 +44,5 @@ class Json {
     void set(const std::string &key, const Json &value);
     void add(const Json &value);
 };
-std::string encode(const std::string &text);
 std::string compactNumber(double number, int precision = 0);
 } // namespace cleantv

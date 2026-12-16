@@ -15,9 +15,8 @@ class Logger;
 class LunaClient;
 class LunaSubscription;
 
-// Owns the native equivalents of state.js's reference-counted Luna groups.
-// Lifecycle methods are called on the EventLoop thread; cache reads are safe
-// from HTTP workers.
+// The Luna subscriptions that keep the live state cache current. start() and stop() run on the
+// EventLoop thread; cache reads are safe from HTTP workers.
 class StateSubscriptions {
   public:
     using Invalidate = std::function<void(const std::string &)>;
@@ -33,8 +32,6 @@ class StateSubscriptions {
 
     bool start();
     bool stop();
-    bool startGroup(const std::string &name);
-    bool stopGroup(const std::string &name);
     bool isLive(const std::string &name) const;
     // The last answer a live group subscribed to uri delivered, as the TV sent it (a copy), or
     // an invalid Json when no live group has. Safe from HTTP workers.
@@ -49,7 +46,7 @@ class StateSubscriptions {
         std::string uri;
         Json payload;
         std::shared_ptr<LunaSubscription> subscription;
-        std::atomic<unsigned> users{0};
+        std::atomic<bool> subscribed{false};
         std::atomic<bool> snapshotPending{true};
         std::atomic<bool> live{false};
         unsigned long long generation = 0;

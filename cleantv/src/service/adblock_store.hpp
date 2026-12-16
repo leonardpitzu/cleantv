@@ -41,8 +41,6 @@ class AdBlockStore {
     // or an empty string.
     std::string syncAirplayKeyCheck(bool sdpGraceActive, std::string *error = nullptr) const;
 
-    const std::string &dataRoot() const;
-    const std::string &systemRoot() const;
 
   private:
     std::string rootedSystemPath(const std::string &absolutePath) const;

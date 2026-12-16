@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
 
       # The package is named from cleantv/VERSION, which the daemon is built with;
       # a mismatch would ship one version under the other's name.

@@ -12,7 +12,6 @@ struct AdBlockCustomList {
     std::vector<std::string> names;
     bool enabled = true;
     std::string file;
-    std::string updated;
 };
 
 struct AdBlockParseResult {

@@ -182,7 +182,7 @@
       q('upd-check').disabled = true;
       return;
     }
-    setSwitch(toggle, d.blocked, d.writable === false);
+    setSwitch(toggle, d.blocked, false);
     q('upd-check').disabled = false;
     q('upd-note').textContent = d.blocked
       ? 'The TV is open for about 30 seconds at each start, before cleanTV runs. Blocking the update servers on the router as well closes that.'
@@ -284,7 +284,7 @@
       html += '<div class="detail">Left on because they run features: ' + esc(simple.kept.join(', ')) + '.</div>';
     }
     html += '<div class="actions"><button class="btn" id="pv-all-off"' +
-      (!simple.total || d.consentWritable === false ? ' disabled' : '') + '>' +
+      (!simple.total ? ' disabled' : '') + '>' +
       (simple.total ? 'Switch it all off' : 'All switched off') + '</button></div>';
     q('pv-summary').innerHTML = html;
   }
@@ -352,8 +352,7 @@
     html += row(esc(ad.limitTrackingLabel || 'Limit ad tracking'),
       esc(lmtKnown ? (ad.limitTrackingDetail || '') : 'Read from the same call, so it is unknown here.'),
       !lmtKnown ? pill('Unknown')
-        : d.consentWritable ? switchButton(ad.limitTracking, 'data-lmt="' + (ad.limitTracking ? '0' : '1') + '"')
-        : pill(ad.limitTracking ? 'On' : 'Off', ad.limitTracking ? 'good' : 'warn'));
+        : switchButton(ad.limitTracking, 'data-lmt="' + (ad.limitTracking ? '0' : '1') + '"'));
     q('pv-adid').innerHTML = html;
     q('pv-reset-adid').disabled = !readable;
     q('pv-clear-cookies').disabled = !readable;
@@ -382,7 +381,6 @@
 
   function renderConsent(d) {
     var consent = d.consent || { known: [], other: [] };
-    var writable = !!d.consentWritable;
     var flags = (consent.known || []).concat(consent.other || []);
     var groups = d.consentGroups || [['unknown', '', '']];
     var html = '';
@@ -405,7 +403,7 @@
           detail += ' Switching this off also switches off ' + esc(flag.sharesWith.join(', ')) + '.';
         }
         html += row(esc(flag.label || flag.key), detail,
-          writable && flag.settable
+          flag.settable
             ? switchButton(flag.enabled, 'data-consent="' + esc(flag.key) + '" data-next="' + (flag.enabled ? '0' : '1') + '"')
             : pill(flag.enabled ? 'On' : 'Off', flag.enabled ? 'warn' : 'good'));
       }
@@ -418,7 +416,6 @@
       }
     }
     if (!html) html = '<div class="detail">Could not read the agreements file.</div>';
-    if (!writable) html += '<div class="detail">Controls are switched off in config.json, so these can only be read.</div>';
     q('pv-consent').innerHTML = html;
   }
 
@@ -621,7 +618,6 @@
     q('mq-disc').value = mqtt.discoveryPrefix || '';
     q('mq-devid').value = device.id || '';
     q('mq-devname').value = device.name || '';
-    q('mq-save').disabled = d.writable === false;
   }
 
   loaders.mqtt = function () {
@@ -665,8 +661,7 @@
         telemetryIntervalMs: mqtt.telemetryIntervalMs || 30000,
         entities: mqtt.entities || {}
       },
-      device: { id: q('mq-devid').value, name: q('mq-devname').value },
-      iconServer: !!settings.iconServer
+      device: { id: q('mq-devid').value, name: q('mq-devname').value }
     };
     // An empty password field keeps the stored password rather than clearing it.
     if (q('mq-pass').value !== '' || !mqtt.passwordSet) body.mqtt.password = q('mq-pass').value;

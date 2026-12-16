@@ -6,6 +6,8 @@
 namespace cleantv {
 namespace daemon {
 bool isLoopbackPeer(const std::string &address);
+// One key or value of a query string: + is a space and %XY a byte. False for a broken escape.
+bool decodeQueryComponent(const std::string &input, std::string &output);
 // The Host header's name, lower case, without port, brackets or a trailing dot; empty when it
 // is malformed.
 std::string normalizedHostName(const std::string &header);
@@ -16,8 +18,5 @@ bool loopbackHostName(const std::string &hostHeader);
 // but its Host still carries that name, so it is trusted no more than any network client.
 bool loopbackRequest(const std::string &remoteAddress, const std::string &hostHeader);
 bool loopbackRequest(const HttpRequest &request);
-bool tokenMatchesConstantTime(const std::string &given, const std::string &expected);
-bool requestHasValidToken(const HttpRequest &request, const std::string &expected);
-bool requestIsAuthorized(const HttpRequest &request, const std::string &token);
 } // namespace daemon
 } // namespace cleantv

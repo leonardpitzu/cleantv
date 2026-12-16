@@ -1,4 +1,6 @@
 #include "service/config_settings.hpp"
+#include "core/js_values.hpp"
+#include "core/text.hpp"
 #include <cerrno>
 #include <cctype>
 #include <cmath>
@@ -12,28 +14,8 @@ const char *const kEntityCategories[] = {
     "controls", "oled", "video", "system", "diagnostics"
 };
 
-std::string trim(const std::string &value) {
-    size_t first = 0;
-    while (first < value.size() &&
-           std::isspace(static_cast<unsigned char>(value[first])))
-        ++first;
-    size_t last = value.size();
-    while (last > first &&
-           std::isspace(static_cast<unsigned char>(value[last - 1])))
-        --last;
-    return value.substr(first, last - first);
-}
-
 std::string stringValue(const Json &value) {
     return value.isString() ? value.string() : std::string();
-}
-
-bool truthy(const Json &value) {
-    if (!value.valid()) return false;
-    if (value.isBoolean()) return value.boolean();
-    if (value.isNumber()) return value.number() != 0;
-    if (value.isString()) return !value.string().empty();
-    return true;
 }
 
 bool parseInt10(const Json &value, double &parsed) {
@@ -100,7 +82,7 @@ bool validEntityId(const std::string &value) {
 
 } // namespace
 
-bool validateDashboardSettings(const Json &input, Json &patch,
+bool validateSettings(const Json &input, Json &patch,
                                std::vector<std::string> &errors) {
     errors.clear();
     const Json mqttInput = input.isObject() ? input["mqtt"] : Json();
@@ -108,7 +90,7 @@ bool validateDashboardSettings(const Json &input, Json &patch,
     Json mqtt = Json::object();
     Json device = Json::object();
 
-    mqtt.set("enabled", Json::flag(truthy(mqttInput["enabled"])));
+    mqtt.set("enabled", Json::flag(javascriptTruthy(mqttInput["enabled"])));
     const std::string host = trim(stringValue(mqttInput["host"]));
     mqtt.set("host", Json::text(host));
     if (mqtt["enabled"].boolean() && host.empty())
@@ -128,7 +110,7 @@ bool validateDashboardSettings(const Json &input, Json &patch,
         }
     }
 
-    mqtt.set("tls", Json::flag(truthy(mqttInput["tls"])));
+    mqtt.set("tls", Json::flag(javascriptTruthy(mqttInput["tls"])));
     mqtt.set("tlsRejectUnauthorized",
              Json::flag(!mqttInput.has("tlsRejectUnauthorized") ||
                         !(mqttInput["tlsRejectUnauthorized"].isBoolean() &&
@@ -192,8 +174,6 @@ bool validateDashboardSettings(const Json &input, Json &patch,
     patch = Json::object();
     patch.set("mqtt", mqtt);
     patch.set("device", device);
-    if (input.isObject() && input["iconServer"].isBoolean())
-        patch.set("iconServer", input["iconServer"]);
     return errors.empty();
 }
 } // namespace service

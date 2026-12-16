@@ -1,4 +1,6 @@
 #include "service/privacy_consent.hpp"
+#include "core/json.hpp"
+#include "core/js_values.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <map>
@@ -16,47 +18,44 @@ const char *const kNamedSettable[] = {
 
 std::vector<std::string> stringItems(const Json &value);
 
-// Each text sits beside its say::msg() key, for scripts/check-strings.py.
 struct ConsentLabel {
     const char *key;
-    const char *labelKey;
     const char *label;
-    const char *detailKey;
     const char *detail;
 };
 
 const ConsentLabel kConsentLabels[] = {
-    {"acrAllowed", "srv.consent.acrAllowed", "Screen content recognition",
-     "srv.consent.acrAllowed.detail", "Lets LG identify what is on your screen to profile your viewing"},
-    {"acrGdprAllowed", "srv.consent.acrGdprAllowed", "Screen recognition (GDPR consent)",
-     "srv.consent.acrGdprAllowed.detail", "The EU consent record for screen content recognition"},
-    {"acrAdAllowed", "srv.consent.acrAdAllowed", "Ads based on what you watch",
-     "srv.consent.acrAdAllowed.detail", "Uses recognised screen content to target advertising"},
-    {"customAdAllowed", "srv.consent.customAdAllowed", "Personalised advertising",
-     "srv.consent.customAdAllowed.detail", "Tailors the ads shown on your TV to you"},
-    {"customadsAllowed", "srv.consent.customadsAllowed", "Personalised advertising (secondary flag)",
-     "srv.consent.customadsAllowed.detail", "A second personalised-advertising consent record"},
-    {"cookiesAllowed", "srv.consent.cookiesAllowed", "Advertising cookies",
-     "srv.consent.cookiesAllowed.detail", "Stores cookies used for ad tracking"},
-    {"thirdPartySharingAllowed", "srv.consent.thirdPartySharingAllowed", "Sharing your data with other companies",
-     "srv.consent.thirdPartySharingAllowed.detail", "Passes your usage data to third parties"},
-    {"additionalDataAllowed", "srv.consent.additionalDataAllowed", "Additional usage data",
-     "srv.consent.additionalDataAllowed.detail", "Extra analytics beyond what the TV needs to work"},
-    {"remoteDiagAllowed", "srv.consent.remoteDiagAllowed", "Remote diagnostics upload",
-     "srv.consent.remoteDiagAllowed.detail", "Lets LG collect and upload diagnostic reports from your TV"},
-    {"voiceAllowed", "srv.consent.voiceAllowed", "Voice recordings",
-     "srv.consent.voiceAllowed.detail", "Allows voice data to be collected and processed"},
-    {"voice2Allowed", "srv.consent.voice2Allowed", "Voice recordings (secondary flag)",
-     "srv.consent.voice2Allowed.detail", "A second voice-data consent record"}
+    {"acrAllowed", "Screen content recognition",
+     "Lets LG identify what is on your screen to profile your viewing"},
+    {"acrGdprAllowed", "Screen recognition (GDPR consent)",
+     "The EU consent record for screen content recognition"},
+    {"acrAdAllowed", "Ads based on what you watch",
+     "Uses recognised screen content to target advertising"},
+    {"customAdAllowed", "Personalised advertising",
+     "Tailors the ads shown on your TV to you"},
+    {"customadsAllowed", "Personalised advertising (secondary flag)",
+     "A second personalised-advertising consent record"},
+    {"cookiesAllowed", "Advertising cookies",
+     "Stores cookies used for ad tracking"},
+    {"thirdPartySharingAllowed", "Sharing your data with other companies",
+     "Passes your usage data to third parties"},
+    {"additionalDataAllowed", "Additional usage data",
+     "Extra analytics beyond what the TV needs to work"},
+    {"remoteDiagAllowed", "Remote diagnostics upload",
+     "Lets LG collect and upload diagnostic reports from your TV"},
+    {"voiceAllowed", "Voice recordings",
+     "Allows voice data to be collected and processed"},
+    {"voice2Allowed", "Voice recordings (secondary flag)",
+     "A second voice-data consent record"}
 };
 
 const ConsentLabel kDocumentLabels[] = {
-    {"S_DPA", "srv.consent.dpa", "Sharing viewing data with data partners",
-     "srv.consent.dpa.detail", "Lets LG and Alphonso, its screen recognition partner, pass viewing and device information to other companies for ad measurement and analytics"},
-    {"S_TAK", "srv.consent.tak", "Who.Where.What?",
-     "srv.consent.tak.detail", "LG's content discovery, run with TheTake: identifies people, places and products in what is on screen, using viewing information that can include captured images of it"},
-    {"S_MKT", "srv.consent.mkt", "Marketing messages",
-     "srv.consent.mkt.detail", "Lets LG show marketing pop-ups and notifications on the TV: special offers and news about its content and services"}
+    {"S_DPA", "Sharing viewing data with data partners",
+     "Lets LG and Alphonso, its screen recognition partner, pass viewing and device information to other companies for ad measurement and analytics"},
+    {"S_TAK", "Who.Where.What?",
+     "LG's content discovery, run with TheTake: identifies people, places and products in what is on screen, using viewing information that can include captured images of it"},
+    {"S_MKT", "Marketing messages",
+     "Lets LG show marketing pop-ups and notifications on the TV: special offers and news about its content and services"}
 };
 
 bool locked(const std::string &key) {
@@ -102,21 +101,21 @@ std::string consentGroup(const std::string &key) {
 }
 
 std::string consentName(const std::string &key) {
-    if (key == "networkAllowed") return say::msg("srv.consent.name.networkAllowed", "Network use");
-    if (key == "marketingOnAllowed") return say::msg("srv.consent.name.marketingOnAllowed", "Marketing");
-    if (key == "shoppingOnAllowed") return say::msg("srv.consent.name.shoppingOnAllowed", "Shopping on live TV");
-    if (key == "generalTermsAllowed") return say::msg("srv.consent.name.generalTermsAllowed", "Terms of Use and Privacy Policy");
-    if (key == "acrOnAllowed") return say::msg("srv.consent.name.acrOnAllowed", "Screen recognition (master consent)");
-    if (key == "allAllowed") return say::msg("srv.consent.name.allAllowed", "Select All");
+    if (key == "networkAllowed") return "Network use";
+    if (key == "marketingOnAllowed") return "Marketing";
+    if (key == "shoppingOnAllowed") return "Shopping on live TV";
+    if (key == "generalTermsAllowed") return "Terms of Use and Privacy Policy";
+    if (key == "acrOnAllowed") return "Screen recognition (master consent)";
+    if (key == "allAllowed") return "Select All";
     return "";
 }
 
 std::string lockedDetail(const std::string &key) {
-    if (key == "generalTermsAllowed") return say::msg("srv.consent.locked.generalTerms", "Acceptance of the terms themselves.");
-    if (key == "networkAllowed") return say::msg("srv.consent.locked.network", "Acceptance of network use.");
-    if (key == "firstUseAllowed") return say::msg("srv.consent.locked.firstUse", "Part of first-boot setup.");
+    if (key == "generalTermsAllowed") return "Acceptance of the terms themselves.";
+    if (key == "networkAllowed") return "Acceptance of network use.";
+    if (key == "firstUseAllowed") return "Part of first-boot setup.";
     if (key == "allAllowed")
-        return say::msg("srv.consent.locked.all", "The Select-All. Read-only because whether writing it cascades to the other flags is untested.");
+        return "The Select-All. Read-only because whether writing it cascades to the other flags is untested.";
     return "";
 }
 
@@ -148,34 +147,25 @@ Json readAgreementGroups(const Json &licenseMapping, bool &foundAny) {
 
 Json groupRows() {
     Json groups = Json::array();
-    // id, name key, name, note key, note ("" for none).
-    const char *rows[][5] = {
-        {"advertising", "srv.consent.group.advertising", "Advertising", "", ""},
-        {"watching", "srv.consent.group.watching", "What the TV watches and hears", "", ""},
-        {"analytics", "srv.consent.group.analytics", "Analytics and sharing", "", ""},
-        {"services", "srv.consent.group.services", "LG services", "", ""},
-        {"unknown", "srv.consent.group.unknown", "No published description",
-         "srv.consent.group.unknown.note", "The TV records these, but LG publishes nothing about them."},
-        {"platform", "srv.consent.group.platform", "Set on the TV itself",
-         "srv.consent.group.platform.note",
+    // id, name, note ("" for none).
+    const char *rows[][3] = {
+        {"advertising", "Advertising", ""},
+        {"watching", "What the TV watches and hears", ""},
+        {"analytics", "Analytics and sharing", ""},
+        {"services", "LG services", ""},
+        {"unknown", "No published description",
+         "The TV records these, but LG publishes nothing about them."},
+        {"platform", "Set on the TV itself",
          "Acceptance records rather than collection choices. Changed in the TV's own menus, under Settings › General › About This TV › User Agreements."}
     };
     for (const auto &row : rows) {
         Json item = Json::array();
         item.add(Json::text(row[0]));
-        item.add(Json::text(say::msg(row[1], row[2])));
-        if (*row[4]) item.add(Json::text(say::msg(row[3], row[4])));
+        item.add(Json::text(row[1]));
+        if (*row[2]) item.add(Json::text(row[2]));
         groups.add(item);
     }
     return groups;
-}
-
-std::vector<std::string> readStrings(const Json &value) {
-    std::vector<std::string> result;
-    if (!value.isArray()) return result;
-    for (const Json &item : value.items())
-        if (item.isString()) result.push_back(item.string());
-    return result;
 }
 
 Json describeUnlabelled(const std::string &key, bool enabled, const Json &groups,
@@ -190,7 +180,7 @@ Json describeUnlabelled(const std::string &key, bool enabled, const Json &groups
     const Json docs = groups[key];
     if (docs.valid()) row.set("documents", docs);
     if (key == "shoppingOnAllowed") {
-        row.set("detail", Json::text(say::msg("srv.consent.shoppingOn.detail", "Read by the service that places ads and offers over live TV, alongside personalised advertising")));
+        row.set("detail", Json::text("Read by the service that places ads and offers over live TV, alongside personalised advertising"));
         row.set("described", Json::flag(true));
         return row;
     }
@@ -206,32 +196,23 @@ Json describeUnlabelled(const std::string &key, bool enabled, const Json &groups
         return row;
     }
     std::vector<std::string> peers;
-    const std::vector<std::string> myDocs = readStrings(docs);
+    const std::vector<std::string> myDocs = stringItems(docs);
     for (const std::string &candidateKey : groups.keys()) {
         if (key == candidateKey) continue;
         const ConsentLabel *candidate = consentLabel(candidateKey);
         if (!candidate) continue;
-        const std::vector<std::string> peerDocs = readStrings(groups[candidateKey]);
+        const std::vector<std::string> peerDocs = stringItems(groups[candidateKey]);
         if (!peerDocs.empty() && peerDocs == myDocs)
-            peers.push_back(std::string("\"") + say::msg(candidate->labelKey, candidate->label) + "\"");
+            peers.push_back(std::string("\"") + candidate->label + "\"");
     }
     if (peers.empty()) {
-        row.set("detail", Json::text(say::msg("srv.consent.unnamedAgreement", "Filed under an agreement the TV does not name.")));
+        row.set("detail", Json::text("Filed under an agreement the TV does not name."));
     } else {
         Json variables = Json::object();
         variables.set("names", Json::text(listText(peers)));
-        row.set("detail", Json::text(say::msg(
-            "srv.consent.sameAgreement", "Accepted under the same agreement as {names}.", variables)));
+        row.set("detail", Json::text(say::fill("Accepted under the same agreement as {names}.", variables)));
     }
     return row;
-}
-
-bool jsTruthy(const Json &value) {
-    if (!value.valid()) return false;
-    if (value.isBoolean()) return value.boolean();
-    if (value.isNumber()) return value.number() != 0;
-    if (value.isString()) return !value.string().empty();
-    return true;
 }
 
 std::vector<std::string> stringItems(const Json &value) {
@@ -247,7 +228,7 @@ std::set<std::string> acceptedDocuments(const Json &documents) {
     const Json list = documents["eulaList"];
     if (!list.isArray()) return accepted;
     for (const Json &entry : list.items()) {
-        if (jsTruthy(entry["accepted"]) && entry["id"].isString())
+        if (javascriptTruthy(entry["accepted"]) && entry["id"].isString())
             accepted.insert(entry["id"].string());
     }
     return accepted;
@@ -292,8 +273,8 @@ Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
     for (const ConsentLabel &definition : kConsentLabels) {
         const std::string key = definition.key;
         if (!flags[key].isBoolean()) continue;
-        Json row = makeLabelled(key, say::msg(definition.labelKey, definition.label),
-                                 say::msg(definition.detailKey, definition.detail), false);
+        Json row = makeLabelled(key, definition.label,
+                                 definition.detail, false);
         known.add(row);
         byKey[key] = row;
     }
@@ -324,7 +305,7 @@ Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
         const ConsentLabel *document = nullptr;
         std::string documentId;
         if (!locked(key)) {
-            std::vector<std::string> mapped = readStrings(mappedDocs);
+            std::vector<std::string> mapped = stringItems(mappedDocs);
             std::sort(mapped.begin(), mapped.end());  // as the server sorts a flag's agreements
             for (const std::string &id : mapped) {
                 document = documentLabel(id);
@@ -336,8 +317,8 @@ Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
         }
         if (document) {
             // A flag an agreement describes is a known one, as in the server.
-            Json row = makeLabelled(key, say::msg(document->labelKey, document->label),
-                                 say::msg(document->detailKey, document->detail), true);
+            Json row = makeLabelled(key, document->label,
+                                 document->detail, true);
             row.set("group", Json::text(documentGroup(documentId)));
             byKey[key] = row;
             describedKeys.push_back(key);
@@ -374,32 +355,22 @@ Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
     for (const auto &entry : byKey) rowKeys.push_back(entry.first);
     for (const std::string &key : rowKeys) {
         Json row = byKey[key];
-        const std::vector<std::string> required = readStrings(groups[key]);
+        const std::vector<std::string> required = stringItems(groups[key]);
         std::vector<std::string> agreementTitles;
         for (const std::string &id : required) {
             const auto found = titles.find(id);
             if (found != titles.end()) agreementTitles.push_back(found->second);
         }
-        if (!agreementTitles.empty()) {
-            Json agreements = Json::array();
-            for (const std::string &title : agreementTitles)
-                agreements.add(Json::text(title));
-            row.set("agreements", agreements);
-            if (!consentLabel(key) && !row["described"].boolean()) {
-                Json variables = Json::object();
-                variables.set("agreements", Json::text(listText(agreementTitles)));
-                row.set("detail", Json::text(say::msg(
-                    "srv.consent.acceptedUnder", "Accepted under {agreements}.", variables)));
-            }
+        if (!agreementTitles.empty() && !consentLabel(key) && !row["described"].boolean()) {
+            Json variables = Json::object();
+            variables.set("agreements", Json::text(listText(agreementTitles)));
+            row.set("detail", Json::text(say::fill("Accepted under {agreements}.", variables)));
         }
         if (row["settable"].boolean() && row["enabled"].boolean() &&
             documents["eulaList"].isArray()) {
             const PrivacyConsentPlan plan = planPrivacyConsent(
                 key, false, flags, documents, groups);
             std::vector<std::string> peers;
-            for (const std::string &changed : plan.flags.keys()) {
-                (void)changed;
-            }
             for (const std::string &candidate : groups.keys()) {
                 if (candidate == key || !plan.flags.has(candidate) ||
                     plan.flags[candidate].boolean() == flags[candidate].boolean())
@@ -419,7 +390,7 @@ Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
     }
 
     // Rebuild arrays after enrichment so their object copies include the new
-    // agreement and peer details.
+    // details.
     known = Json::array();
     for (const ConsentLabel &definition : kConsentLabels) {
         const auto found = byKey.find(definition.key);
@@ -440,14 +411,12 @@ Json privacySimpleSummary(const Json &projection) {
     for (const char *listName : {"known", "other"}) {
         for (const Json &row : consent[listName].items()) flags.push_back(row);
     }
-    const bool writable = !(projection["consentWritable"].isBoolean() &&
-                            !projection["consentWritable"].boolean());
-    const auto onIn = [&flags, writable](const std::string &group) {
+    const auto onIn = [&flags](const std::string &group) {
         Json items = Json::array();
         for (const Json &flag : flags) {
             const std::string key = flag["key"].string();
             if (flag["group"].string() != group || !flag["enabled"].boolean() ||
-                !flag["settable"].boolean() || !writable ||
+                !flag["settable"].boolean() ||
                 key == "voiceAllowed" || key == "voice2Allowed")
                 continue;
             Json item = Json::object();
@@ -465,7 +434,7 @@ Json privacySimpleSummary(const Json &projection) {
 
     Json watching = onIn("watching");
     const Json acr = projection["acr"];
-    if (acr.isObject() && writable &&
+    if (acr.isObject() &&
         (acr["active"].boolean() ||
          (acr["livePlus"].isBoolean() && acr["livePlus"].boolean()))) {
         Json item = Json::object();
@@ -479,9 +448,9 @@ Json privacySimpleSummary(const Json &projection) {
     Json ads = onIn("advertising");
     const Json ad = projection["advertisingId"];
     if ((ad["available"].boolean() || ad["lmtKnown"].boolean()) &&
-        !ad["limitTracking"].boolean() && writable) {
+        !ad["limitTracking"].boolean()) {
         Json item = Json::object();
-        item.set("label", Json::text(say::msg("srv.privacy.item.lmt", "Limit ad tracking is off")));
+        item.set("label", Json::text("Limit ad tracking is off"));
         item.set("action", Json::text("limitAdTracking"));
         item.set("value", Json::flag(true));
         ads.add(item);
@@ -489,7 +458,7 @@ Json privacySimpleSummary(const Json &projection) {
     const std::string mode = projection["adblock"]["mode"].string("off");
     if (mode == "off") {
         Json item = Json::object();
-        item.set("label", Json::text(say::msg("srv.privacy.item.adblock", "LG’s ad and tracking servers can be reached")));
+        item.set("label", Json::text("LG’s ad and tracking servers can be reached"));
         item.set("action", Json::text("setAdBlock"));
         item.set("value", Json::text("ads"));
         ads.add(item);
@@ -503,21 +472,19 @@ Json privacySimpleSummary(const Json &projection) {
         Json item = Json::object();
         Json variables = Json::object();
         variables.set("name", daemon["label"]);
-        item.set("label", Json::text(say::msg(
-            "srv.privacy.item.running", "{name} is running", variables)));
+        item.set("label", Json::text(say::fill("{name} is running", variables)));
         item.set("service", daemon["name"]);
         reports.add(item);
     }
     // LG's log upload settings, which the diagnostics uploader reads before it
     // sends anything and LG's own menus have no switch for.
     for (const Json &setting : projection["lgSettings"].items()) {
-        if (setting["section"].string() != "uploads" || !setting["on"].boolean() || !writable)
+        if (setting["section"].string() != "uploads" || !setting["on"].boolean())
             continue;
         Json item = Json::object();
         Json variables = Json::object();
         variables.set("name", setting["title"]);
-        item.set("label", Json::text(say::msg(
-            "srv.privacy.item.upload", "{name} is on", variables)));
+        item.set("label", Json::text(say::fill("{name} is on", variables)));
         item.set("action", Json::text("lgSetting"));
         Json value = Json::object();
         value.set("id", setting["id"]);
@@ -529,7 +496,7 @@ Json privacySimpleSummary(const Json &projection) {
     Json onScreen = Json::array();
     for (const Json &setting : projection["lgSettings"].items()) {
         if (setting["section"].string() != "promotions" ||
-            !setting["on"].boolean() || !writable)
+            !setting["on"].boolean())
             continue;
         Json item = Json::object();
         item.set("label", setting["title"]);
@@ -542,24 +509,22 @@ Json privacySimpleSummary(const Json &projection) {
     }
 
     Json areas = Json::array();
-    // id, then each text beside its say::msg() key.
-    const char *definitions[][5] = {
-        {"watching", "srv.privacy.area.watching", "Screen recognition",
-         "srv.privacy.area.watching.detail", "LG identifying what you watch, to target ads at you."},
-        {"ads", "srv.privacy.area.ads", "Ad tracking",
-         "srv.privacy.area.ads.detail", "Advertisers tracking the TV across apps, to target ads at you."},
-        {"reports", "srv.privacy.area.reports", "Usage reports",
-         "srv.privacy.area.reports.detail", "Usage and diagnostic reports sent to LG, and data passed to other companies."},
-        {"onScreen", "srv.privacy.area.onScreen", "LG ads on screen",
-         "srv.privacy.area.onScreen.detail", "Adverts, sponsored tiles and tips that LG shows on the TV."}
+    const char *definitions[][2] = {
+        {"Screen recognition",
+         "LG identifying what you watch, to target ads at you."},
+        {"Ad tracking",
+         "Advertisers tracking the TV across apps, to target ads at you."},
+        {"Usage reports",
+         "Usage and diagnostic reports sent to LG, and data passed to other companies."},
+        {"LG ads on screen",
+         "Adverts, sponsored tiles and tips that LG shows on the TV."}
     };
     const Json areaItems[] = {watching, ads, reports, onScreen};
     size_t total = 0;
     for (size_t index = 0; index < 4; ++index) {
         Json area = Json::object();
-        area.set("id", Json::text(definitions[index][0]));
-        area.set("name", Json::text(say::msg(definitions[index][1], definitions[index][2])));
-        area.set("detail", Json::text(say::msg(definitions[index][3], definitions[index][4])));
+        area.set("name", Json::text(definitions[index][0]));
+        area.set("detail", Json::text(definitions[index][1]));
         area.set("items", areaItems[index]);
         total += areaItems[index].size();
         areas.add(area);
@@ -617,7 +582,7 @@ PrivacyConsentPlan planPrivacyConsent(const std::string &key, bool enabled,
     } else {
         std::set<std::string> protectedDocuments;
         for (const std::string &candidate : groups.keys()) {
-            if (!locked(candidate) || !jsTruthy(flags[candidate])) continue;
+            if (!locked(candidate) || !javascriptTruthy(flags[candidate])) continue;
             const std::vector<std::string> protectedIds = stringItems(groups[candidate]);
             protectedDocuments.insert(protectedIds.begin(), protectedIds.end());
         }
@@ -631,7 +596,7 @@ PrivacyConsentPlan planPrivacyConsent(const std::string &key, bool enabled,
     for (const std::string &candidate : groups.keys()) {
         if (!nextFlags.has(candidate) || locked(candidate)) continue;
         const std::vector<std::string> candidateDocs = stringItems(groups[candidate]);
-        if (jsTruthy(nextFlags[candidate]) &&
+        if (javascriptTruthy(nextFlags[candidate]) &&
             !documentsSatisfied(candidateDocs, accepted)) {
             nextFlags.set(candidate, Json::flag(false));
             changed.push_back(candidate);

@@ -30,13 +30,11 @@ class SystemTests(unittest.TestCase):
         path.write_text(text)
 
     def read(self, root=None, data_root=None):
-        result = subprocess.run([BINARY, "system", "--root", str(root or self.root),
-                                 "--data-root", str(data_root or self.root / "data")],
+        result = subprocess.run([BINARY, str(root or self.root),
+                                 str(data_root or self.root / "data")],
                                 capture_output=True, text=True, check=True, timeout=5)
-        envelope = json.loads(result.stdout)
-        self.assertEqual(envelope["protocol"], 1)
         self.assertEqual(result.stderr, "")
-        return envelope["result"]
+        return json.loads(result.stdout)
 
     def test_public_snapshot(self):
         self.assertEqual(self.read(), FIXTURE["expected"])
@@ -45,33 +43,24 @@ class SystemTests(unittest.TestCase):
         result = self.read(self.root / "absent")
         self.assertTrue(result["ok"])
         self.assertEqual(result["mem"], {"total": 0, "avail": 0})
-        self.assertEqual(result["swap"], {"total": 0, "free": 0, "backing": None})
-        for key in ("temp", "tempMillidegrees", "cpuHz", "mhz", "gpuHz", "gpuMhz", "appStorage"):
+        self.assertEqual(result["swap"], {"total": 0, "free": 0})
+        for key in ("temp", "gpuMhz", "appStorage"):
             self.assertIsNone(result[key], key)
         self.assertEqual(result["cpu"], {
-            "times": {"cpus": {}, "btime": None},
+            "times": {"cpus": {}},
             "coresTotal": 0,
             "coreLoads": [],
             "currentLoad": None
         })
         self.assertEqual(result["uptime"], 0)
-        self.assertEqual(result["loadavg"], [])
         self.assertIsNone(result["net"])
         self.assertIsNone(result["wifi"])
         self.assertIsNone(result["pictureEngine"])
-        self.assertFalse(result["hasHdrStatus"])
-        self.assertFalse(result["hasHdmiProc"])
-        self.assertIsNone(result["socArch"])
-        self.assertFalse(result["hasPnwash"])
-        self.assertEqual(result["hdmiPorts"], [None, None, None, None])
         self.assertEqual(result["hdmiPortFacts"], [None, None, None, None])
         self.assertIsNone(result["remote"])
-        self.assertFalse(result["thermalPresent"])
-        self.assertFalse(result["emmcWearPresent"])
-        self.assertEqual(result["emmc"], dict(life="unknown", wear="unknown", health="unknown",
-                                              eol="unknown", life_est_a=None, life_est_b=None))
+        self.assertEqual(result["emmc"], dict(life="unknown", wear="unknown", eol="unknown"))
 
-    def test_cpu_times_modes_and_boot_time(self):
+    def test_cpu_times_and_modes(self):
         self.put("proc/stat", "cpu  1 2 3 4 5 6 7 8 9 10\n"
                               "cpu0 10 0 20 30 1 0 2 0 5 6\n"
                               "cpu7 1 bad 3 4 5 6 7 8\n"
@@ -85,9 +74,8 @@ class SystemTests(unittest.TestCase):
             "user": 1, "system": 3, "idle": 4, "iowait": 5,
             "irq": 6, "softirq": 7, "steal": 8
         }, "a malformed mode is left out without shifting the rest")
-        self.assertEqual(result["btime"], 1791204999)
         self.put("proc/stat", "cpu 1 2 3\nbtime nope\n")
-        self.assertEqual(self.read()["cpu"]["times"], {"cpus": {}, "btime": None})
+        self.assertEqual(self.read()["cpu"]["times"], {"cpus": {}})
 
     def test_online_loads_and_present_cores(self):
         self.put("proc/lg/pm/status", "cpu_num: 4\nload: 25 30 15 20\n")
@@ -165,73 +153,38 @@ class SystemTests(unittest.TestCase):
         (self.root / "proc/lg/pe/hdr_status").unlink()
         self.assertIsNone(self.read()["pictureEngine"])
 
-    def test_hdmi_proc_capability(self):
-        result = self.read()
-        self.assertTrue(result["hasHdmiProc"])
-        self.assertEqual(result["hdmiPorts"], ["", None, None, None])
-        (self.root / "proc/lg/hdmi20/port0/status").unlink()
-        (self.root / "proc/lg/hdmi20/port0").rmdir()
-        (self.root / "proc/lg/hdmi20").rmdir()
-        result = self.read()
-        self.assertFalse(result["hasHdmiProc"])
-        self.assertEqual(result["hdmiPorts"], [None, None, None, None])
-
     def test_hdmi_status_facts_match_existing_node_fixtures(self):
         for case in HDMI_CASES:
             status = (REPO_ROOT / case["source"]).read_text()
             self.put("proc/lg/hdmi20/port0/status", status)
             result = self.read()
-            self.assertEqual(result["hdmiPorts"][0], status, case["name"] + " keeps raw text")
             self.assertEqual(result["hdmiPortFacts"][0], case["expected"], case["name"])
             self.assertEqual(result["hdmiPortFacts"][1:], [None, None, None], case["name"] + " leaves missing ports unknown")
 
-    def test_hdr_status_capability(self):
-        self.assertTrue(self.read()["hasHdrStatus"])
-        (self.root / "proc/lg/pe/hdr_status").unlink()
-        result = self.read()
-        self.assertFalse(result["hasHdrStatus"])
-        self.assertIsNone(result["pictureEngine"])
-
     def test_remote_pairing_facts(self):
-        self.assertEqual(self.read()["remote"], {
-            "battery": None,
-            "model": "LGE MR24",
-            "mac": "00:00:5e:00:53:02",
-            "firmware": "23.63(H).04.1.0.192.7.1.0.62.1",
-            "paired": True
-        }, "the threshold pair is not a battery level")
+        self.assertEqual(self.read()["remote"], {"battery": None},
+                         "the threshold pair is not a battery level")
         self.put("mnt/lg/cmn_data/mrcu/mrcu1.info", "Name = LGE MR20\nBattery = 80\n")
         self.assertEqual(self.read()["remote"]["battery"], 80, "a plain level is read")
         self.put("mnt/lg/cmn_data/mrcu/mrcu1.info",
                  "battery = 52 (M) 35 (L)\nname = LGE MR24\n")
-        result = self.read()["remote"]
-        self.assertIsNone(result["battery"], "spaces before the threshold marker still count")
-        self.assertEqual(result["model"], "LGE MR24", "keys are case-insensitive")
+        self.assertIsNone(self.read()["remote"]["battery"],
+                          "spaces before the threshold marker still count")
         for text in ("Battery = nope\nhidraw = /dev/hidraw0\n", "hidraw = /dev/hidraw0\n"):
             self.put("mnt/lg/cmn_data/mrcu/mrcu1.info", text)
             self.assertIsNone(self.read()["remote"], text)
         (self.root / "mnt/lg/cmn_data/mrcu/mrcu1.info").unlink()
         self.put("mnt/lg/cmn_data/btsvc/mrcu1.info", "Battery = 0\r\n")
-        self.assertEqual(self.read()["remote"],
-                         {"battery": 0, "model": None, "mac": None,
-                          "firmware": None, "paired": True},
+        self.assertEqual(self.read()["remote"], {"battery": 0},
                          "the fallback path is read, with a zero level")
 
     def test_remote_saved_battery_is_address_checked(self):
         data = self.root / "data"
         data.mkdir()
         state = data / "remote-battery.json"
-        state.write_text(json.dumps({"level": 73, "mac": "00:00:5E:00:53:02",
-                                     "connected": True, "isBle": True,
-                                     "lowStrength": False, "firmware": "cached-fw"}))
-        remote = self.read()["remote"]
-        self.assertEqual(remote["battery"], 73,
+        state.write_text(json.dumps({"level": 73, "mac": "00:00:5E:00:53:02"}))
+        self.assertEqual(self.read()["remote"]["battery"], 73,
                          "a cached reading for the paired remote is preferred")
-        self.assertTrue(remote["connected"])
-        self.assertTrue(remote["bluetooth"])
-        self.assertEqual(remote["signal"], "good")
-        self.assertEqual(remote["firmware"], "23.63(H).04.1.0.192.7.1.0.62.1",
-                         "the pairing facts keep priority over cached firmware")
         state.write_text(json.dumps({"level": 73, "mac": "00:00:5e:00:53:03"}))
         self.assertIsNone(self.read()["remote"]["battery"],
                           "a cached reading from another remote is ignored")
@@ -239,70 +192,46 @@ class SystemTests(unittest.TestCase):
         self.assertIsNone(self.read()["remote"]["battery"],
                           "out-of-range saved readings are ignored")
 
-    def test_uptime_and_load_average(self):
+    def test_uptime(self):
         self.put("proc/uptime", "99999.99 123.4\n")
-        self.put("proc/loadavg", "0.10 0.20\n")
-        result = self.read()
-        self.assertEqual(result["uptime"], 99999)
-        self.assertEqual(result["loadavg"], ["0.10", "0.20"])
+        self.assertEqual(self.read()["uptime"], 99999)
         self.put("proc/uptime", "not-a-time\n")
-        self.put("proc/loadavg", "1.0 broken 2.0\n")
-        result = self.read()
-        self.assertEqual(result["uptime"], 0)
-        self.assertEqual(result["loadavg"], ["1.0"], "tokens after a malformed one are dropped")
+        self.assertEqual(self.read()["uptime"], 0)
 
     def test_thermal_source_and_units(self):
         self.put("sys/class/thermal/thermal_zone0/temp", "68001\n")
-        self.assertEqual(self.read()["tempMillidegrees"], 48000, "LG file takes precedence")
+        self.assertEqual(self.read()["temp"], 48, "LG file takes precedence")
         (self.root / "proc/lg/pm/temperature").unlink()
-        result = self.read()
-        self.assertEqual(result["tempMillidegrees"], 68001)
-        self.assertEqual(result["temp"], 68)
-        self.assertTrue(result["thermalPresent"])
+        self.assertEqual(self.read()["temp"], 68)
         for text in ("0", "-2000", "bad", "68000 trailing", "99999999999999999999999"):
             self.put("sys/class/thermal/thermal_zone0/temp", text)
             self.assertIsNone(self.read()["temp"], text)
         self.put("sys/class/thermal/thermal_zone0/temp", "68500")
         self.assertEqual(self.read()["temp"], 69)
 
-    def test_clock_units_and_bounds(self):
-        for raw, hz, mhz in (("1200", 1200000000, 1200), ("1400500", 1400500000, 1401),
-                             ("100", 100000000, 100), ("10000", 10000000000, 10000),
-                             ("50", None, None), ("10001", None, None), ("-1", None, None),
-                             ("1200junk", None, None), ("18446744073709551616", None, None)):
-            with self.subTest(raw=raw):
-                self.put("proc/lg/pm/frequency", raw)
-                result = self.read()
-                self.assertEqual((result["cpuHz"], result["mhz"]), (hz, mhz))
+    def test_gpu_clock(self):
         self.put("proc/lg/sys/status", "GPU PLL OUT : 550500000\n")
-        self.assertEqual((self.read()["gpuHz"], self.read()["gpuMhz"]), (550500000, 551))
+        self.assertEqual(self.read()["gpuMhz"], 551)
         self.put("proc/lg/sys/status", "gpu pll out: nope\n")
-        self.assertIsNone(self.read()["gpuHz"])
+        self.assertIsNone(self.read()["gpuMhz"])
 
     def test_emmc_regions_and_eol(self):
         self.put("sys/block/mmcblk0/device/life_time", "0x02 0x05")
         self.put("sys/block/mmcblk0/device/pre_eol_info", "0x02")
         result = self.read()["emmc"]
-        self.assertEqual(result, dict(life="10-20% / 40-50%", wear="10-20% / 40-50%",
-                                     health="50% remaining", eol="Warning", life_est_a=2, life_est_b=5))
+        self.assertEqual(result, dict(life="10-20% / 40-50%", wear="10-20% / 40-50%", eol="Warning"))
         self.put("sys/block/mmcblk0/device/life_time", "0x0b 0x0b")
         self.put("sys/block/mmcblk0/device/pre_eol_info", "0x03")
         self.assertEqual(self.read()["emmc"]["wear"], ">100%")
-        self.assertEqual(self.read()["emmc"]["health"], "0% remaining")
         self.assertEqual(self.read()["emmc"]["eol"], "Urgent")
         self.put("sys/block/mmcblk0/device/life_time", "0x00 invalid")
-        self.assertEqual(self.read()["emmc"]["health"], "unknown")
-        self.assertIsNone(self.read()["emmc"]["life_est_a"])
-        self.assertIsNone(self.read()["emmc"]["life_est_b"])
+        self.assertEqual(self.read()["emmc"]["wear"], "unknown")
 
-    def test_memory_and_largest_swap(self):
+    def test_memory_and_swap(self):
         self.put("proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: -3 kB\nSwapTotal: junk kB\nSwapFree: 9 MB\n")
-        self.put("proc/swaps", "Filename Type Size Used Priority\n/dev/zram0 partition 200 10 1\n/swap file 800 0 0\n/dev/flash partition 500 0 0\n")
         result = self.read()
         self.assertEqual(result["mem"], {"total": 1000, "avail": 0})
-        self.assertEqual(result["swap"], {"total": 0, "free": 0, "backing": "file"})
-        self.put("proc/swaps", "Filename Type Size Used Priority\n/dev/flash partition 900 0 0\n")
-        self.assertEqual(self.read()["swap"]["backing"], "flash")
+        self.assertEqual(result["swap"], {"total": 0, "free": 0})
 
     def test_bounded_files(self):
         self.put("proc/meminfo", "MemTotal: 42 kB\n" + "x" * 65536)
@@ -314,22 +243,13 @@ class SystemTests(unittest.TestCase):
         info = os.statvfs(path)
         storage = self.read()["appStorage"]
         total = info.f_blocks * info.f_frsize // 1024
-        self.assertEqual(storage["totalKb"], total)
         self.assertEqual(storage["totalMb"], math.floor(total / 1024 + 0.5))
-        self.assertGreaterEqual(storage["availKb"], 0)
-        self.assertLessEqual(storage["availKb"], total)
-        # Filesystem free space may change during the subprocess; allow that without
-        # substituting an unavailable mount with the host root filesystem.
+        # Free space may change while the reader runs.
         after = os.statvfs(path)
-        expected = after.f_bavail * after.f_frsize // 1024
-        self.assertLessEqual(abs(storage["availKb"] - expected), 65536)
+        expected = after.f_bavail * after.f_frsize // 1024 / 1024
+        self.assertLessEqual(abs(storage["freeMb"] - expected), 64)
         path.rmdir()
         self.assertIsNone(self.read()["appStorage"])
-
-    def test_fixed_cli_operations(self):
-        for args in (["system", "--all"], ["system", "--proc-root", str(self.root)],
-                     ["cpu", "--root", str(self.root)], ["system", "--root"], ["system", "cpu"]):
-            self.assertNotEqual(subprocess.run([BINARY] + args, capture_output=True, timeout=5).returncode, 0)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 #include "service/remote_input.hpp"
+#include "core/files.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -19,10 +20,6 @@ namespace {
 const unsigned char kEvKey = 1;
 const unsigned char kEvSyn = 0;
 const unsigned kMediaKeys[] = {207, 119, 128, 208, 168};
-
-std::string rooted(const std::string &root, const std::string &path) {
-    return root.empty() || root == "/" ? path : root + path;
-}
 
 bool isSupportedKey(unsigned code) {
     return std::find(std::begin(kMediaKeys), std::end(kMediaKeys), code) !=
@@ -127,11 +124,6 @@ bool injectRemoteMediaKey(const std::string &procRoot,
                           const std::string &systemRoot, unsigned code) {
     return isSupportedKey(code) &&
            injectRemoteKey(procRoot, systemRoot, code, 50);
-}
-
-bool injectRemoteBackKey(const std::string &procRoot,
-                         const std::string &systemRoot) {
-    return injectRemoteKey(procRoot, systemRoot, 158, 50);
 }
 
 bool injectRemoteHomeKey(const std::string &procRoot,

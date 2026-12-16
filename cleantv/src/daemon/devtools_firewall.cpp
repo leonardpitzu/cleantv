@@ -1,4 +1,5 @@
 #include "daemon/devtools_firewall.hpp"
+#include "core/files.hpp"
 #include "daemon/child_process.hpp"
 #include "daemon/logger.hpp"
 #include <chrono>
@@ -12,13 +13,6 @@ namespace {
 const char *const kRule[] = {
     "INPUT", "-p", "tcp", "--dport", "9998", "!", "-i", "lo", "-j", "DROP"
 };
-
-std::string rooted(const std::string &root, const std::string &path) {
-    if (root.empty() || root == "/") return path;
-    size_t end = root.size();
-    while (end > 1 && root[end - 1] == '/') --end;
-    return root.substr(0, end) + path;
-}
 
 std::string findTool(const std::string &root, const std::string &name) {
     const std::string candidates[] = {
@@ -102,9 +96,5 @@ Json DevtoolsFirewall::setNetworkAllowed(bool allowed) {
     return response;
 }
 
-std::string DevtoolsFirewall::status() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return status_;
-}
 } // namespace daemon
 } // namespace cleantv

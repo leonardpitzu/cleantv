@@ -57,6 +57,13 @@ def run_cleantvctl_reaper(binary, proc_root, parent_pid, restarts, fallback):
 
 def main():
     binary = Path(sys.argv[1]).resolve()
+    for args in ([], ["system"], ["reap-stuck-children"], ["reap-stuck-children", "--pid", "1"],
+                 ["reap-stuck-children", "--pid", "5", "--root", "/"],
+                 ["reap-stuck-children", "--pid", "5", "--settle-ms", "30001"],
+                 ["reap-stuck-children", "--pid"]):
+        refused = subprocess.run([str(binary)] + args, capture_output=True, timeout=5)
+        if refused.returncode == 0:
+            raise SystemExit("the worker accepted %r" % args)
     parent_pid = os.getpid()
     executable = Path(sys.executable).resolve()
     with tempfile.TemporaryDirectory(prefix="cleantv-stuck-child-") as folder:

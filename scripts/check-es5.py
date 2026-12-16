@@ -43,7 +43,7 @@ RULES = [
 # Calls and CSS newer than Chromium 38 (webOS 3.x), for the pages the TV's own
 # browser runs. Matched against code with strings and comments blanked.
 TV_RULES = [
-    (r'(?<![.\w$])fetch\s*\(', 'fetch - Chrome 42; use XMLHttpRequest, or the fallback dashboard.html defines'),
+    (r'(?<![.\w$])fetch\s*\(', 'fetch - Chrome 42; use XMLHttpRequest'),
     (r'Object\.(?:assign|values|entries|fromEntries)\b', 'Object.assign/values/entries - Chrome 45+'),
     (r'\.(?:includes|startsWith|endsWith|padStart|padEnd|repeat|find|findIndex)\s*\(',
      'String/Array ES6 method - Chrome 41+; use indexOf or a loop'),

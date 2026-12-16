@@ -265,11 +265,6 @@ bool explicitlyIncluded(const Json &entity, const HaDiscoveryOptions &options,
     const std::string id = entity["id"].string();
     if (options.applyCapabilities && !allowed.count(type + "." + id))
         return false;
-    if (!options.allowPower &&
-        ((type == "button" && id == "restart") || (type == "switch" && id == "power_switch")))
-        return false;
-    if (!options.piccap && type == "switch" && id == "piccap")
-        return false;
     const char *lgRow = lgSettingRowForEntity(id);
     if (lgRow && options.lgSettings.valid() &&
         !findLgSettingRow(options.lgSettings, lgRow).isObject())
@@ -355,7 +350,9 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
         {"binary_sensor", "hdmi_allm"}, {"binary_sensor", "hdmi_vrr"},
         {"binary_sensor", "oled_asbl_dimmer"},
         // Merged into the one Input select (1.2.0).
-        {"select", "app"}, {"select", "input_source"}
+        {"select", "app"}, {"select", "input_source"},
+        // PicCap support and the watch history dropped (1.5.0).
+        {"switch", "piccap"}, {"sensor", "watch_time"}
     };
     for (const auto &entity : retired)
         batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));
@@ -390,20 +387,6 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
         batch.publish.push_back({discoveryTopic(options, type, id), conf.dump(false)});
     }
     return batch;
-}
-
-bool publishHaDiscoveryBatch(
-    const HaDiscoveryBatch &batch,
-    const std::function<bool(const std::string &, const std::string &, bool)> &publish) {
-    if (!publish)
-        return false;
-    for (const std::string &topic : batch.clear)
-        if (!publish(topic, "", true))
-            return false;
-    for (const HaDiscoveryMessage &message : batch.publish)
-        if (!publish(message.topic, message.payload, true))
-            return false;
-    return true;
 }
 
 } // namespace daemon

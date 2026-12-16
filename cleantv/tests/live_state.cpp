@@ -83,37 +83,6 @@ void testPowerAndApplicationMapping() {
             "application mapping should keep the full id and resolve input alias and label");
 }
 
-void testSurfaceAndFocusMapping() {
-    Json surface = cleantv::state::mapSubscription(
-        "surface", parse(R"({"returnValue":true,"foregroundAppInfo":[
-          {"appId":"com.webos.app.hdmi1","displayId":0,"windowType":"_WEBOS_WINDOW_TYPE_CARD"},
-          {"appId":"com.palm.app.settings","displayId":0,"windowType":"_WEBOS_WINDOW_TYPE_OVERLAY"},
-          {"appId":"com.palm.app.secondary","displayId":1,"windowType":"_WEBOS_WINDOW_TYPE_OVERLAY"},
-          {"appId":"com.palm.app.null-display","displayId":null,"windowType":"_WEBOS_WINDOW_TYPE_OVERLAY"},
-          {"appId":"com.webos.app.other","displayId":1,"windowType":"_WEBOS_WINDOW_TYPE_OVERLAY"}]})"));
-    require(surface["control_app_id"].string() == "com.palm.app.settings",
-            "primary display overlay should take control precedence");
-
-    Json home = cleantv::state::mapSubscription(
-        "surface", parse(R"({"foregroundAppInfo":[
-          {"appId":"com.webos.app.hdmi1","displayId":0,"windowType":"_WEBOS_WINDOW_TYPE_CARD"},
-          {"appId":"com.webos.app.home","displayId":0,"windowType":"_WEBOS_WINDOW_TYPE_HOME"}]})"));
-    require(home["control_app_id"].string() == "com.webos.app.home",
-            "home window should take precedence over the card");
-    Json empty = cleantv::state::mapSubscription(
-        "surface", parse(R"({"foregroundAppInfo":[]})"));
-    require(empty["control_app_id"].string().empty(),
-            "an empty surface list should map to an empty control app id");
-
-    Json focus = cleantv::state::mapSubscription(
-        "focus", parse(R"({"focusedWindowInfo":[
-          {"appId":"com.webos.app.quicksettings","displayId":0},
-          {"appId":"com.webos.app.other","displayId":1},
-          {"appId":"com.webos.app.netflix"}]})"));
-    require(focus["control_app_id"].string() == "com.webos.app.netflix",
-            "focus should use the last primary or unspecified display entry");
-}
-
 void testPictureAndAudioMapping() {
     Json picture = cleantv::state::mapSubscription(
         "picture", parse(R"({"returnValue":true,"settings":{"backlight":"72","pictureMode":"cinema","absent":null}})"));
@@ -180,7 +149,6 @@ int main() {
     try {
         testCache();
         testPowerAndApplicationMapping();
-        testSurfaceAndFocusMapping();
         testPictureAndAudioMapping();
         testMediaMapping();
     } catch (const std::exception &error) {

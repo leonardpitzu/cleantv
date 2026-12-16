@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/json.hpp"
-#include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -27,40 +26,27 @@ struct StatsDeps {
     // config.json as it is now.
     std::function<Json()> config;
     std::string systemRoot = "/";
-    std::string version;
-    std::function<std::string()> address4;
-    std::function<std::string(const std::string &address)> hostname;
-    // The paired remote's live battery state, or an invalid Json without one.
-    std::function<Json()> remoteBattery;
     // The HDMI receiver behind each input: {"1": 3, "2": 2, ...}.
     std::function<Json()> hdmiReceiverMap;
     // The player state from the live subscription, when it delivers; invalid
     // Json when it does not (the collector then asks the TV).
     std::function<Json()> liveMedia;
-    std::function<Json()> adBlock; // {enabled, count}
-    std::function<Json()> powerOn; // {onReason, onTime}
+    std::function<Json()> adBlock; // {enabled}
     // Whether the panel is OLED, settled once known (false while undecided).
     std::function<bool()> isOled;
     // The OLED panel's wear figures; only asked on an OLED.
     std::function<Json(const Json &pictureSettings, const Json &powerState)> oledStats;
-    std::function<void(const Json &diagnostics)> noteHdmiSeen;
     std::function<void()> noteMediaSeen;
     std::function<bool()> hasMediaState;
     std::function<long long()> nowMs;
     std::function<std::string(long long ms)> isoTime;
 };
 
-// /api/stats: the dashboard's whole picture of the TV, from the native system
-// snapshot and the TV's services (legacy lib/telemetry.js collectStats).
+// The TV's readings behind the MQTT telemetry and discovery, from the system
+// snapshot and the TV's services.
 class StatsCollector {
   public:
     explicit StatsCollector(StatsDeps deps);
-    ~StatsCollector();
-
-    // For the first dashboard load after start (?fast=1): starts the full read
-    // if none is running and returns what it has so far, marked loading; an
-    // invalid Json once a full read has been made, or when nothing is known yet.
-    Json early(const Json &system);
 
     // One collection from the supplied system snapshot. Blocking; a collection
     // within 1.5 s of the last returns it.
@@ -77,17 +63,10 @@ class StatsCollector {
     // The TV refused a volume or mute change on the route it is on.
     void noteVolumeRefused();
 
-    // What the collector has learnt of the TV, for the capabilities the Home
-    // Assistant entities depend on.
-    Json hardware() const;
     // The TV's id and name as the settings page shows them: detected once a
     // collection has run, from config.json before that.
     // Detects it on the first ask when no collection has, unless one is running.
     Json deviceIdentity();
-    // The model as detected (or configured), for names built from it; "" until known.
-    std::string deviceModel();
-    // Every installed app's title by id, as the last collection read them.
-    Json appTitles();
     // What Home Assistant's discovery takes from the stats read, as of the last
     // collection: {device:{name,model,sw_version}, pictureModes, soundOutputs}
     // (output ids), or an invalid Json before one has run. Copies.
@@ -112,14 +91,25 @@ class StatsCollector {
     long long liveTtl(const std::string &group, long long pollMs, long long liveMs);
     bool media(Json &out);
     void detectDevice();
-    void detectHardware(const std::string &sdkVersion);
-    bool alwaysOnSupported();
+    void detectHardware();
     Json remoteInfo(const Json &system);
     void refreshInputNames();
-    Json refreshInstalledApps();
-    Json pictureModes();
-    void soundOutputs(const std::string &current, Json &out);
+    void readInstalledApps();
+    void readPictureModes();
+    void readSoundOutputs(const std::string &current);
     bool probeLightSensor(Json &out);
+    // The parts of collect(), in the order their keys appear in the stats.
+    Json readPowerState();
+    void readBluetoothAudio();
+    Json systemFacts(const Json &system);
+    void addTimers(Json &out);
+    void addOwnerSettings(Json &out);
+    void addSound(Json &out);
+    void addMedia(Json &out);
+    Json addForeground(Json &out, const Json &powerState, bool screenSaver,
+                       const Json &receiverMap, const Json &facts);
+    Json addPicture(Json &out, const Json &app, const Json &powerState);
+    void shareDiscoveryInputs();
 
     StatsDeps deps_;
     // mutex_ is held for a whole collection; pendingMutex_ only ever briefly.
@@ -132,22 +122,13 @@ class StatsCollector {
     Json lastAwake_;
     Json lastAwakePicture_;
     long long lastStatsAt_ = 0;
-    // Whether a collection has finished since the daemon started.
-    std::atomic<bool> collected_{false};
-    std::mutex partialMutex_;
-    Json partial_;
     mutable std::mutex deviceMutex_;
     Json deviceShared_;
-    Json titlesShared_ = Json::object();
     Json discoveryShared_;
-    std::atomic<bool> earlyRunning_{false};
-    std::thread earlyThread_;
-    std::deque<double> tempHistory_;
     long long bootEpoch_ = 0;
     Json inputNames_ = Json::object();
     Json inputAliases_ = Json::object();
     long long lastInputScan_ = 0;
-    Json installedApps_ = Json::array();
     // The same reads as Home Assistant's Input select takes them.
     Json sourceApps_ = Json::array();
     Json sourcePorts_ = Json::array();
@@ -167,9 +148,6 @@ class StatsCollector {
     bool hasLightSensor_ = false;
     int lightSensorFailures_ = 0;
     long long lastLightSensorProbe_ = 0;
-    int hasLogoLight_ = -1;
-    int alwaysOnSupport_ = -1;
-    bool alwaysOnAsked_ = false;
     bool alwaysReadyScreenOn_ = false;
     Json powerTimersSeen_;
     bool deviceDetected_ = false;

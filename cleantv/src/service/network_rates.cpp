@@ -9,38 +9,26 @@ double legacyRound(double value) {
 }
 } // namespace
 
-Json SystemNetworkRates::sample(int64_t atMs, const std::string &reader,
-                                int64_t minimumWindowMs,
-                                const NetworkCounters &counters) {
+Json SystemNetworkRates::sample(int64_t atMs, const NetworkCounters &counters) {
     std::lock_guard<std::mutex> lock(mutex_);
-    Window &window = windows_[reader];
-    if (window.hasPrevious && atMs - window.previous.atMs < minimumWindowMs)
-        return window.lastRate;
+    const bool hadPrevious = hasPrevious_;
+    const int64_t previousAtMs = previousAtMs_;
+    const NetworkCounters previous = previous_;
+    previousAtMs_ = atMs;
+    previous_ = counters;
+    hasPrevious_ = true;
+    if (!hadPrevious || atMs <= previousAtMs || counters.iface != previous.iface ||
+        counters.rx < previous.rx)
+        return Json();
 
-    const Previous previous = window.previous;
-    const bool hadPrevious = window.hasPrevious;
-    window.previous.atMs = atMs;
-    window.previous.counters = counters;
-    window.hasPrevious = true;
-    if (!hadPrevious || atMs <= previous.atMs ||
-        counters.iface != previous.counters.iface || counters.rx < previous.counters.rx) {
-        window.lastRate = Json();
-        return window.lastRate;
-    }
-
-    const double seconds = static_cast<double>(atMs - previous.atMs) / 1000.0;
-    if (seconds <= 0) {
-        window.lastRate = Json();
-        return window.lastRate;
-    }
+    const double seconds = static_cast<double>(atMs - previousAtMs) / 1000.0;
     Json rate = Json::object();
     rate.set("rx", Json::numeric(legacyRound(
-                          static_cast<double>(counters.rx - previous.counters.rx) / seconds)));
-    const double txDelta = static_cast<double>(counters.tx) -
-                           static_cast<double>(previous.counters.tx);
+                          static_cast<double>(counters.rx - previous.rx) / seconds)));
+    // A TX counter that went back gives a negative rate rather than none.
+    const double txDelta = static_cast<double>(counters.tx) - static_cast<double>(previous.tx);
     rate.set("tx", Json::numeric(legacyRound(txDelta / seconds)));
-    window.lastRate = rate;
-    return window.lastRate;
+    return rate;
 }
 
 } // namespace service

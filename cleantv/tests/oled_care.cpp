@@ -81,81 +81,6 @@ void testPanelDetection() {
     removeTree(root);
 }
 
-void testOledCareProjection() {
-    const std::string root = makeRoot();
-    try {
-        write(root, "/mnt/lg/cmn_data/pnwash/autoPnwashTime", "800\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/autoOffRsIntervalHomeMode", "24\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/autoJbInterval", "2000\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/completedOffRsCount", "23\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/completedJbCount", "9\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/failAlertCount", "2\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/socTpcStatus", "0\n");
-        write(root, "/mnt/lg/cmn_data/pnwash/state", "2\n");
-
-        OledCareSources sources;
-        sources.systemRoot = root;
-        sources.isOled = true;
-        sources.serviceControls = true;
-        sources.writable = true;
-        sources.systemProperties = Json::parse(
-            R"({"panelUsageTime":"6000","lastCompensationTimestamp":"5994"})");
-        sources.displayStatus = Json::parse(R"({"status":"processing"})");
-        sources.liveProtections = Json::parse(
-            R"({"gsr":true,"tpc":false,"gsrStressCount":17})");
-        sources.pictureSettings = Json::parse(
-            R"({"screenShift":"on","logoLuminanceAdjust":"strong"})");
-
-        const Json response = oledCareResponse(sources);
-        check(response["ok"].boolean() && response["isOled"].boolean() &&
-                  response["available"].boolean() && response["serviceControls"].boolean() &&
-                  response["writable"].boolean(),
-              "OLED availability and writable fields are preserved");
-        check(response["gsr"].boolean() && !response["tpc"].boolean() &&
-                  response["gsrStressCount"].number() == 17,
-              "live protection state takes precedence over marker state");
-        check(response["screenShift"].string() == "on" &&
-                  response["logoDimming"].string() == "strong",
-              "picture settings are projected into OLED care values");
-        check(response["panelHours"].number() == 1000 &&
-                  response["hoursUntilComp"].number() == 3 &&
-                  response["compInterval"].number() == 4,
-              "panel and compensation counters retain hour conversion");
-        check(response["hoursUntilRefresher"].number() == 1800 &&
-                  response["refresherInterval"].number() == 2000,
-              "refresher interval and remaining hours preserve the legacy values");
-        check(response["compStatus"].string() == "Running" &&
-                  response["refresherStatus"].string() == "Running" &&
-                  response["compCycles"].number() == 23 &&
-                  response["refresherCycles"].number() == 9 &&
-                  response["failureAlerts"].number() == 2,
-              "maintenance states and cycle counts are projected");
-
-        OledCareSources fallback = sources;
-        fallback.systemProperties = Json::parse(R"({"panelUsageTime":0})");
-        fallback.panelController = Json::parse(R"({"panelUsageTime":"600"})");
-        const Json fallbackResponse = oledCareResponse(fallback);
-        check(fallbackResponse["panelHours"].number() == 100,
-              "numeric zero falls back to the panel-controller usage reading");
-    } catch (...) {
-        removeTree(root);
-        throw;
-    }
-    removeTree(root);
-}
-
-void testUnavailablePanelResponse() {
-    OledCareSources sources;
-    sources.writable = true;
-    const Json response = oledCareResponse(sources);
-    check(response["ok"].boolean() && !response["isOled"].boolean() &&
-              !response["available"].boolean() && response["writable"].boolean(),
-          "non-OLED response keeps the legacy availability shape");
-    check(!response["gsr"].valid() && !response["tpc"].valid() &&
-              response["compInterval"].number() == 4 &&
-              response["refresherInterval"].number() == 2000,
-          "non-OLED readings are null with the legacy interval defaults");
-}
 // test/test-oled-protections.js, through the object /api/stats carries under `oled`.
 void testOledStatsProtections() {
     const std::string pnwash = "/mnt/lg/cmn_data/pnwash/";
@@ -248,8 +173,6 @@ int main() {
     try {
         testOledStatsProtections();
         testPanelDetection();
-        testOledCareProjection();
-        testUnavailablePanelResponse();
         return 0;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "OLED care service test failed: %s\n", error.what());

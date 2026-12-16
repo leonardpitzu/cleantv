@@ -2,7 +2,6 @@
 
 #include "core/json.hpp"
 #include <cstdint>
-#include <map>
 #include <mutex>
 #include <string>
 
@@ -15,24 +14,17 @@ struct NetworkCounters {
     uint64_t tx = 0;
 };
 
+// Bytes a second since the previous sample, {rx, tx}, or null for the first
+// sample, a new interface or a counter that went back.
 class SystemNetworkRates {
   public:
-    Json sample(int64_t atMs, const std::string &reader, int64_t minimumWindowMs,
-                const NetworkCounters &counters);
+    Json sample(int64_t atMs, const NetworkCounters &counters);
 
   private:
-    struct Previous {
-        int64_t atMs = 0;
-        NetworkCounters counters;
-    };
-    struct Window {
-        bool hasPrevious = false;
-        Previous previous;
-        Json lastRate;
-    };
-
     std::mutex mutex_;
-    std::map<std::string, Window> windows_;
+    bool hasPrevious_ = false;
+    int64_t previousAtMs_ = 0;
+    NetworkCounters previous_;
 };
 
 } // namespace service

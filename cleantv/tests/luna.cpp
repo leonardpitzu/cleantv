@@ -1,4 +1,5 @@
 #include "daemon/luna.hpp"
+#include "log_capture.hpp"
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -396,24 +397,6 @@ LunaReply callAndWait(LunaClient &luna, EventLoop &loop, const std::string &uri)
     return result;
 }
 
-bool logged(const Logger &logger, const std::string &fragment) {
-    for (const LogRecord &record : logger.snapshot(200))
-        if (record.message.find(fragment) != std::string::npos)
-            return true;
-    return false;
-}
-
-// A logger that keeps its records in the ring and prints nothing.
-struct QuietLogger {
-    static LoggerOptions options(const char *level) {
-        LoggerOptions loggerOptions;
-        loggerOptions.environmentLevel = level;
-        loggerOptions.sink = [](LogLevel, const std::string &, bool) {};
-        return loggerOptions;
-    }
-    explicit QuietLogger(const char *level) : logger(options(level)) {}
-    Logger logger;
-};
 
 void testAbortedCallRunsOnce() {
     const std::string uri = "com.webos.service.tv.systemproperty/getSystemProperties";
@@ -422,8 +405,8 @@ void testAbortedCallRunsOnce() {
         ScriptedLuna scripted("abort-once");
         EventLoop loop(4, 16, 32);
         ChildProcessRunner children(fastStarts());
-        QuietLogger quiet("info");
-        Logger &logger = quiet.logger;
+        LogCapture capture("info");
+        Logger &logger = capture.logger;
         LunaClientOptions options;
         options.executable = scripted.executable;
         options.environment = scripted.environment();
@@ -432,7 +415,7 @@ void testAbortedCallRunsOnce() {
         check(scripted.runs() == 2, "an aborted call should run once more");
         check(reply.error.empty() && reply.response["modelName"].string() == "50UP81006LR",
               "the second run's answer should be returned");
-        check(logged(logger, "died (signal 9) before answering, trying once more"),
+        check(capture.has("died (signal 9) before answering, trying once more"),
               "the abort and the retry should be logged");
     }
     {
@@ -440,8 +423,8 @@ void testAbortedCallRunsOnce() {
         ScriptedLuna scripted("abort-always");
         EventLoop loop(4, 16, 32);
         ChildProcessRunner children(fastStarts());
-        QuietLogger quiet("info");
-        Logger &logger = quiet.logger;
+        LogCapture capture("info");
+        Logger &logger = capture.logger;
         LunaClientOptions options;
         options.executable = scripted.executable;
         options.environment = scripted.environment();
@@ -450,7 +433,7 @@ void testAbortedCallRunsOnce() {
         check(scripted.runs() == 2, "a second abort should not be retried");
         check(!reply.error.empty() && !reply.response.valid(),
               "a call that died twice should report an error and no answer");
-        check(logged(logger, "giving up"), "giving up should be logged");
+        check(capture.has("giving up"), "giving up should be logged");
     }
 }
 
@@ -458,8 +441,8 @@ void testTimedOutCallIsNotRetried() {
     ScriptedLuna scripted("hang");
     EventLoop loop(4, 16, 32);
     ChildProcessRunner children(fastStarts());
-    QuietLogger quiet("debug");
-    Logger &logger = quiet.logger;
+    LogCapture capture("debug");
+    Logger &logger = capture.logger;
     LunaClientOptions options;
     options.executable = scripted.executable;
     options.environment = scripted.environment();
@@ -469,10 +452,10 @@ void testTimedOutCallIsNotRetried() {
     const LunaReply reply = callAndWait(luna, loop, uri);
     check(reply.timedOut, "the call should report that it timed out");
     check(scripted.runs() == 1, "a call stopped by the timeout should not be retried");
-    check(!logged(logger, "died"), "a timeout is not a death to log");
+    check(!capture.has("died"), "a timeout is not a death to log");
     // At the debug level each call logs its start and end, and a timeout says so.
-    check(logged(logger, "luna: call " + uri), "the start of a call should be logged");
-    check(logged(logger, "luna: done " + uri) && logged(logger, "(timed out)"),
+    check(capture.has("luna: call " + uri), "the start of a call should be logged");
+    check(capture.has("luna: done " + uri) && capture.has("(timed out)"),
           "the end of a timed out call should be logged as such");
 }
 
@@ -482,8 +465,8 @@ void testDebugLoggingOnlyAtDebugLevel() {
         ScriptedLuna scripted("answer");
         EventLoop loop(4, 16, 32);
         ChildProcessRunner children(fastStarts());
-        QuietLogger quiet(level);
-        Logger &logger = quiet.logger;
+        LogCapture capture(level);
+        Logger &logger = capture.logger;
         LunaClientOptions options;
         options.executable = scripted.executable;
         options.environment = scripted.environment();
@@ -491,8 +474,8 @@ void testDebugLoggingOnlyAtDebugLevel() {
         const LunaReply reply = callAndWait(luna, loop, uri);
         check(reply.error.empty(), "the scripted call should be answered");
         const bool debug = std::string(level) == "debug";
-        check(logged(logger, "luna: call " + uri) == debug &&
-                  logged(logger, "luna: done " + uri) == debug,
+        check(capture.has("luna: call " + uri) == debug &&
+                  capture.has("luna: done " + uri) == debug,
               std::string("calls are logged only at the debug level (") + level + ")");
     }
 }

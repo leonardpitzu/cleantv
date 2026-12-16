@@ -21,83 +21,6 @@
     "panel_silicon": null,
     "remote": null,
     "temp": 54,
-    "temps": [
-        54,
-        53,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        53,
-        54,
-        53,
-        54,
-        53,
-        53,
-        53,
-        54,
-        53,
-        53,
-        54,
-        53,
-        53,
-        53,
-        53,
-        52,
-        53,
-        53,
-        53,
-        53,
-        54,
-        53,
-        53,
-        53,
-        53,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        55,
-        55,
-        55,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54,
-        54
-    ],
     "load": 9,
     "loadPeak": 9,
     "mhz": 1008,
@@ -183,7 +106,6 @@
         "hasLogo": false
     },
     "gpuMhz": 390,
-    "ssid": "ExampleWiFi-5G",
     "dimming": "dynamic",
     "lightSensor": null,
     "backlight": 100,
@@ -241,100 +163,6 @@
             }
         ]
     },
-    "apps": [
-        {
-            "id": "com.webos.app.accessibility",
-            "title": "Accessibility"
-        },
-        {
-            "id": "com.webos.app.btspeakerapp",
-            "title": "Bluetooth Audio Playback"
-        },
-        {
-            "id": "com.webos.app.connectionwizard",
-            "title": "Device Connector"
-        },
-        {
-            "id": "com.webos.app.igallery",
-            "title": "GALLERY"
-        },
-        {
-            "id": "org.webosbrew.hbchannel",
-            "title": "Homebrew Channel"
-        },
-        {
-            "id": "lgchannels.uk",
-            "title": "LG Channels"
-        },
-        {
-            "id": "com.webos.app.discovery",
-            "title": "LG Content Store"
-        },
-        {
-            "id": "com.webos.app.remoteservice",
-            "title": "LG Remote Service"
-        },
-        {
-            "id": "webos.day",
-            "title": "LG Streaming Week"
-        },
-        {
-            "id": "com.webos.app.livetv",
-            "title": "Live TV"
-        },
-        {
-            "id": "com.webos.app.multiview",
-            "title": "Multi-view"
-        },
-        {
-            "id": "com.webos.app.music",
-            "title": "Music"
-        },
-        {
-            "id": "com.webos.app.notificationcenter",
-            "title": "Notifications"
-        },
-        {
-            "id": "com.webos.app.photovideo",
-            "title": "Photo & Video"
-        },
-        {
-            "id": "com.webos.app.recordings",
-            "title": "Recordings"
-        },
-        {
-            "id": "com.webos.app.miracast",
-            "title": "Screen Share"
-        },
-        {
-            "id": "com.webos.app.amazon-echo",
-            "title": "Set Up TV for Amazon Alexa"
-        },
-        {
-            "id": "com.webos.app.google-home",
-            "title": "Set Up TV for Google Assistant"
-        },
-        {
-            "id": "spotify-beehive",
-            "title": "Spotify - Music and Podcasts"
-        },
-        {
-            "id": "com.webos.app.livemenu",
-            "title": "TV Guide"
-        },
-        {
-            "id": "com.webos.app.scheduler",
-            "title": "TV Scheduler"
-        },
-        {
-            "id": "com.webos.app.tvuserguide",
-            "title": "User Guide"
-        },
-        {
-            "id": "com.webos.app.browser",
-            "title": "Web Browser"
-        }
-    ],
     "privacy": {
         "adblock": {
             "enabled": true,

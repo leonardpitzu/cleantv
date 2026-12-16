@@ -117,23 +117,6 @@ int main() {
                   std::string::npos,
               "NTP rejects clock values before the release floor");
 
-        NtpServerInput input = parseNtpServerInput("  time.lan:1123 ");
-        check(input.configured && input.valid && input.settings.server == "time.lan" &&
-                  input.settings.port == 1123,
-              "NTP server input accepts a hostname and port");
-        input = parseNtpServerInput("fd00::1");
-        check(input.valid && input.settings.server == "fd00::1" && input.settings.port == 123,
-              "NTP server input accepts a bare IPv6 address");
-        input = parseNtpServerInput("[fd00::1]:123");
-        check(input.valid && input.settings.server == "fd00::1" && input.settings.port == 123,
-              "NTP server input accepts bracketed IPv6");
-        check(parseNtpServerInput("time.lan:99999").error == "port" &&
-                  parseNtpServerInput("time lan").error == "host" &&
-                  parseNtpServerInput("[time.lan]:123").error == "host" &&
-                  parseNtpServerInput("[fd00::1]:123x").error == "host" &&
-                  !parseNtpServerInput("  ").configured,
-              "NTP server input rejects bad hosts and ports, and accepts empty-to-disable");
-
         NtpSettings settings;
         check(readNtpSettings(Json::parse(
                   "{\"ntp\":{\"server\":\" time.lan \",\"port\":123}}"), settings) &&

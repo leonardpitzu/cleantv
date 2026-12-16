@@ -76,12 +76,6 @@ void checkHeadlines() {
               std::string("warning for ") + text);
     stats = Json::parse(R"({"ok":true,"temp":80,"remote":{"battery":15}})");
     check(stateOf(mqttPublishPayload(stats, options), "system_health").string() == "ok", "thresholds are strict");
-
-    options.watch = Json::parse(R"({"today_h":1.5,"today_min":90,"week_min":300,"top_today":"Netflix",
-        "apps_today":{"Netflix":90}})");
-    out = mqttPublishPayload(Json::parse(R"({"ok":true})"), options);
-    check(out["watch_time"]["state"].number() == 90 &&
-          out["watch_time"]["attributes"]["apps_today"]["Netflix"].number() == 90, "watch time");
 }
 } // namespace
 
@@ -102,8 +96,6 @@ int main(int argc, char **argv) {
             MqttPublishOptions options;
             options.lgRows = o["lgRows"];
             options.tvOff = o["tvOff"].boolean();
-            options.watch = o["watch"];
-            options.piccapState = o["piccapState"];
             options.lastApp = o["lastApp"].string();
             options.lastAppId = o["lastAppId"].string();
             const Json actual = mqttPublishPayload(c["stats"], options);

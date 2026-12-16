@@ -21,15 +21,10 @@ class NtpClient {
     NtpClient &operator=(const NtpClient &) = delete;
 
     bool start(const Json &config);
-    bool watchConfig(const std::string &path, const Json &config);
     void sync();
     void stop();
-    Json status() const;
 
   private:
-    bool startConfigured(const Json &config);
-    void stopClient();
-    void checkConfigFile();
     void syncOnLoop();
     void completeQuery(unsigned long long generation,
                        const service::NtpResult &result);
@@ -47,30 +42,17 @@ class NtpClient {
     EventLoop &loop_;
     LunaClient &luna_;
     Logger *logger_;
-    mutable std::mutex mutex_;
+    std::mutex mutex_;
     std::shared_ptr<LunaSubscription> powerSubscription_;
     service::NtpSettings settings_;
-    service::NtpAnswer lastAnswer_;
     EventLoop::TimerId timer_ = 0;
-    EventLoop::TimerId configTimer_ = 0;
     unsigned long long generation_ = 0;
-    unsigned sets_ = 0;
-    unsigned errors_ = 0;
-    double lastSetMonoMs_ = 0;
-    // How far out the clock still was after the last set, while the TV is not taking the time.
-    double notTakenMs_ = 0;
-    bool hasNotTaken_ = false;
     bool running_ = false;
     bool busy_ = false;
     bool appliedOnce_ = false;
-    bool hasLastAnswer_ = false;
-    bool hasLastSet_ = false;
     bool powerStateKnown_ = false;
     bool powerWasOn_ = false;
-    std::string error_;
-    std::string configPath_;
-    std::string ntpConfigSnapshot_;
-    std::string configStamp_; // fileStamp() of the config last read successfully
+    std::string error_; // the last error logged, so a repeat is not logged again
 };
 } // namespace daemon
 } // namespace cleantv

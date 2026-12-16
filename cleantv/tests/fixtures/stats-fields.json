@@ -1,141 +1,4 @@
 {
- "signalFormat": [
-  {
-   "input": null,
-   "expected": null
-  },
-  {
-   "input": {},
-   "expected": null
-  },
-  {
-   "input": {
-    "video": []
-   },
-   "expected": null
-  },
-  {
-   "input": {
-    "video": [
-     {
-      "connected": false,
-      "videoInfo": {
-       "hdrType": "hdr10"
-      }
-     }
-    ]
-   },
-   "expected": null
-  },
-  {
-   "input": {
-    "video": [
-     {
-      "connected": true
-     }
-    ]
-   },
-   "expected": null
-  },
-  {
-   "input": {
-    "video": [
-     {
-      "connected": true,
-      "videoInfo": {
-       "hdrType": "hdr10",
-       "colormetry": "BT2020",
-       "pixelEncoding": "YCbCr444",
-       "isGameMode": 1,
-       "freesyncEnabled": false,
-       "HDMIHDRInfo": {
-        "EOTFtype": 2,
-        "maxDisplayMasteringLuminance": 1000,
-        "minDisplayMasteringLuminance": 50,
-        "maximumContentLightLevel": 0,
-        "maximumFrameAverageLightLevel": 400
-       }
-      }
-     }
-    ]
-   },
-   "expected": {
-    "type": "hdr10",
-    "type_display": "HDR10",
-    "eotf": "pq",
-    "colorimetry": "BT2020",
-    "encoding": "YCbCr444",
-    "max_luminance": 1000,
-    "min_luminance": 0.005,
-    "max_cll": 0,
-    "max_fall": 400,
-    "game_mode": true,
-    "freesync": false
-   }
-  },
-  {
-   "input": {
-    "video": [
-     {
-      "connected": true,
-      "videoInfo": {
-       "hdrType": "dolbyvision",
-       "colormetry": "FUTURE",
-       "extendedColormetry": "DCI-P3",
-       "pixelEncoding": "",
-       "isGameMode": true,
-       "freesyncEnabled": "yes"
-      }
-     }
-    ]
-   },
-   "expected": {
-    "type": "dolbyvision",
-    "type_display": "Dolbyvision",
-    "eotf": null,
-    "colorimetry": "DCI-P3",
-    "encoding": null,
-    "max_luminance": null,
-    "min_luminance": null,
-    "max_cll": null,
-    "max_fall": null,
-    "game_mode": true,
-    "freesync": null
-   }
-  },
-  {
-   "input": {
-    "video": [
-     {
-      "connected": false
-     },
-     {
-      "connected": true,
-      "videoInfo": {
-       "hdrType": "sdr",
-       "colormetry": "BT709",
-       "HDMIHDRInfo": {
-        "EOTFtype": 0
-       }
-      }
-     }
-    ]
-   },
-   "expected": {
-    "type": "sdr",
-    "type_display": "SDR",
-    "eotf": "sdr",
-    "colorimetry": "BT709",
-    "encoding": null,
-    "max_luminance": null,
-    "min_luminance": null,
-    "max_cll": null,
-    "max_fall": null,
-    "game_mode": null,
-    "freesync": null
-   }
-  }
- ],
  "volumeControl": [
   {
    "vs": null,
@@ -648,6 +511,163 @@
     "external_optical",
     "something_else"
    ]
+  },
+  {
+   "values": [
+    {
+     "value": "tv_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speakerbar",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "external_optical",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_external_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "external_arc",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "bt_soundbar",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "wisa_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "mobile_phone",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "lineout",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "headphone",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker_headphone",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker_bluetooth",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker_external_arc",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "usb_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker_optical_arc",
+     "visible": false,
+     "active": false
+    },
+    {
+     "value": "wow_cast",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker_wow_cast",
+     "visible": true,
+     "active": true
+    }
+   ],
+   "cfg": {
+    "system.supportBluetoothFeatures": [
+     "btsound",
+     "bluetoothPlusTvSpeaker"
+    ],
+    "tv.model.supportHeadPhone": true,
+    "com.webos.service.wowplay.supportWowCast": true,
+    "tv.model.supportOpticalJack": "On",
+    "tv.model.supportAudioLineOut": true,
+    "tv.model.supportWiSA": false
+   },
+   "current": "tv_speaker",
+   "expected": [
+    "tv_speaker",
+    "external_optical",
+    "tv_external_speaker",
+    "external_arc",
+    "bt_soundbar",
+    "tv_speaker_bluetooth",
+    "wow_cast",
+    "lineout",
+    "headphone",
+    "tv_speaker_headphone",
+    "mobile_phone"
+   ]
+  },
+  {
+   "values": [
+    {
+     "value": "optical",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "tv_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "external_arc",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "wisa_speaker",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "soundbar",
+     "visible": true,
+     "active": true
+    },
+    {
+     "value": "headphone",
+     "visible": true,
+     "active": true
+    }
+   ],
+   "cfg": {},
+   "current": "tv_speaker",
+   "expected": [
+    "tv_speaker",
+    "external_arc",
+    "headphone",
+    "optical",
+    "soundbar"
+   ]
   }
  ],
  "timers": [
@@ -748,74 +768,6 @@
      "days": [],
      "autoOff": false
     }
-   }
-  }
- ],
- "appList": [
-  {
-   "raw": [
-    {
-     "id": "netflix",
-     "title": "Netflix",
-     "iconColor": "#E50914"
-    },
-    {
-     "id": "youtube",
-     "title": "YouTube",
-     "iconColor": "#fff"
-    },
-    {
-     "id": "hidden.app",
-     "title": "Hidden",
-     "visible": false
-    },
-    {
-     "id": "com.webos.app.container1",
-     "title": "Container"
-    },
-    {
-     "id": "netflix",
-     "title": "Netflix again"
-    },
-    {
-     "id": "notitle"
-    },
-    {
-     "id": "amazon",
-     "title": "Prime Video",
-     "iconColor": "red"
-    },
-    {
-     "title": "No id"
-    },
-    null
-   ],
-   "expected": [
-    {
-     "id": "netflix",
-     "title": "Netflix",
-     "iconColor": "#e50914"
-    },
-    {
-     "id": "notitle",
-     "title": "notitle"
-    },
-    {
-     "id": "amazon",
-     "title": "Prime Video"
-    },
-    {
-     "id": "youtube",
-     "title": "YouTube",
-     "iconColor": "#ffffff"
-    }
-   ],
-   "titles": {
-    "netflix": "Netflix again",
-    "youtube": "YouTube",
-    "hidden.app": "Hidden",
-    "com.webos.app.container1": "Container",
-    "amazon": "Prime Video"
    }
   }
  ]

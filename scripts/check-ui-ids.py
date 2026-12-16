@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Check that every element the dashboard script reaches for actually exists.
+Check that every element the TV app's script reaches for actually exists.
 
 q('x') returns null for an id that is not in the markup, and the next property
 access throws. The render runs inside a try/catch, so nothing looks broken - the

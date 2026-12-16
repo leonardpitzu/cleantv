@@ -47,7 +47,6 @@ nav:
           - Overview: integrations/home-assistant.md
           - Entities: integrations/home-assistant-entities.md
           - Remote button events: integrations/home-assistant-remote-buttons.md
-      - Log forwarding (syslog): integrations/syslog.md
   - Privacy and administration:
       - Security: administration/security.md
       - What LG's ACR does: administration/acr.md

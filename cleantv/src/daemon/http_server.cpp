@@ -1,6 +1,6 @@
 #include "daemon/http_server.hpp"
+#include "core/text.hpp"
 #include "civetweb.h"
-#include "domain/say_translation.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <csignal>
@@ -13,13 +13,6 @@
 namespace cleantv {
 namespace daemon {
 namespace {
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-        return static_cast<char>(c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c);
-    });
-    return value;
-}
-
 bool hasToken(const std::string &value, const std::string &token) {
     size_t start = 0;
     while (start <= value.size()) {
@@ -63,24 +56,7 @@ std::string reasonPhrase(int status) {
     return phrase ? phrase : "Unknown";
 }
 
-std::string portBinding(const HttpServerOptions &options) {
-    const std::string port = std::to_string(options.port);
-    if (options.host.empty() || options.host == "::")
-        return "+" + port;
-    if (options.host == "0.0.0.0")
-        return options.host + ":" + port;
-    if (options.host.front() == '[')
-        return options.host + ":" + port;
-    if (options.host.find(':') != std::string::npos)
-        return "[" + options.host + "]:" + port;
-    return options.host + ":" + port;
-}
-
 bool validOptions(const HttpServerOptions &options, std::string &error) {
-    if (options.host.find_first_of(",\r\n") != std::string::npos) {
-        error = "HTTP server host contains an invalid character";
-        return false;
-    }
     if (options.workerCount < 1 || options.workerCount > 64) {
         error = "HTTP server worker count must be between 1 and 64";
         return false;
@@ -323,21 +299,9 @@ bool HttpExchange::finishResponse(const std::vector<HttpHeader> &trailers) {
 
 bool HttpExchange::respond(int status, const std::vector<HttpHeader> &headers,
                            const std::string &body) {
-    // Every route answers through here, so the language of a dashboard in
-    // another one is applied once, rather than at each of the routes.
-    std::string translated;
-    if (!responseLanguage_.empty()) {
-        for (const HttpHeader &header : headers)
-            if (lower(header.name) == "content-type" &&
-                lower(header.value).compare(0, 16, "application/json") == 0) {
-                translated = say::translateJson(body, responseLanguage_);
-                break;
-            }
-    }
-    const std::string &sent = translated.empty() ? body : translated;
-    if (!beginResponse(status, headers, static_cast<long long>(sent.size())))
+    if (!beginResponse(status, headers, static_cast<long long>(body.size())))
         return false;
-    return writeBody(sent.data(), sent.size()) && finishResponse();
+    return writeBody(body.data(), body.size()) && finishResponse();
 }
 
 bool HttpExchange::responseStarted() const { return responseStarted_; }
@@ -357,98 +321,61 @@ bool HttpServer::start(const HttpServerOptions &options, Handler handler, std::s
 
     handler_ = std::move(handler);
     maximumBodyBytes_ = options.maximumBodyBytes;
-    bool fatalStartFailure = false;
-    const auto startListener = [this, &error, &fatalStartFailure](const HttpServerOptions &binding) {
-        std::vector<std::string> values;
-        values.push_back("listening_ports");
-        values.push_back(portBinding(binding));
-        values.push_back("num_threads");
-        values.push_back(std::to_string(binding.workerCount));
-        values.push_back("connection_queue");
-        values.push_back(std::to_string(binding.connectionQueue));
-        values.push_back("listen_backlog");
-        values.push_back(std::to_string(binding.listenBacklog));
-        values.push_back("max_request_size");
-        values.push_back(std::to_string(binding.maximumHeaderBytes));
-        values.push_back("request_timeout_ms");
-        values.push_back(std::to_string(binding.requestTimeoutMs));
-        values.push_back("keep_alive_timeout_ms");
-        values.push_back(std::to_string(binding.keepAliveTimeoutMs));
-        values.push_back("enable_keep_alive");
-        values.push_back("yes");
-        values.push_back("enable_directory_listing");
-        values.push_back("no");
-        values.push_back("document_root");
-        values.push_back(".");
-        std::vector<const char *> cOptions;
-        cOptions.reserve(values.size() + 1);
-        for (const std::string &value : values)
-            cOptions.push_back(value.c_str());
-        cOptions.push_back(nullptr);
+    // Only the TV app on the TV itself talks to the server.
+    const std::string binding = "127.0.0.1:" + std::to_string(options.port);
+    const std::vector<std::string> values = {
+        "listening_ports", binding,
+        "num_threads", std::to_string(options.workerCount),
+        "connection_queue", std::to_string(options.connectionQueue),
+        "listen_backlog", std::to_string(options.listenBacklog),
+        "max_request_size", std::to_string(options.maximumHeaderBytes),
+        "request_timeout_ms", std::to_string(options.requestTimeoutMs),
+        "keep_alive_timeout_ms", std::to_string(options.keepAliveTimeoutMs),
+        "enable_keep_alive", "yes",
+        "enable_directory_listing", "no",
+        "document_root", "."};
+    std::vector<const char *> cOptions;
+    cOptions.reserve(values.size() + 1);
+    for (const std::string &value : values)
+        cOptions.push_back(value.c_str());
+    cOptions.push_back(nullptr);
 
-        struct sigaction previousChild;
-        const bool hadPreviousChild = sigaction(SIGCHLD, nullptr, &previousChild) == 0;
-        struct mg_callbacks callbacks;
-        std::memset(&callbacks, 0, sizeof(callbacks));
-        callbacks.begin_request = beginRequest;
-        char startupError[256] = {};
-        struct mg_error_data startupErrorData = {0, 0, startupError, sizeof(startupError)};
-        struct mg_init_data initialization = {&callbacks, this, cOptions.data()};
-        context_ = mg_start2(&initialization, &startupErrorData);
-        if (hadPreviousChild && sigaction(SIGCHLD, &previousChild, nullptr) != 0) {
-            fatalStartFailure = true;
-            error = std::string("could not restore SIGCHLD after CivetWeb startup: ") +
-                    std::strerror(errno);
-            stop();
-            return false;
-        }
-        if (!context_) {
-            error = "CivetWeb could not start on " + values[1];
-            if (startupError[0])
-                error += ": " + std::string(startupError);
-            return false;
-        }
-        struct mg_server_port ports[4];
-        const int count = mg_get_server_ports(context_, 4, ports);
-        if (count <= 0) {
-            error = "CivetWeb started without a listening port on " + values[1];
-            stop();
-            return false;
-        }
-        for (int index = 0; index < count; ++index) {
-            if (!ports[index].is_ssl) {
-                boundPort_ = static_cast<unsigned short>(ports[index].port);
-                break;
-            }
-        }
-        if (!boundPort_) {
-            error = "CivetWeb returned no HTTP listener on " + values[1];
-            stop();
-            return false;
-        }
-        return true;
-    };
-
-    if (startListener(options))
-        return true;
-
-    const std::string dualStackError = error;
-    if (fatalStartFailure) {
+    struct sigaction previousChild;
+    const bool hadPreviousChild = sigaction(SIGCHLD, nullptr, &previousChild) == 0;
+    struct mg_callbacks callbacks;
+    std::memset(&callbacks, 0, sizeof(callbacks));
+    callbacks.begin_request = beginRequest;
+    char startupError[256] = {};
+    struct mg_error_data startupErrorData = {0, 0, startupError, sizeof(startupError)};
+    struct mg_init_data initialization = {&callbacks, this, cOptions.data()};
+    context_ = mg_start2(&initialization, &startupErrorData);
+    if (hadPreviousChild && sigaction(SIGCHLD, &previousChild, nullptr) != 0) {
+        error = std::string("could not restore SIGCHLD after CivetWeb startup: ") +
+                std::strerror(errno);
+        stop();
+        return false;
+    }
+    if (!context_) {
+        error = "CivetWeb could not start on " + binding;
+        if (startupError[0])
+            error += ": " + std::string(startupError);
         handler_ = Handler();
         return false;
     }
-    if (options.host.empty() || options.host == "::") {
-        HttpServerOptions fallback = options;
-        fallback.host = "0.0.0.0";
-        error.clear();
-        if (startListener(fallback)) {
-            ipv4Fallback_ = true;
-            return true;
+    struct mg_server_port ports[4];
+    const int count = mg_get_server_ports(context_, 4, ports);
+    for (int index = 0; index < count; ++index) {
+        if (!ports[index].is_ssl) {
+            boundPort_ = static_cast<unsigned short>(ports[index].port);
+            break;
         }
-        error = dualStackError + "; IPv4 fallback failed: " + error;
     }
-    handler_ = Handler();
-    return false;
+    if (!boundPort_) {
+        error = "CivetWeb returned no HTTP listener on " + binding;
+        stop();
+        return false;
+    }
+    return true;
 }
 
 void HttpServer::stop() {
@@ -459,12 +386,10 @@ void HttpServer::stop() {
     }
     handler_ = Handler();
     boundPort_ = 0;
-    ipv4Fallback_ = false;
 }
 
 bool HttpServer::running() const { return context_ != nullptr; }
 unsigned short HttpServer::boundPort() const { return boundPort_; }
-bool HttpServer::usingIpv4Fallback() const { return ipv4Fallback_; }
 std::string HttpServer::libraryVersion() {
     const char *version = mg_version();
     return version ? version : "unknown";

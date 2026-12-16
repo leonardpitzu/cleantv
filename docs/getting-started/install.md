@@ -66,6 +66,7 @@ platform=$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)
 mkdir -p ~/webos-sdk
 curl -fsSL "https://github.com/webosbrew/native-toolchain/releases/download/webos-d7ed7ee.6/arm-webos-linux-gnueabi_sdk-buildroot_$platform.tar.bz2" | tar -xj -C ~/webos-sdk
 ~/webos-sdk/arm-webos-linux-gnueabi_sdk-buildroot/relocate-sdk.sh
+git clone --recurse-submodules https://github.com/leonardpitzu/cleantv.git && cd cleantv
 python3 cleantv/build.py --sdk ~/webos-sdk/arm-webos-linux-gnueabi_sdk-buildroot
 ```
 
@@ -97,15 +98,12 @@ the app's MQTT tab; the rest are set in the file, followed by
 
 | Key | Default | What it does |
 | :-- | :------ | :----------- |
-| `port` | `8080` | The server's port. It listens on 127.0.0.1 only, whatever `host` says |
-| `allowControl` | `true` | Lets the app and Home Assistant change settings. `false` makes them read only |
-| `allowPower` | `true` | Lets Home Assistant switch the TV off and on |
+| `port` | `8080` | The server's port. It listens on 127.0.0.1 only |
 | `mqtt` | off | The broker and Home Assistant discovery ([Home Assistant](../integrations/home-assistant.md)) |
 | `device.id`, `device.name` | `lg_tv`, `LG webOS TV` | The MQTT device id and the name Home Assistant shows |
 | `panel` | detected | `"oled"` or `"lcd"`, where detection gets the panel wrong |
 | `logging.level` | `"info"` | `"quiet"`, `"info"` or `"debug"` |
 | `ntp` | off | A time server for the TV's clock ([Network time](../administration/ntp.md)) |
-| `syslog` | off | Forwarding the logs to a syslog server ([Log forwarding](../integrations/syslog.md)) |
 | `allowNetworkDebugger` | `false` | Leaves Developer Mode's DevTools port 9998 open to the network |
 
 The server's log is `/var/lib/cleantv/cleantv.log`; the boot hook's is

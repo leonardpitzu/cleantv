@@ -38,7 +38,8 @@ class RemoteBattery {
   private:
     void readOnLoop();
     void onConnection(const Json &status);
-    void onDeviceInfo(const Json &info, bool seedBattery);
+    // The level getDeviceInfo reports, kept until the first read of its own.
+    void seedLevel(const Json &info);
     void readGatt();
     void finishRead(bool tried, bool hasLevel, int level);
     void completeRead(bool tried, bool hasLevel, int level);
@@ -69,14 +70,9 @@ class RemoteBattery {
     int level_ = 0;
     bool hasLast_ = false;
     int lastLevel_ = 0;
-    long long lastAt_ = 0;
     std::string lastMac_;
     std::string address_;
     std::string clientId_;
-    bool hasLowStrength_ = false;
-    bool lowStrength_ = false;
-    std::string firmware_;
-    std::string model_;
     bool due_ = true;
 };
 } // namespace daemon

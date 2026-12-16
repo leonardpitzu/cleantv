@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace cleantv {
 namespace daemon {
@@ -30,14 +31,18 @@ struct FirmwareGuard {
 };
 
 struct CommandPolicySpec {
+    CommandPolicySpec() = default;
+    CommandPolicySpec(std::string action, std::string uri, std::string resource,
+                      std::chrono::milliseconds timeout, Json payload = Json::object())
+        : action(std::move(action)), uri(std::move(uri)), payload(std::move(payload)),
+          timeout(timeout), resource(std::move(resource)) {}
+
     std::string action;
     std::string uri;
     Json payload = Json::object();
     std::string appId;
     std::chrono::milliseconds timeout{3500};
     bool urgent = false;
-    bool requiresControl = true;
-    bool requiresPower = false;
     bool requiresConfirmation = false;
     FirmwareGuard firmware;
     // Commands sharing a resource key cannot run concurrently. This is useful
@@ -46,8 +51,6 @@ struct CommandPolicySpec {
 };
 
 struct CommandPolicyContext {
-    bool allowControl = true;
-    bool allowPower = true;
     std::string firmwareVersion;
 };
 
@@ -92,6 +95,11 @@ class CommandPolicyExecutor {
                                  const CommandPolicyContext &context, bool confirmed,
                                  const std::function<bool()> &work,
                                  LunaReply &result);
+
+    // submit(), with the calling thread blocked until the command completes. False
+    // for a refusal (its reason in reply.error), a timeout or a failed call.
+    bool submitAndWait(const CommandPolicySpec &command,
+                       const CommandPolicyContext &context, LunaReply &reply);
 
   private:
     bool acquire(const std::string &resource, unsigned long long &lease);

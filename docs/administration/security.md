@@ -6,16 +6,15 @@ description: "What cleanTV exposes on a rooted LG webOS TV, and how to harden th
 
 ## The server
 
-The server listens on 127.0.0.1 port 8080 only, whatever `config.json` says,
-so nothing on the network can reach it. It has no password or token: every
+The server listens on 127.0.0.1 only (port 8080 unless `config.json` sets
+another), so nothing on the network can reach it. It has no password or token: every
 request must also come from a loopback address and name a loopback host
 (`localhost`, a 127.x.x.x address or `[::1]`) in its `Host` header, or it is refused
 with 403. The second check stops a web page whose own name has been pointed at
 127.0.0.1 from reaching the server through the TV's browser.
 
 Every POST that changes something takes `application/json` only, so a form on
-another page cannot send one. `allowControl: false` in `config.json` makes the
-server read only; `allowPower: false` refuses power off, power on and reboot.
+another page cannot send one.
 
 The server runs as root, as everything it changes needs it. It calls LG's
 services over the bus itself, under a role with OEM trust that names its
@@ -102,8 +101,7 @@ but no longer authenticates the broker.
 is sound defence in depth, but it does not replace the ACL: the TV must reach
 the broker, so a stolen credential still works from inside the segment.
 
-## NTP and syslog
+## NTP
 
-Neither is encrypted or authenticated. Anything that can answer in the time
-server's place can set the TV's clock, and anything on the network path can
-read the forwarded logs. Use both only on a trusted network.
+NTP is neither encrypted nor authenticated. Anything that can answer in the
+time server's place can set the TV's clock. Use it only on a trusted network.

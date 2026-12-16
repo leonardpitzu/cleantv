@@ -15,7 +15,6 @@ Every entity the TV publishes, by category. Which categories are published is se
 | `switch` | `switch.lg_tv_mute` | Mute | Toggle audio mute. Unavailable over optical. Over Bluetooth it presses the remote's mute key, which silences the speaker |
 | `switch` | `switch.lg_tv_pixel_refresher_schedule` | Schedule Pixel Refresher | Schedule/cancel 1-hour calibration for next standby; OLED TVs only |
 | `switch` | `switch.lg_tv_ad_blocker` | Ad & Telemetry Blocker | On-TV `/etc/hosts` blackhole for LG ad/tracking domains. On is the Ads and tracking level; Everything is chosen in the TV app, and shows as on |
-| `switch` | `switch.lg_tv_piccap` | PicCap Capture | PicCap's screen capture for an ambient light, where PicCap is installed and answering |
 | `switch` | `switch.lg_tv_standby_light` | Standby LED | Toggle standby front indicator LED |
 | `switch` | `switch.lg_tv_logo_light` | Logo Light | Toggle front illuminated TV logo |
 | `number` | `number.lg_tv_volume` | Volume | Volume slider (0–100). Unavailable when the level is set on an external sound device |
@@ -46,8 +45,8 @@ Every entity the TV publishes, by category. Which categories are published is se
 | `select` | `select.lg_tv_oled_logo_dimming` | OLED Logo Dimming | Local logo dimming: Off, Light, High; OLED TVs only |
 | `button` | `button.lg_tv_screensaver` | Start Screensaver | Starts the webOS screensaver, or dismisses one that is showing. Where the TV refuses the request, it opens the screen saver itself, except while something is playing full screen or playback cannot be checked |
 | `text` | `text.lg_tv_screen_notification` | Screen Notification | Send custom toast messages to TV screen |
-| `button` | `button.lg_tv_restart` | Restart TV | Reboots the TV (not published when `allowPower` is false) |
-| `switch` | `switch.lg_tv_power_switch` | TV Power | On while the TV is on, as `binary_sensor.lg_tv_power`. Off powers the TV off; on turns it back on from Active Standby, while it is still finishing panel compensation. In plain standby the bridge is offline, and Wake on LAN wakes the TV ([setup](home-assistant.md)). Not published when `allowPower` is false |
+| `button` | `button.lg_tv_restart` | Restart TV | Reboots the TV |
+| `switch` | `switch.lg_tv_power_switch` | TV Power | On while the TV is on, as `binary_sensor.lg_tv_power`. Off powers the TV off; on turns it back on from Active Standby, while it is still finishing panel compensation. In plain standby the bridge is offline, and Wake on LAN wakes the TV ([setup](home-assistant.md)) |
 | `binary_sensor` | `binary_sensor.lg_tv_screen_saver_active` | Screen Saver | Whether a screen saver is on screen now |
 | `binary_sensor` | `binary_sensor.lg_tv_power` | Power | On while the TV is on, off while it is switched off or in standby |
 
@@ -66,7 +65,6 @@ it, so an LCD, an older webOS or a TV without a given port lists fewer.
 | `sensor` | `sensor.lg_tv_video_signal` | Video Signal | HDMI resolution and refresh rate (e.g. `3840x2160 @ 120Hz`), `Internal / Standby` for an app, `Off` while the TV is off |
 | `sensor` | `sensor.lg_tv_audio` | Audio | Output the audio service is driving (e.g. *HDMI ARC*, *Headphone / AUX*) |
 | `sensor` | `sensor.lg_tv_play_state` | Player State | State of the TV's own media pipeline (`playing`, `paused`, `stopped`), `idle` with nothing playing, `Off` while the TV is off. Its `app` and `app_id` attributes name what is on screen |
-| `sensor` | `sensor.lg_tv_watch_time` | Watch Time Today | Minutes the screen has been on since the TV's local midnight, not counting time with the panel off or a screen saver showing (`min`). Needs the watch history |
 | `number` | `number.lg_tv_oled_light` | OLED Light | Sets the current picture mode's OLED Light (`0-100`); it sets the backlight on an LCD, where the entity is named Backlight |
 
 Display Health reads `maintenance due` while a compensation or Pixel
@@ -117,8 +115,6 @@ attributes keep their last values.
 | Audio | `sound_format`, `codec`, `immersive` | Format of the sound the app or input on screen sends (e.g. *Dolby Digital Plus · Dolby Atmos*), `None` with none |
 | | `sound_mode`, `output`, `bluetooth_audio` | LG's sound mode, the chosen output and whether a Bluetooth audio device is connected |
 | Player State | `app`, `app_id` | The app or input on screen, by name and by LG's app ID |
-| Watch Time Today | `week_minutes` | The same over today and the six days before it |
-| | `top_app_today`, `apps_today` | The app or input on screen longest today, and minutes per app or input |
 
 The TV's model, firmware, SoC and network address are on the device itself
 in Home Assistant, and the server version is its origin.

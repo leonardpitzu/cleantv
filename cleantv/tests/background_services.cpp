@@ -123,13 +123,6 @@ int main() {
     assert(service::backgroundServiceInfo("camera", systemRoot, cameraInfo));
     assert(cameraInfo.unit == "com.webos.service.camera.service");
     assert(!service::backgroundServiceInfo("voiceconductor", systemRoot, cameraInfo));
-    assert(service::backgroundHiddenServiceAvailable("voiceconductor", systemRoot));
-    assert(!service::backgroundHiddenServiceAvailable("camera", systemRoot));
-    service::BackgroundServiceInfo voiceInfo;
-    assert(service::backgroundHiddenServiceInfo("voiceconductor", systemRoot,
-                                                 voiceInfo));
-    assert(voiceInfo.unit == "voiceconductor.service");
-    assert(!service::backgroundHiddenServiceInfo("camera", systemRoot, voiceInfo));
     service::BackgroundServiceInfo voiceDefinition;
     assert(service::backgroundHiddenServiceDefinition("voiceconductor",
                                                        voiceDefinition));

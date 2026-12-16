@@ -1,4 +1,5 @@
 #include "service/adblock.hpp"
+#include "core/text.hpp"
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -207,29 +208,6 @@ const std::vector<std::string> kCustomExcludedNames = {
     "ip6-localhost", "ip6-loopback", "ip6-localnet", "ip6-mcastprefix",
     "ip6-allnodes", "ip6-allrouters", "ip6-allhosts", "0.0.0.0"
 };
-
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return value;
-}
-
-std::string trim(const std::string &value) {
-    size_t start = 0;
-    while (start < value.size() &&
-           std::isspace(static_cast<unsigned char>(value[start])))
-        ++start;
-    size_t end = value.size();
-    while (end > start &&
-           std::isspace(static_cast<unsigned char>(value[end - 1])))
-        --end;
-    return value.substr(start, end - start);
-}
-
-bool contains(const std::vector<std::string> &values, const std::string &value) {
-    return std::find(values.begin(), values.end(), value) != values.end();
-}
 
 void appendUnique(std::vector<std::string> &values, const std::string &value) {
     if (!contains(values, value))

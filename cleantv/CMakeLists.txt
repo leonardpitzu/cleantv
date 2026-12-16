@@ -28,7 +28,8 @@ find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
 pkg_check_modules(JSON REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
-add_library(cleantv_core src/core/json.cpp src/core/sha256.cpp src/core/md5.cpp)
+add_library(cleantv_core src/core/json.cpp src/core/text.cpp
+  src/core/files.cpp src/core/js_values.cpp src/core/clock.cpp)
 target_include_directories(cleantv_core PUBLIC src)
 if(CLEANTV_STATIC_JSON)
   find_file(JSON_ARCHIVE libjson-c.a HINTS ${JSON_LIBRARY_DIRS})
@@ -56,51 +57,47 @@ add_library(cleantv_daemon
   src/daemon/ha_discovery.cpp src/daemon/ha_discovery_templates.cpp
   src/daemon/ha_entity_catalogue.cpp
   src/daemon/stats_collector.cpp
-  src/daemon/hostname_cache.cpp
   src/daemon/services_keeper.cpp
   src/daemon/update_blocker.cpp
   src/daemon/event_loop.cpp src/daemon/heartbeat.cpp src/daemon/json_file.cpp
-  src/daemon/hdmi_seen.cpp src/daemon/last_app.cpp src/daemon/apps_state.cpp
+  src/daemon/last_app.cpp
   src/daemon/media_seen.cpp
-  src/daemon/logger.cpp src/daemon/luna.cpp src/daemon/luna_bus.cpp src/daemon/mqtt_setup.cpp
+  src/daemon/logger.cpp src/daemon/luna.cpp src/daemon/luna_bus.cpp
   src/daemon/mqtt_availability.cpp
   src/daemon/mqtt_client.cpp src/daemon/mqtt_command_router.cpp
   src/daemon/ntp_client.cpp src/daemon/paths.cpp
   src/daemon/mqtt_state_publisher.cpp src/daemon/mqtt_telemetry_publisher.cpp src/daemon/mqtt_publish_payload.cpp
   src/daemon/mqtt_topics.cpp
   src/daemon/remote_battery.cpp src/daemon/remote_buttons.cpp
-  src/daemon/state_subscriptions.cpp
-  src/daemon/syslog_forwarder.cpp)
+  src/daemon/state_subscriptions.cpp)
 target_link_libraries(cleantv_daemon PUBLIC cleantv_core cleantv_state
   Threads::Threads PkgConfig::CURL ${CMAKE_DL_LIBS})
-target_link_libraries(cleantv_daemon PUBLIC cleantv_history)
 target_compile_options(cleantv_daemon PRIVATE -Wall -Wextra -Werror)
+# CivetWeb is upstream's own tree, a git submodule pinned to a release tag.
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/civetweb/src/civetweb.c)
+  message(FATAL_ERROR "CivetWeb is missing: run git submodule update --init")
+endif()
 add_library(civetweb STATIC third_party/civetweb/src/civetweb.c)
-target_include_directories(civetweb PUBLIC third_party/civetweb)
-target_compile_definitions(civetweb PRIVATE USE_IPV6 NO_SSL NO_CGI NO_WEBSOCKET
+target_include_directories(civetweb PUBLIC third_party/civetweb/include)
+target_compile_definitions(civetweb PRIVATE NO_SSL NO_CGI NO_WEBSOCKET
   NO_ZLIB NO_LUA NO_DUKTAPE USE_STACK_SIZE=262144)
 target_link_libraries(civetweb PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 add_library(cleantv_http_server src/daemon/http_auth.cpp src/daemon/http_csrf.cpp
-  src/daemon/http_caps.cpp src/daemon/http_frontdoor.cpp
-  src/daemon/http_server.cpp src/daemon/http_static_assets.cpp)
+  src/daemon/http_caps.cpp src/daemon/http_control.cpp src/daemon/http_frontdoor.cpp
+  src/daemon/http_server.cpp src/daemon/http_static_assets.cpp
+  src/daemon/oled_reader.cpp)
 target_link_libraries(cleantv_http_server PUBLIC cleantv_daemon civetweb ZLIB::ZLIB)
-target_link_libraries(cleantv_http_server PUBLIC cleantv_history)
 target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
-add_library(cleantv_metrics src/service/kernel_files.cpp src/service/process_metrics.cpp
-  src/service/system_metrics.cpp src/service/hdmi_inputs.cpp src/service/logs.cpp
+add_library(cleantv_metrics src/service/kernel_files.cpp
+  src/service/system_metrics.cpp src/service/hdmi_inputs.cpp
   src/service/ntp.cpp src/service/cpu_windows.cpp src/service/network_rates.cpp
-  src/service/syslog.cpp src/service/oled_care.cpp
-  src/service/stuck_child_reaper.cpp
-  src/service/sound_outputs.cpp)
+  src/service/oled_care.cpp
+  src/service/stuck_child_reaper.cpp)
 target_link_libraries(cleantv_metrics PUBLIC cleantv_core cleantv_names Threads::Threads)
 target_compile_options(cleantv_metrics PRIVATE -Wall -Wextra -Werror)
-add_library(cleantv_history src/service/history.cpp src/service/history_recorder.cpp)
-target_link_libraries(cleantv_history PUBLIC cleantv_core cleantv_names cleantv_state)
-target_compile_options(cleantv_history PRIVATE -Wall -Wextra -Werror)
-add_library(cleantv_tv_services src/service/control_commands.cpp src/service/js_values.cpp
-  src/service/adblock.cpp src/service/adblock_store.cpp src/service/app_ids.cpp
-  src/service/app_list.cpp
-  src/service/stats_fields.cpp src/service/lg_settings.cpp src/service/piccap.cpp
+add_library(cleantv_tv_services src/service/control_commands.cpp
+  src/service/adblock.cpp src/service/adblock_store.cpp
+  src/service/stats_fields.cpp src/service/lg_settings.cpp
   src/service/privacy_consent.cpp src/service/privacy_service.cpp
   src/service/config_settings.cpp src/service/remote_input.cpp
   src/service/background_services.cpp)
@@ -160,18 +157,14 @@ if(BUILD_TESTING)
   find_program(NODE_EXECUTABLE node)
   if(NOT NODE_EXECUTABLE)
     if(DEFINED ENV{CI})
-      message(FATAL_ERROR "Node is required for the process CLI contract tests and the UI suites")
+      message(FATAL_ERROR "Node is required for the UI suites")
     endif()
-    message(WARNING "node not found: native-process-contract, native-ui-suites and native-service-port will be skipped")
+    message(WARNING "node not found: native-ui-suites will be skipped")
     # A command that exits 77, which those tests treat as a skip.
     set(NODE_EXECUTABLE "${Python3_EXECUTABLE}" -c "raise SystemExit(77)")
   endif()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/daemon_runtime.py")
-  add_executable(native-sha256-tests tests/sha256.cpp)
-  target_link_libraries(native-sha256-tests PRIVATE cleantv_core)
-  target_compile_options(native-sha256-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  add_test(NAME native-sha256 COMMAND native-sha256-tests)
   add_test(NAME native-runtime COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_package.py")
   execute_process(
     COMMAND "${Python3_EXECUTABLE}"
@@ -211,22 +204,10 @@ if(BUILD_TESTING)
   target_link_libraries(native-store-tests PRIVATE cleantv_daemon)
   target_compile_options(native-store-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-store COMMAND native-store-tests)
-  add_executable(native-hdmi-seen-tests tests/hdmi_seen.cpp)
-  target_link_libraries(native-hdmi-seen-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-hdmi-seen-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-hdmi-seen COMMAND native-hdmi-seen-tests)
   add_executable(native-last-app-tests tests/last_app.cpp)
   target_link_libraries(native-last-app-tests PRIVATE cleantv_daemon)
   target_compile_options(native-last-app-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-last-app COMMAND native-last-app-tests)
-  add_executable(native-apps-state-tests tests/apps_state.cpp)
-  target_link_libraries(native-apps-state-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-apps-state-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-apps-state COMMAND native-apps-state-tests)
-  add_executable(native-app-list-tests tests/app_list.cpp)
-  target_link_libraries(native-app-list-tests PRIVATE cleantv_tv_services)
-  target_compile_options(native-app-list-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  add_test(NAME native-app-list COMMAND native-app-list-tests)
   add_executable(native-daemon-tests tests/event_loop.cpp)
   target_link_libraries(native-daemon-tests PRIVATE cleantv_daemon)
   target_compile_options(native-daemon-tests PRIVATE -Wall -Wextra -Werror)
@@ -247,10 +228,6 @@ if(BUILD_TESTING)
   target_link_libraries(native-ha-discovery-tests PRIVATE cleantv_daemon)
   target_compile_options(native-ha-discovery-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-ha-discovery COMMAND native-ha-discovery-tests)
-  add_executable(native-sound-outputs-tests tests/sound_outputs.cpp)
-  target_link_libraries(native-sound-outputs-tests PRIVATE cleantv_metrics)
-  target_compile_options(native-sound-outputs-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  add_test(NAME native-sound-outputs COMMAND native-sound-outputs-tests)
   add_test(NAME native-ha-golden
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ha_golden.py
       $<TARGET_FILE:native-ha-entity-catalogue-tests> $<TARGET_FILE:native-ha-discovery-tests>)
@@ -306,29 +283,15 @@ if(BUILD_TESTING)
   target_link_libraries(native-remote-input-tests PRIVATE cleantv_tv_services)
   target_compile_options(native-remote-input-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-remote-input COMMAND native-remote-input-tests)
+  add_executable(native-system-snapshot tests/system_snapshot.cpp)
+  target_link_libraries(native-system-snapshot PRIVATE cleantv_metrics)
+  target_compile_options(native-system-snapshot PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-system COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/system_metrics.py"
-    "$<TARGET_FILE:cleantv-service>")
-  add_executable(native-metrics-tests tests/process_metrics.cpp)
-  target_link_libraries(native-metrics-tests PRIVATE cleantv_metrics)
-  target_compile_options(native-metrics-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-metrics COMMAND native-metrics-tests)
+    "$<TARGET_FILE:native-system-snapshot>")
   add_executable(native-hdmi-inputs-tests tests/hdmi_inputs.cpp)
   target_link_libraries(native-hdmi-inputs-tests PRIVATE cleantv_metrics)
-  target_compile_definitions(native-hdmi-inputs-tests PRIVATE CLEANTV_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
   target_compile_options(native-hdmi-inputs-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-hdmi-inputs COMMAND native-hdmi-inputs-tests)
-  add_executable(native-logs-tests tests/logs.cpp)
-  target_link_libraries(native-logs-tests PRIVATE cleantv_metrics)
-  target_compile_options(native-logs-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-logs COMMAND native-logs-tests)
-  add_executable(native-syslog-tests tests/syslog.cpp)
-  target_link_libraries(native-syslog-tests PRIVATE cleantv_metrics)
-  target_compile_options(native-syslog-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-syslog-format COMMAND native-syslog-tests)
-  add_executable(native-syslog-forwarder-tests tests/syslog_forwarder.cpp)
-  target_link_libraries(native-syslog-forwarder-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-syslog-forwarder-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-syslog-forwarder COMMAND native-syslog-forwarder-tests)
   add_executable(native-ntp-tests tests/ntp.cpp)
   target_link_libraries(native-ntp-tests PRIVATE cleantv_metrics)
   target_compile_options(native-ntp-tests PRIVATE -Wall -Wextra -Werror)
@@ -347,18 +310,10 @@ if(BUILD_TESTING)
   target_link_libraries(native-network-rates-tests PRIVATE cleantv_metrics)
   target_compile_options(native-network-rates-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-network-rates COMMAND native-network-rates-tests)
-  add_executable(native-history-tests tests/history.cpp)
-  target_link_libraries(native-history-tests PRIVATE cleantv_history)
-  target_compile_options(native-history-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-history COMMAND native-history-tests)
   add_executable(native-control-command-tests tests/control_commands.cpp)
   target_link_libraries(native-control-command-tests PRIVATE cleantv_tv_services)
   target_compile_options(native-control-command-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-control-command COMMAND native-control-command-tests)
-  add_executable(native-piccap-tests tests/piccap.cpp)
-  target_link_libraries(native-piccap-tests PRIVATE cleantv_tv_services)
-  target_compile_options(native-piccap-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-piccap COMMAND native-piccap-tests)
   add_executable(native-oled-care-tests tests/oled_care.cpp)
   target_link_libraries(native-oled-care-tests PRIVATE cleantv_metrics)
   target_compile_options(native-oled-care-tests PRIVATE -Wall -Wextra -Werror)
@@ -397,10 +352,6 @@ if(BUILD_TESTING)
   target_link_libraries(native-devtools-firewall-tests PRIVATE cleantv_daemon)
   target_compile_options(native-devtools-firewall-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
   add_test(NAME native-devtools-firewall COMMAND native-devtools-firewall-tests)
-  add_executable(native-hostname-cache-tests tests/hostname_cache.cpp)
-  target_link_libraries(native-hostname-cache-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-hostname-cache-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-  add_test(NAME native-hostname-cache COMMAND native-hostname-cache-tests)
   add_executable(native-static-assets-tests tests/http_static_assets.cpp)
   target_link_libraries(native-static-assets-tests PRIVATE cleantv_http_server)
   target_compile_options(native-static-assets-tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
@@ -472,14 +423,10 @@ if(BUILD_TESTING)
   add_test(NAME native-mqtt-tls COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/mqtt_tls_fixture.py"
     "$<TARGET_FILE:native-mqtt-tls-probe>" "${OPENSSL_EXECUTABLE}")
-  add_test(NAME native-process-contract COMMAND ${NODE_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/process-contract.js" "$<TARGET_FILE:cleantv-service>")
-  # The dashboard's scripts and the boot hook, run on the host.
+  # The TV app's script and the boot hook, run on the host.
   add_test(NAME native-ui-suites COMMAND ${NODE_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/run.js")
-  add_test(NAME native-service-port COMMAND ${NODE_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/service-port.js" "$<TARGET_FILE:cleantv-service>")
-  set_tests_properties(native-mqtt-tls native-process-contract native-ui-suites native-service-port
+  set_tests_properties(native-mqtt-tls native-ui-suites
     PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME native-service-stuck-child-reaper COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/stuck_child_reaper_runtime.py"
@@ -488,11 +435,6 @@ if(BUILD_TESTING)
   target_link_libraries(native-names-tests PRIVATE cleantv_names)
   target_compile_options(native-names-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-names COMMAND native-names-tests)
-  add_executable(cleantv-name-tests tests/tv_name.cpp)
-  target_link_libraries(cleantv-name-tests PRIVATE cleantv_names)
-  target_compile_definitions(cleantv-name-tests PRIVATE CLEANTV_TV_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tv")
-  target_compile_options(cleantv-name-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME cleantv-name COMMAND cleantv-name-tests)
   add_executable(native-say-tests tests/say.cpp)
   target_link_libraries(native-say-tests PRIVATE cleantv_say)
   target_compile_options(native-say-tests PRIVATE -Wall -Wextra -Werror)

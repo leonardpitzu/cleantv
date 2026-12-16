@@ -1,4 +1,5 @@
 #include "service/stuck_child_reaper.hpp"
+#include "core/files.hpp"
 
 #include <dirent.h>
 #include <signal.h>
@@ -19,12 +20,7 @@ namespace cleantv {
 namespace service {
 namespace {
 
-std::string procPath(const std::string &root, const std::string &tail) {
-    if (root.empty() || root == "/") return "/" + tail;
-    size_t end = root.size();
-    while (end > 1 && root[end - 1] == '/') --end;
-    return root.substr(0, end) + "/" + tail;
-}
+std::string procPath(const std::string &root, const std::string &tail) { return rooted(root, "/" + tail); }
 
 bool numericPid(const char *text, pid_t &pid) {
     if (!text || !*text) return false;

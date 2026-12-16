@@ -20,12 +20,6 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
-SAMPLES = {
-    "/assets/*": "/assets/ui/app.js",
-    "/assets/google-tv/*": "/assets/google-tv/pages/setup/setup.js",
-    # The icon listener is the main port plus two, and only with iconServer set.
-    "/icons/{appId}.png": ("/icons/com.webos.app.home.png", 2),
-}
 BODY_METHODS = ("POST",)
 # What the daemon answers for a path no handler owns.
 NOT_FOUND = '"not found"'
@@ -69,16 +63,13 @@ def main():
     binary = Path(sys.argv[1]).resolve()
     manifest = json.loads((ROOT / "contract/routes.json").read_text())
     port = free_port_pair()
-    token = "probe-token"
     with tempfile.TemporaryDirectory(prefix="cleantv-route-probe-") as folder:
         root = Path(folder)
         (root / "proc/net").mkdir(parents=True)
         (root / "system").mkdir()
         (root / "assets").mkdir()
         config = root / "config.json"
-        config.write_text(json.dumps({"host": "127.0.0.1", "port": port, "token": token,
-                                      "allowControl": True, "allowPower": False,
-                                      "iconServer": True}))
+        config.write_text(json.dumps({"port": port}))
         environment = os.environ.copy()
         environment["CLEANTV_DATA_DIR"] = str(root / "data")
         # The firmware update block would change the host's iptables.
@@ -96,12 +87,12 @@ def main():
         missing = []
         no_answer = []
         try:
-            def request(method, path, offset=0):
+            def request(method, path):
                 data = b"{}" if method in BODY_METHODS else None
-                headers = {"Authorization": "Bearer " + token}
+                headers = {}
                 if data:
                     headers["Content-Type"] = "application/json"
-                req = Request("http://127.0.0.1:%d%s" % (port + offset, path), data=data,
+                req = Request("http://127.0.0.1:%d%s" % (port, path), data=data,
                               method=method, headers=headers)
                 try:
                     with urlopen(req, timeout=float(option("--timeout", "8"))) as response:
@@ -122,12 +113,8 @@ def main():
                 sys.exit("daemon did not start:\n" + (process.stdout.read() or "")[-2000:])
             for route in manifest["routes"]:
                 for path in route["paths"]:
-                    sample = SAMPLES.get(path, path)
-                    offset = 0
-                    if isinstance(sample, tuple):
-                        sample, offset = sample
                     for method in methods_for(route):
-                        status, body = request(method, sample, offset)
+                        status, body = request(method, path)
                         if status == 404 and NOT_FOUND in body:
                             missing.append("%s %s" % (method, path))
                         elif status == 0:

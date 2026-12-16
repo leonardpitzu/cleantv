@@ -99,9 +99,6 @@ void finishLoop(EventLoop &loop, StateSubscriptions &state,
                 std::thread &thread) {
     const bool posted = loop.post([&loop, &state]() {
         state.stop();
-        // After a failed check "application" can still have its second owner, and its
-        // Luna child would keep the loop from stopping. With no owner this does nothing.
-        state.stopGroup("application");
         loop.scheduleAfter(std::chrono::milliseconds(150), [&loop]() { loop.stop(); });
     });
     if (!posted)
@@ -128,7 +125,7 @@ class LoopThreadGuard {
     std::thread &thread_;
 };
 
-void testGroupsAndReferenceCounts() {
+void testDefaultGroups() {
     const std::string logPath = temporaryPath();
     EventLoop loop(8, 32, 128);
     ChildProcessRunner children(fastStarts());
@@ -164,18 +161,15 @@ void testGroupsAndReferenceCounts() {
         }
         condition.notify_all();
     });
-    check(!live.startGroup("application"),
-          "lifecycle controls should only run on the event-loop thread");
+    check(!live.start(), "lifecycle controls should only run on the event-loop thread");
 
     std::mutex setupMutex;
     bool setupOk = false;
     check(loop.post([&]() {
-              const bool appOwner = live.startGroup("application");
-              const bool defaults = live.start();
-              const bool unknown = live.startGroup("missing-group");
+              const bool started = live.start();
               {
                   std::lock_guard<std::mutex> lock(setupMutex);
-                  setupOk = appOwner && defaults && !unknown;
+                  setupOk = started;
               }
               condition.notify_all();
           }),
@@ -199,71 +193,33 @@ void testGroupsAndReferenceCounts() {
         throw std::runtime_error("default state groups did not publish their initial values");
     }
 
-    check(!live.isLive("surface") && !live.isLive("focus"),
-          "surface and focus should remain lazy until requested");
-    check(live.isLive("application") && live.isLive("power") && live.isLive("audio") &&
-              live.isLive("media"),
-          "a successful first reply should make active state groups live");
-    check(loop.post([&]() {
-              const bool surface = live.startGroup("surface");
-              const bool focus = live.startGroup("focus");
-              if (!surface || !focus)
-                  loop.stop();
-          }),
-          "could not queue surface and focus state groups");
-
-    bool gotWindowState = false;
-    {
-        std::unique_lock<std::mutex> lock(mutex);
-        gotWindowState = condition.wait_for(lock, std::chrono::seconds(4), [&]() {
-            return events.size() >= 13;
-        });
-    }
-    if (!gotWindowState) {
-        finishLoop(loop, live, loopThread);
-        std::remove(logPath.c_str());
-        throw std::runtime_error("requested surface and focus groups did not publish");
-    }
-
-    Json snapshot = live.snapshot();
-    check(snapshot["application"]["app_id"].string() == "com.webos.app.netflix" &&
-              snapshot["surface"]["control_app_id"].string() == "com.webos.app.netflix" &&
-              snapshot["focus"]["control_app_id"].string() == "com.webos.app.netflix",
+    check(live.snapshot()["application"]["app_id"].string() == "com.webos.app.netflix",
           "native group reducers should feed the shared snapshot");
     {
         std::lock_guard<std::mutex> lock(mutex);
-        check(!events.empty(), "state change listeners should receive native updates");
         for (const state::Event &event : events)
             check(event.snapshot && event.tvReported,
                   "first subscription replies should carry snapshot metadata");
     }
-    check(setupOk, "default and group subscription lifecycle calls should be accepted");
+    check(setupOk, "the lifecycle call should be accepted on the loop thread");
 
-    bool applicationStayedLive = false;
-    bool applicationStoppedAtLastOwner = false;
+    bool applicationStopped = false;
     check(loop.post([&]() {
               live.stop();
-              applicationStayedLive = live.isLive("application");
-              live.stopGroup("application");
-              applicationStoppedAtLastOwner = !live.isLive("application");
+              applicationStopped = !live.isLive("application");
           }),
-          "could not queue reference-count release");
+          "could not queue the stop");
 
     finishLoop(loop, live, loopThread);
     const std::vector<std::string> calls = readLines(logPath);
     std::remove(logPath.c_str());
-    check(countUri(calls, "com.webos.applicationManager/getForegroundAppInfo") == 1,
-          "a default owner and a group owner should share one application subscription");
-    check(countUri(calls, "com.webos.service.settings/getSystemSettings") == 1 &&
+    check(countUri(calls, "com.webos.applicationManager/getForegroundAppInfo") == 1 &&
+              countUri(calls, "com.webos.service.settings/getSystemSettings") == 1 &&
               countUri(calls, "com.webos.service.tvpower/power/getPowerState") == 1 &&
               countUri(calls, "com.webos.service.audio/master/getVolume") == 1 &&
               countUri(calls, "com.webos.service.acb/getForegroundAppInfo") == 1,
-          "default state groups should each start one Luna subscription");
-    check(countUri(calls, "com.webos.surfacemanager/getForegroundAppInfo") == 1 &&
-              countUri(calls, "com.webos.surfacemanager/getFocusedWindowInfo") == 1,
-          "surface and focus should each start only when requested");
-    check(applicationStayedLive && applicationStoppedAtLastOwner,
-          "a shared group should stop after its last owner releases it");
+          "each state group should start one Luna subscription");
+    check(applicationStopped, "a stopped group is not live");
     check(invalidations.size() >= 4,
           "successful picture, power, application and audio replies should invalidate reads");
     check(std::find(statusChanges.begin(), statusChanges.end(), "application:live") !=
@@ -275,7 +231,7 @@ void testGroupsAndReferenceCounts() {
 
 void testLegacyMediaFallback() {
     const std::string logPath = temporaryPath();
-    EventLoop loop(4, 16, 64);
+    EventLoop loop(8, 32, 128);
     ChildProcessRunner children(fastStarts());
     LunaClientOptions lunaOptions;
     lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
@@ -284,8 +240,7 @@ void testLegacyMediaFallback() {
     LunaClient luna(loop, children, nullptr, lunaOptions);
     StateSubscriptions live(loop, luna);
 
-    check(loop.post([&]() { live.startGroup("media"); }),
-          "could not queue media subscription startup");
+    check(loop.post([&]() { live.start(); }), "could not queue media subscription startup");
     std::thread loopThread([&]() { loop.run(); });
     LoopThreadGuard loopGuard(loop, live, loopThread);
     bool receivedLegacy = false;
@@ -310,7 +265,7 @@ void testLegacyMediaFallback() {
 void runMediaPersistenceFixture(const std::string &mode,
                                 const std::string &expectedState) {
     const std::string logPath = temporaryPath();
-    EventLoop loop(4, 16, 64);
+    EventLoop loop(8, 32, 128);
     ChildProcessRunner children(fastStarts());
     LunaClientOptions lunaOptions;
     lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
@@ -318,8 +273,7 @@ void runMediaPersistenceFixture(const std::string &mode,
     lunaOptions.environment.push_back("CLEANTV_FAKE_LUNA_LOG=" + logPath);
     LunaClient luna(loop, children, nullptr, lunaOptions);
     StateSubscriptions live(loop, luna);
-    check(loop.post([&]() { live.startGroup("media"); }),
-          "could not queue media persistence fixture");
+    check(loop.post([&]() { live.start(); }), "could not queue media persistence fixture");
     std::thread loopThread([&]() { loop.run(); });
     LoopThreadGuard loopGuard(loop, live, loopThread);
     bool received = false;
@@ -338,37 +292,6 @@ void runMediaPersistenceFixture(const std::string &mode,
     finishLoop(loop, live, loopThread);
     std::remove(logPath.c_str());
     check(received, "media persistence fixture did not receive " + expectedState);
-}
-
-// test-state-push.js: a TV without SurfaceManager's window reports stops asking;
-// a busy service is only a failed read, and asked again.
-void testRefusedWindowSubscriptions() {
-    const std::string logPath = temporaryPath();
-    EventLoop loop(4, 16, 64);
-    ChildProcessRunner children(fastStarts());
-    LunaClientOptions lunaOptions;
-    lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
-    lunaOptions.environment.push_back("CLEANTV_FAKE_LUNA_MODE=window-refused");
-    lunaOptions.environment.push_back("CLEANTV_FAKE_LUNA_LOG=" + logPath);
-    LunaClient luna(loop, children, nullptr, lunaOptions);
-    StateSubscriptions live(loop, luna);
-    check(loop.post([&]() {
-              live.startGroup("surface");
-              live.startGroup("focus");
-          }),
-          "could not queue the window subscriptions");
-    std::thread loopThread([&]() { loop.run(); });
-    LoopThreadGuard loopGuard(loop, live, loopThread);
-    std::this_thread::sleep_for(std::chrono::milliseconds(2300));
-    finishLoop(loop, live, loopThread);
-    const std::vector<std::string> calls = readLines(logPath);
-    std::remove(logPath.c_str());
-    check(countUri(calls, "com.webos.surfacemanager/getForegroundAppInfo") >= 2,
-          "a busy service must be asked again");
-    check(countUri(calls, "com.webos.surfacemanager/getFocusedWindowInfo") == 1,
-          "a method the TV does not have must not be asked again");
-    check(!live.isLive("focus") && !live.isLive("surface"),
-          "a refused window group is not live");
 }
 
 void testMediaSeenPersistence() {
@@ -397,7 +320,7 @@ void testMediaSeenPersistence() {
 
 void testLegacyAudioFallback() {
     const std::string logPath = temporaryPath();
-    EventLoop loop(4, 16, 64);
+    EventLoop loop(8, 32, 128);
     ChildProcessRunner children(fastStarts());
     LunaClientOptions lunaOptions;
     lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
@@ -406,11 +329,7 @@ void testLegacyAudioFallback() {
     LunaClient luna(loop, children, nullptr, lunaOptions);
     StateSubscriptions live(loop, luna);
 
-    check(loop.post([&]() {
-              if (!live.startGroup("audio"))
-                  loop.stop();
-          }),
-          "could not queue audio subscription startup");
+    check(loop.post([&]() { live.start(); }), "could not queue audio subscription startup");
     std::thread loopThread([&]() { loop.run(); });
     LoopThreadGuard loopGuard(loop, live, loopThread);
     bool receivedLegacy = false;
@@ -435,7 +354,7 @@ void testLegacyAudioFallback() {
 
 void testReconnectStartsANewSnapshot() {
     const std::string logPath = temporaryPath();
-    EventLoop loop(4, 16, 64);
+    EventLoop loop(8, 32, 128);
     ChildProcessRunner children(fastStarts());
     LunaClientOptions lunaOptions;
     lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
@@ -447,6 +366,8 @@ void testReconnectStartsANewSnapshot() {
     std::condition_variable condition;
     std::vector<state::Event> events;
     live.cache().onChange([&](const state::Event &event) {
+        if (event.group != "application")
+            return;
         {
             std::lock_guard<std::mutex> lock(mutex);
             events.push_back(event);
@@ -454,7 +375,7 @@ void testReconnectStartsANewSnapshot() {
         condition.notify_all();
     });
 
-    check(loop.post([&]() { live.startGroup("application"); }),
+    check(loop.post([&]() { live.start(); }),
           "could not queue reconnect state group");
     std::thread loopThread([&]() { loop.run(); });
     LoopThreadGuard loopGuard(loop, live, loopThread);
@@ -497,10 +418,9 @@ int main() {
     try {
         {
             ScopedEnvironment dataDirectory("CLEANTV_DATA_DIR", dataRoot);
-            testGroupsAndReferenceCounts();
+            testDefaultGroups();
             testLegacyAudioFallback();
             testLegacyMediaFallback();
-            testRefusedWindowSubscriptions();
             testMediaSeenPersistence();
             testReconnectStartsANewSnapshot();
         }

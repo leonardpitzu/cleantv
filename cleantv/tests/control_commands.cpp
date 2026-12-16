@@ -96,12 +96,6 @@ int main() {
     check(service::controlToastMessage(Json::text(unicodeToast)) ==
               std::string(118, 'x') + u8"🎮",
           "toast limit counts supplementary characters as two UTF-16 units");
-    check(service::controlServiceMenuTarget(
-              Json::parse("{\"menu\":\"inStart\"}")) == "inStart" &&
-              service::controlServiceMenuTarget(
-                  Json::parse("{\"menu\":\"unsupported\"}")) == "ezAdjust" &&
-              service::controlServiceMenuTarget(Json::text("inStart")) == "ezAdjust",
-          "service-menu names preserve the legacy two-entry allow-list and default");
     check(service::controlRemoteKeyCode(Json::text(" RIGHT ")) == 106 &&
               service::controlRemoteKeyCode(Json::text("ok")) == 28 &&
               service::controlRemoteKeyCode(Json::text("BACK")) == 412 &&
@@ -136,12 +130,6 @@ int main() {
               service::controlRemoteHome(Json::array()) == false &&
               !service::controlRemoteHome(Json::text("eject_disc")),
           "Home action matches the legacy string coercion and normalization");
-    check(service::controlInputAppId(Json::text("hdmi2")) == "com.webos.app.hdmi2" &&
-              service::controlInputAppId(Json::text("livetv")) == "com.webos.app.livetv",
-          "input controls map supported input keys to legacy app ids");
-    check(service::controlInputAppId(Json::text("hdmi9")).empty() &&
-              service::controlInputAppId(Json::numeric(2)).empty(),
-          "input controls reject keys outside the legacy input table");
     check(service::controlPictureModeTarget(Json::text("  cinema  ")) == "cinema" &&
               service::controlPictureModeTarget(Json::numeric(3)) == "3" &&
               service::controlPictureModeTarget(Json::flag(false)).empty(),
@@ -181,56 +169,44 @@ int main() {
               !service::controlLogoDimmingTarget(Json::text("High"), logoDimming) &&
               !service::controlLogoDimmingTarget(Json::parse("null"), logoDimming),
           "logo dimming preserves legacy string coercion and supported setting keys");
-    int offStartHour = -1;
-    check(service::controlAlwaysReadyOffStartHour(Json::text(" 7:45"), offStartHour) &&
-              offStartHour == 7 &&
-              service::controlAlwaysReadyOffStartHour(Json::text("23"), offStartHour) &&
-              offStartHour == 23 &&
-              service::controlAlwaysReadyOffStartHour(Json::text("2tail:00"), offStartHour) &&
-              offStartHour == 2 &&
-              !service::controlAlwaysReadyOffStartHour(Json::text("25:00"), offStartHour) &&
-              !service::controlAlwaysReadyOffStartHour(Json::text("-2:00"), offStartHour) &&
-              !service::controlAlwaysReadyOffStartHour(Json::text("bad"), offStartHour),
-          "Always-on hours preserve JavaScript parseInt prefix behavior and 0-23 bounds");
-    const service::LgSettingWrite genre = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite genre = service::lgSettingWrite(Json::parse(
         "{\"id\":\"gameGenre\",\"value\":\"FPS\"}"));
     check(genre.handled && genre.valid && genre.category == "other" &&
               genre.key == "gameGenre" && genre.storedValue.string() == "FPS",
           "Game Optimizer choices map to LG's category and exact stored value");
-    const service::LgSettingWrite badGenre = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite badGenre = service::lgSettingWrite(Json::parse(
         "{\"id\":\"gameGenre\",\"value\":\"Racing\"}"));
     check(badGenre.handled && !badGenre.valid &&
               badGenre.error == "That value is not one this setting takes",
           "unsupported Game Optimizer choices are rejected before Luna");
-    const service::LgSettingWrite stabilizer = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite stabilizer = service::lgSettingWrite(Json::parse(
         "{\"id\":\"blackStabilizer\",\"value\":20}"));
-    const service::LgSettingWrite invalidStabilizer = service::lgGameSettingWrite(
+    const service::LgSettingWrite invalidStabilizer = service::lgSettingWrite(
         Json::parse("{\"id\":\"blackStabilizer\",\"value\":20.5}"));
     check(stabilizer.handled && stabilizer.valid && stabilizer.storedValue.number() == 20 &&
               invalidStabilizer.handled && !invalidStabilizer.valid,
           "Game Optimizer numeric settings require whole values within LG's range");
-    const service::LgSettingWrite enabledSwitch = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite enabledSwitch = service::lgSettingWrite(Json::parse(
         "{\"id\":\"freesync\",\"value\":true}"));
-    const service::LgSettingWrite stringSwitch = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite stringSwitch = service::lgSettingWrite(Json::parse(
         "{\"id\":\"freesync\",\"value\":\"true\"}"));
     check(enabledSwitch.valid && enabledSwitch.storedValue.string() == "on" &&
               stringSwitch.valid && stringSwitch.storedValue.string() == "off",
           "LG setting switches treat only Boolean true as enabled");
     const service::LgSettingWrite onPropertyOverridesValue =
-        service::lgGameSettingWrite(Json::parse(
+        service::lgSettingWrite(Json::parse(
             "{\"id\":\"gameGenre\",\"on\":true,\"value\":\"FPS\"}"));
     check(onPropertyOverridesValue.handled && !onPropertyOverridesValue.valid,
           "an explicit on property takes precedence over a choice value like Node");
-    const service::LgSettingWrite soundSetting = service::lgGameSettingWrite(Json::parse(
+    const service::LgSettingWrite soundSetting = service::lgSettingWrite(Json::parse(
         "{\"id\":\"aigamesound\",\"on\":true}"));
     check(soundSetting.handled && soundSetting.valid && soundSetting.category == "sound" &&
               soundSetting.key == "aigamesound" &&
               soundSetting.storedValue.string() == "on",
           "AI Game Sound writes the sound category and switch value");
-    const service::LgSettingWrite otherSection = service::lgGameSettingWrite(Json::parse(
-        "{\"id\":\"homePromotion\",\"value\":false}"));
-    check(!otherSection.handled,
-          "LG settings outside the native Game Optimizer subset remain on Node");
+    const service::LgSettingWrite unknown = service::lgSettingWrite(Json::parse(
+        "{\"id\":\"systemPin\",\"value\":false}"));
+    check(!unknown.handled, "LG settings outside the table are not written");
     std::string sleepTimer;
     check(service::controlSleepTimerTarget(Json(), sleepTimer) && sleepTimer == "off" &&
               service::controlSleepTimerTarget(Json::numeric(30), sleepTimer) &&
@@ -279,10 +255,10 @@ int main() {
                                             timerChange, timerError) &&
               timerError == "nothing to change",
           "a timer without changes or an enable request is rejected");
-    check(service::controlCloseAppId(Json::text("  com.webos.app.netflix  ")) ==
+    check(service::controlAppId(Json::text("  com.webos.app.netflix  ")) ==
               "com.webos.app.netflix" &&
-              service::controlCloseAppId(Json::numeric(0)).empty(),
-          "close-app values use the legacy falsey check and trimming");
+              service::controlAppId(Json::numeric(0)).empty(),
+          "app ids use the legacy falsey check and trimming");
     check(service::controlSoundOutputTarget(Json::text("  optical  ")) == "optical" &&
               service::controlSoundOutputTarget(Json::numeric(0)).empty() &&
               service::controlSoundOutputAlias("optical") == "external_optical" &&
@@ -291,12 +267,6 @@ int main() {
               service::controlSoundOutputAlias("internal") == "tv_speaker" &&
               service::controlSoundOutputAlias("external_arc").empty(),
           "sound output accepts trimmed legacy values and only known firmware aliases");
-    std::string launchUrl;
-    check(service::controlLaunchUrlTarget(Json::text(" HTTPS://example.com/x "), launchUrl) &&
-              launchUrl == "HTTPS://example.com/x" &&
-              !service::controlLaunchUrlTarget(Json::text("file:///etc/passwd"), launchUrl) &&
-              !service::controlLaunchUrlTarget(Json::text("http://bad host"), launchUrl),
-          "launch URLs preserve case while restricting schemes and whitespace");
     check(service::volumeScenarioUnsupported(Json::parse(
               "{\"errorText\":\"Current Scenario doesn't support volume\"}")),
           "unsupported output scenario is detected without case sensitivity");

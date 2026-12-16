@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/json.hpp"
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,8 +21,6 @@ struct HaDiscoveryOptions {
     // cleanTV's version, published as each config's origin; none when empty.
     std::string serverVersion;
     bool applyCapabilities = false;
-    bool allowPower = true;
-    bool piccap = true;
 };
 
 struct HaDiscoveryMessage {
@@ -38,9 +35,6 @@ struct HaDiscoveryBatch {
 
 Json haDiscoveryTemplates();
 HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &options);
-bool publishHaDiscoveryBatch(
-    const HaDiscoveryBatch &batch,
-    const std::function<bool(const std::string &, const std::string &, bool)> &publish);
 std::string haDefaultEntityId(const std::string &type, const std::string &deviceId,
                               const std::string &entityId);
 

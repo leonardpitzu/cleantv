@@ -10,7 +10,7 @@ namespace service {
 // eulaInfoNetwork.json file.
 Json privacyConsentGroups(const Json &licenseMapping);
 
-// Builds the legacy dashboard's consent projection from the TV's raw consent
+// Builds the consent projection /api/privacy shows from the TV's raw consent
 // flags, firmware agreement mapping and current agreement documents.
 Json privacyConsentReadProjection(const Json &flags, const Json &licenseMapping,
                                   const Json &documents);

@@ -72,16 +72,10 @@ For config-file deployments, `deploy.sh` checks for `cleantv/lifecycle/config.<t
 
 ### Which settings live where?
 
-The MQTT tab sets the broker, the credentials, the topic and discovery prefixes and the device identity. Everything else is set in `/var/lib/cleantv/config.json` on the TV, followed by a restart ([Configuration](../getting-started/install.md#configuration)). Setting `"allowPower": false` hides and refuses power off, power on and reboot in Home Assistant; `"allowControl": false` refuses every command.
+The MQTT tab sets the broker, the credentials, the topic and discovery prefixes and the device identity. Everything else is set in `/var/lib/cleantv/config.json` on the TV, followed by a restart ([Configuration](../getting-started/install.md#configuration)).
 
 > [!NOTE]
 > Give the TV its own MQTT user with a restricted topic ACL rather than reusing the main Home Assistant credentials. See [Hardening the MQTT bridge](../administration/security.md#hardening-the-mqtt-bridge).
-
-### PicCap ambient lighting
-
-[PicCap](https://github.com/TBSniller/piccap) captures the TV's screen for a Hyperion server, which drives an ambient light behind the TV. Where PicCap is installed, Home Assistant receives a **PicCap Capture** switch under Controls & Media. Nothing is asked of PicCap on a TV without it. Its entity can be switched off like any other.
-
-The retained state topic `<topicPrefix>/state/piccap/power` carries `ON` or `OFF`, and the command topic `<topicPrefix>/command/piccap/power` accepts `ON` or `OFF` (commands require `allowControl`). Telemetry includes the boolean `piccap.power` while PicCap answers.
 
 ### Using MQTT without Home Assistant
 
@@ -109,12 +103,6 @@ Categories:
 * **Video & HDMI Signal** (`video`): Active picture mode, dynamic range, refresh rate, VRR, ALLM, and link mode.
 * **System & Telemetry** (`system`): CPU, RAM, swap, SoC temperature, network rates, and storage health.
 * **Diagnostics & Settings** (`diagnostics`): Remote battery, audio format, standby LED, sleep timer, and ad blocker.
-
----
-
-## PicCap
-
-Where PicCap is installed, a **PicCap Capture** switch is discovered while PicCap answers on the TV, and removed when it stops answering or is uninstalled. It is in Controls & Media and can be switched off there. It uses `<topicPrefix>/state/piccap/power` for state and `<topicPrefix>/command/piccap/power` for control, both `ON` or `OFF`. See [PicCap](https://github.com/TBSniller/piccap) for its own setup.
 
 ---
 

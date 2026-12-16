@@ -114,12 +114,12 @@ int main() {
         check(statusOf(fw.setNetworkAllowed(false)) == "closed" && tv.rule("iptables") && !tv.rule("ip6tables"),
               "a kernel without ip6_tables still gets the IPv4 rule");
     }
-    {   // the dashboard is told when the port could not be closed
+    {   // the status says when the port could not be closed
         Tv tv = fresh(); tv.developerMode(); tv.firewall(); tv.tool("iptables"); tv.tool("ip6tables");
         tv.with("iptables", "refuse"); tv.with("ip6tables", "refuse");
         DevtoolsFirewall fw(children, tv.root, tv.root + "/proc");
-        check(statusOf(fw.setNetworkAllowed(false)) == "open" && fw.status() == "open",
-              "the dashboard is told when the port could not be closed");
+        check(statusOf(fw.setNetworkAllowed(false)) == "open",
+              "the status says when the port could not be closed");
     }
     {   // a kernel without a firewall is reported as one
         Tv tv = fresh(); tv.developerMode(); tv.tool("iptables"); tv.tool("ip6tables");
@@ -157,7 +157,7 @@ int main() {
         Tv tv = fresh(); tv.developerMode(); tv.firewall(); tv.tool("iptables"); tv.tool("ip6tables");
         tv.with("iptables", "rule"); tv.with("iptables", "stuck");
         DevtoolsFirewall fw(children, tv.root, tv.root + "/proc");
-        check(statusOf(fw.setNetworkAllowed(true)) == "closed" && fw.status() == "closed",
+        check(statusOf(fw.setNetworkAllowed(true)) == "closed",
               "a rule that cannot be taken out is reported as closed");
     }
     {   // allowNetworkDebugger without Developer Mode touches nothing

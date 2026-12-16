@@ -2,8 +2,6 @@
 #include "daemon/child_process.hpp"
 #include "daemon/http_auth.hpp"
 #include "daemon/http_caps.hpp"
-#include "domain/say.hpp"
-#include "domain/say_translation.hpp"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <chrono>
@@ -48,26 +46,6 @@ int connectTo(unsigned short port) {
     if (connect(socketFd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) {
         close(socketFd);
         throw std::runtime_error("could not connect to the embedded HTTP server");
-    }
-    return socketFd;
-}
-
-int connectToV6(unsigned short port) {
-    const int socketFd = socket(AF_INET6, SOCK_STREAM, 0);
-    if (socketFd < 0)
-        throw std::runtime_error("could not create an IPv6 test socket");
-    timeval timeout;
-    timeout.tv_sec = 3;
-    timeout.tv_usec = 0;
-    (void)setsockopt(socketFd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    sockaddr_in6 address;
-    std::memset(&address, 0, sizeof(address));
-    address.sin6_family = AF_INET6;
-    address.sin6_port = htons(port);
-    address.sin6_addr = in6addr_loopback;
-    if (connect(socketFd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) {
-        close(socketFd);
-        throw std::runtime_error("could not connect to the embedded HTTP server over IPv6");
     }
     return socketFd;
 }
@@ -128,27 +106,6 @@ unsigned short unusedPort() {
     const unsigned short port = ntohs(address.sin_port);
     close(socketFd);
     return port;
-}
-
-int reserveIpv6OnlyPort(unsigned short port) {
-    const int socketFd = socket(AF_INET6, SOCK_STREAM, 0);
-    if (socketFd < 0)
-        return -1;
-    const int enabled = 1;
-    if (setsockopt(socketFd, IPPROTO_IPV6, IPV6_V6ONLY, &enabled, sizeof(enabled)) != 0) {
-        close(socketFd);
-        return -1;
-    }
-    sockaddr_in6 address;
-    std::memset(&address, 0, sizeof(address));
-    address.sin6_family = AF_INET6;
-    address.sin6_port = htons(port);
-    address.sin6_addr = in6addr_any;
-    if (bind(socketFd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) {
-        close(socketFd);
-        return -1;
-    }
-    return socketFd;
 }
 
 void sendAll(int socketFd, const std::string &request) {
@@ -225,7 +182,6 @@ std::string get(unsigned short port, const std::string &path, bool keepAlive = f
 void testRequestsAndPersistentConnections() {
     HttpServer server;
     HttpServerOptions options;
-    options.host = "::";
     options.port = unusedPort();
     options.workerCount = 32;
     options.keepAliveTimeoutMs = 3000;
@@ -299,11 +255,6 @@ void testRequestsAndPersistentConnections() {
         response.find("HTTP/1.1 404 Not Found") == 0 &&
             response.find("not found") != std::string::npos,
         "unmapped paths should stay inside the request handler, not fall through to file serving");
-    const int ipv6 = connectToV6(server.boundPort());
-    sendAll(ipv6, "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
-    response = readResponse(ipv6);
-    close(ipv6);
-    check(response.find("HTTP/1.1 200 OK") == 0, "dual-stack listener did not answer on IPv6");
     response = get(server.boundPort(), "/stream");
     check(response.find("Transfer-Encoding: chunked") != std::string::npos &&
               response.find("1\r\nA\r\n2\r\nBC\r\n0\r\n\r\n") != std::string::npos,
@@ -398,153 +349,39 @@ void testNativeCapabilities() {
     char *created = mkdtemp(pattern);
     check(created != nullptr, "could not create native caps test directory");
     const std::string root(created);
+    check(!nativeCapabilities("0.118.0", root)["fromHomebrewChannel"].boolean(),
+          "native caps must report a missing Homebrew Channel marker");
     {
-        std::ofstream setup((root + "/.setup-pending").c_str());
         std::ofstream homebrew((root + "/.from-homebrew-channel").c_str());
-        check(setup.good() && homebrew.good(), "could not create native caps marker files");
+        check(homebrew.good(), "could not create the Homebrew Channel marker");
     }
-
-    ServerConfig config;
-    config.host = "::";
-    config.port = 8123;
-    config.token = "native-caps-secret";
-    config.allowControl = false;
-    config.allowPower = true;
-    const Json tv =
-        nativeCapabilities(config, "0.118.0", root, "::ffff:127.0.0.1", "127.0.0.1:8123",
-                           "192.168.10.22");
-    check(tv["ok"].boolean() && !tv["allowControl"].boolean() && tv["allowPower"].boolean() &&
-              tv["origin"].string() == "http://192.168.10.22:8123" &&
-              tv["version"].string() == "0.118.0" && tv["fromHomebrewChannel"].boolean() &&
-              tv["setupNeeded"].boolean() && tv["key"].string() == config.token,
-          "native caps must preserve configuration, origin, setup flags and TV token");
-
-    const Json remote = nativeCapabilities(config, "0.118.0", root, "192.0.2.20",
-                                           "192.168.10.22:8123", "192.168.10.22");
-    check(!remote.has("key"), "native caps must never disclose the token to a remote peer");
-    for (const char *host : {"localhost:8123", "localhost", "[::1]:8123", "127.0.0.1"}) {
-        check(nativeCapabilities(config, "0.118.0", root, "127.0.0.1", host, "192.168.10.22")
-                  .has("key"),
-              std::string("native caps must give the TV's own client the token by ") + host);
-    }
-    for (const char *host : {"evil.example:8123", "localhost.evil.example", "", "127.0.0.1.nip.io"}) {
-        check(!nativeCapabilities(config, "0.118.0", root, "127.0.0.1", host, "192.168.10.22")
-                   .has("key"),
-              std::string("native caps must not give the token to a rebinding Host ") + host);
-    }
-    (void)std::remove((root + "/.setup-pending").c_str());
-    config.document = Json::parse("{\"emulateSetup\":true}");
-    const Json emulatedSetup =
-        nativeCapabilities(config, "0.118.0", root, "127.0.0.1", "localhost", "192.168.10.22");
-    check(emulatedSetup["setupNeeded"].boolean(),
-          "native caps must preserve the configured setup demo flag");
-    config.host = "127.0.0.1";
-    const Json loopbackOnly =
-        nativeCapabilities(config, "0.118.0", root, "127.0.0.1", "localhost", "192.168.10.22");
-    check(loopbackOnly.dump().find("\"origin\":null") != std::string::npos,
-          "a loopback-only server must return a null LAN origin");
-
+    const Json caps = nativeCapabilities("0.118.0", root);
+    check(caps["ok"].boolean() && caps["version"].string() == "0.118.0" &&
+              caps["fromHomebrewChannel"].boolean(),
+          "native caps must give the version and the Homebrew Channel marker");
     (void)std::remove((root + "/.from-homebrew-channel").c_str());
     check(rmdir(root.c_str()) == 0, "could not remove native caps test directory");
 }
 
-void testIpv4OnlyAndDualStackFallback() {
-    const unsigned short port = unusedPort();
-    const int ipv6Only = reserveIpv6OnlyPort(port);
-    if (ipv6Only < 0)
-        return; // The host does not provide bindable IPv6 sockets.
-
-    std::string error;
-    HttpServer ipv4Only;
-    HttpServerOptions ipv4Options;
-    ipv4Options.host = "0.0.0.0";
-    ipv4Options.port = port;
-    ipv4Options.workerCount = 2;
-    check(ipv4Only.start(
-              ipv4Options,
-              [](HttpExchange &exchange) {
-                  (void)exchange.respond(200, {{"Content-Type", "text/plain"}}, "ipv4");
-              },
-              error),
-          "IPv4-only listener should coexist with an IPv6-only bind: " + error);
-    check(!ipv4Only.usingIpv4Fallback(),
-          "an explicitly IPv4-only listener must not be reported as a fallback");
-    check(get(port, "/health").find("HTTP/1.1 200 OK") == 0,
-          "explicit IPv4 listener did not accept an IPv4 request");
-    ipv4Only.stop();
-
-    HttpServer fallback;
-    HttpServerOptions dualStackOptions;
-    dualStackOptions.host = "::";
-    dualStackOptions.port = port;
-    dualStackOptions.workerCount = 2;
-    check(fallback.start(
-              dualStackOptions,
-              [](HttpExchange &exchange) {
-                  (void)exchange.respond(200, {{"Content-Type", "text/plain"}}, "fallback");
-              },
-              error),
-          "dual-stack listener should fall back to IPv4 when its port is occupied on IPv6: " +
-              error);
-    check(fallback.usingIpv4Fallback(),
-          "a failed dual-stack bind should be reported as IPv4 fallback");
-    check(get(port, "/health").find("HTTP/1.1 200 OK") == 0,
-          "IPv4 fallback listener did not accept an IPv4 request");
-    fallback.stop();
-    close(ipv6Only);
-}
-
-void testHttpAuthentication() {
+void testLoopbackRequest() {
     HttpRequest requestValue;
     requestValue.remoteAddress = "192.0.2.15";
-    const std::string token = "shared-api-token";
-    check(!requestIsAuthorized(requestValue, token),
-          "a remote API request without a token should be denied");
-
-    requestValue.query = "mode=dashboard&k=shared-api-token";
-    check(requestIsAuthorized(requestValue, token),
-          "the legacy query token should authorize an API request");
-    requestValue.query = "mode=dashboard&k=shared%2Dapi%2Dtoken";
-    check(requestIsAuthorized(requestValue, token),
-          "percent-encoded query tokens should be decoded like Node URL queries");
-
-    requestValue.query.clear();
-    requestValue.headers = {{"Authorization", "bEaReR shared-api-token"}};
-    check(requestIsAuthorized(requestValue, token),
-          "bearer token scheme should be case-insensitive");
-    requestValue.headers = {{"Authorization", "Bearer wrong"}};
-    requestValue.query = "k=shared-api-token";
-    check(requestIsAuthorized(requestValue, token),
-          "a valid query token should remain accepted when another bearer value is invalid");
-
-    requestValue.headers.clear();
-    requestValue.query = "k=shared-api-token&k=wrong";
-    check(!requestIsAuthorized(requestValue, token),
-          "duplicate query tokens should not be interpreted ambiguously");
-    requestValue.query.clear();
-    requestValue.remoteAddress = "::ffff:127.0.0.1";
     requestValue.headers = {{"Host", "127.0.0.1:8080"}};
-    check(isLoopbackPeer(requestValue.remoteAddress) && requestIsAuthorized(requestValue, token),
-          "the TV's IPv4-mapped loopback address should retain its token bypass");
+    check(!loopbackRequest(requestValue), "a request from the network is refused");
+    requestValue.remoteAddress = "::ffff:127.0.0.1";
+    check(isLoopbackPeer(requestValue.remoteAddress) && loopbackRequest(requestValue),
+          "the TV's IPv4-mapped loopback address counts as the TV");
     requestValue.headers = {{"Host", "LocalHost:8080"}};
-    check(requestIsAuthorized(requestValue, token), "localhost should count as the TV itself");
+    check(loopbackRequest(requestValue), "localhost should count as the TV itself");
     requestValue.headers = {{"Host", "evil.example:8080"}};
-    check(!requestIsAuthorized(requestValue, token),
-          "a loopback peer naming another host (DNS rebinding) should need the token");
+    check(!loopbackRequest(requestValue),
+          "a loopback peer naming another host (DNS rebinding) is refused");
     requestValue.headers.clear();
-    check(!requestIsAuthorized(requestValue, token),
-          "a loopback peer without a Host should need the token");
-    requestValue.headers = {{"Host", "evil.example:8080"}, {"Authorization", "Bearer shared-api-token"}};
-    check(requestIsAuthorized(requestValue, token),
-          "a rebinding-named request that presents the token is still authorized");
+    check(!loopbackRequest(requestValue), "a loopback peer without a Host is refused");
     check(loopbackHostName("[::1]:8080") && loopbackHostName("127.1.2.3") &&
               loopbackHostName("localhost.") && !loopbackHostName("192.168.1.2") &&
               !loopbackHostName("[::1]x") && !loopbackHostName("localhost.example"),
           "loopback host names are localhost, 127.0.0.0/8 and ::1 only");
-    requestValue.headers.clear();
-    requestValue.remoteAddress = "192.0.2.15";
-    check(requestIsAuthorized(requestValue, ""),
-          "an unset token should preserve the legacy open API behavior");
 }
 
 void testBufferedExchange() {
@@ -574,43 +411,6 @@ void testBufferedExchange() {
           "buffered exchange did not reject a body beyond its limit");
 }
 
-// A dashboard in another language gets the messages in its JSON answers translated, once, in respond().
-void testTranslatedResponses() {
-    char pattern[] = "/tmp/cleantv-http-lang-XXXXXX";
-    const std::string folder = mkdtemp(pattern);
-    std::ofstream(folder + "/es.json") << "{\"srv.test.hello\":{\"text\":\"Hola\",\"from\":\"Hello\"}}";
-    check(cleantv::say::loadTranslations(folder) == 1, "the test dictionary was not read");
-    const std::string hello = cleantv::say::msg("srv.test.hello", "Hello");
-    const std::string json = "{\"error\":\"" + hello + "\"}";
-    HttpRequest request;
-    request.method = "GET";
-    request.uri = "/api/screensaver";
-    request.version = "1.1";
-
-    HttpExchange spanish(request, "");
-    spanish.setResponseLanguage("es");
-    check(spanish.respond(200, {{"content-type", "Application/JSON; charset=utf-8"}}, json) &&
-              spanish.responseBody() == "{\"error\":\"Hola\"}",
-          "a JSON answer to a Spanish request was not translated");
-    HttpExchange english(request, "");
-    check(english.respond(200, {{"Content-Type", "application/json"}}, json) &&
-              english.responseBody() == json,
-          "an answer to a request with no language was changed");
-    HttpExchange text(request, "");
-    text.setResponseLanguage("es");
-    check(text.respond(200, {{"Content-Type", "text/plain"}}, json) && text.responseBody() == json,
-          "an answer that is not JSON was changed");
-    HttpExchange unknown(request, "");
-    unknown.setResponseLanguage("xx");
-    check(unknown.respond(200, {{"Content-Type", "application/json"}}, json) &&
-              unknown.responseBody() == json,
-          "an answer in a language with no dictionary was changed");
-
-    check(cleantv::say::loadTranslations("/nonexistent/cleantv-http-lang") == 0,
-          "an empty dictionary folder was read");
-    unlink((folder + "/es.json").c_str());
-    rmdir(folder.c_str());
-}
 } // namespace
 
 int main() {
@@ -618,10 +418,8 @@ int main() {
         testRequestsAndPersistentConnections();
         testOptionBounds();
         testNativeCapabilities();
-        testIpv4OnlyAndDualStackFallback();
-        testHttpAuthentication();
+        testLoopbackRequest();
         testBufferedExchange();
-        testTranslatedResponses();
         return 0;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "native HTTP server test failed: %s\n", error.what());

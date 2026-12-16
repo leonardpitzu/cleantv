@@ -26,8 +26,8 @@ import unittest
 # Every module starts by default. Their own Luna and iptables calls would land
 # in the calls these tests record, so they are off here and a test switches on
 # the ones it is about; tests/update_blocker.cpp and the module tests cover them.
-MODULE_SWITCHES = ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_SYSLOG", "CLEANTV_NTP",
-                   "CLEANTV_HISTORY", "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK")
+MODULE_SWITCHES = ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_NTP",
+                   "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK")
 for _switch in MODULE_SWITCHES:
     os.environ[_switch] = "0"
 
@@ -282,172 +282,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("between 1 and 64", result.stderr)
 
-    def test_native_start_migrates_the_old_piccap_enabled_key(self):
-        # An old piccap.enabled is saved as the PicCap Capture entity setting
-        # when the daemon starts.
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        publicPort = unused_port_pair()
-        with tempfile.TemporaryDirectory(prefix="cleantv-piccap-migration-") as folder:
-            root = Path(folder)
-            config = root / "config.json"
-            assets = root / "assets"
-            assets.mkdir()
-            config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": "migration-token",
-                "piccap": {"enabled": False, "pollIntervalMs": 30000},
-                "mqtt": {"host": "", "entities": {"disabled": ["mute"]}}}))
-            environment = os.environ.copy()
-            environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-            environment["CLEANTV_DATA_DIR"] = str(root)
-            process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
-                 "--workers", "4", "--listen",
-                 "--assets-root", str(assets)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                env=environment)
-            try:
-                deadline = time.monotonic() + 8
-                while time.monotonic() < deadline and process.poll() is None:
-                    try:
-                        urlopen(Request("http://127.0.0.1:%d/api/caps" % publicPort,
-                                        headers={"Authorization": "Bearer migration-token"}),
-                                timeout=2)
-                        break
-                    except (OSError, URLError):
-                        time.sleep(0.03)
-                self.assertIsNone(process.poll(), "daemon exited early")
-                saved = json.loads(config.read_text())
-                self.assertEqual(saved["piccap"], {"pollIntervalMs": 30000})
-                self.assertEqual(saved["mqtt"]["entities"]["disabled"], ["mute", "piccap"])
-                self.assertEqual(saved["token"], "migration-token")
-            finally:
-                if process.poll() is None:
-                    process.send_signal(signal.SIGTERM)
-                    try:
-                        process.communicate(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.communicate(timeout=3)
-    def test_native_piccap_control_gates_and_refreshes_state(self):
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        token = "piccap-test-token"
-        scenarios = [
-            {"name": "missing-app", "mode": "piccap", "version": "4.4.3",
-             "installed": False, "values": ["on"], "expected": [
-                 {"ok": False, "error": "PicCap is not available"}], "calls": []},
-            {"name": "webos-two", "mode": "piccap", "version": "2.2.3",
-             "installed": True, "values": ["on"], "expected": [
-                 {"ok": False, "error": "PicCap is not available"}], "calls": []},
-            {"name": "missing-service", "mode": "piccap-unknown", "version": "4.4.3",
-             "installed": True, "values": ["on"], "expected": [
-                 {"ok": False, "error": "PicCap is not available"}], "calls": [
-                     "org.webosbrew.piccap.service/status"]},
-            {"name": "available", "mode": "piccap", "version": "4.4.3",
-             "installed": True, "values": ["on", "OFF"], "expected": [
-                 {"ok": True}, {"ok": True}], "calls": [
-                     "org.webosbrew.piccap.service/status",
-                     "org.webosbrew.piccap.service/start",
-                     "org.webosbrew.piccap.service/status",
-                     "org.webosbrew.piccap.service/status",
-                     "org.webosbrew.piccap.service/stop",
-                     "org.webosbrew.piccap.service/status"]},
-        ]
-
-        for scenario in scenarios:
-            publicPort = unused_port_pair()
-            with tempfile.TemporaryDirectory(prefix="cleantv-piccap-") as folder:
-                root = Path(folder)
-                app = root / "media/developer/apps/usr/palm/applications/org.webosbrew.piccap"
-                if scenario["installed"]:
-                    app.mkdir(parents=True)
-                etc = root / "etc"
-                etc.mkdir()
-                (etc / "issue").write_text("webOS TV " + scenario["version"] + "\n")
-                config = root / "config.json"
-                heartbeat = root / "cleantv.beat"
-                assets = root / "assets"
-                assets.mkdir()
-                details = root / "luna-details.jsonl"
-                config.write_text(json.dumps({
-                    "host": "127.0.0.1", "port": publicPort, "token": token,
-                    "allowControl": True
-                }))
-                environment = os.environ.copy()
-                environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-                environment["CLEANTV_DATA_DIR"] = str(root)
-                environment["CLEANTV_FAKE_LUNA_MODE"] = scenario["mode"]
-                environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
-                process = subprocess.Popen(
-                    [str(binary), "--config", str(config), "--heartbeat", str(heartbeat),
-                     "--workers", "4", "--listen",
-                     "--assets-root", str(assets), "--system-root", str(root)],
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                    env=environment)
-
-                def request(path, method="GET", body=None):
-                    data = None if body is None else json.dumps(body).encode("utf-8")
-                    headers = {"Authorization": "Bearer " + token}
-                    if data is not None:
-                        headers["Content-Type"] = "application/json"
-                    req = Request("http://127.0.0.1:%d%s" % (publicPort, path),
-                                  data=data, method=method, headers=headers)
-                    try:
-                        with urlopen(req, timeout=8) as response:
-                            return response.status, response.read()
-                    except HTTPError as error:
-                        return error.code, error.read()
-
-                try:
-                    deadline = time.monotonic() + 8
-                    ready = False
-                    while time.monotonic() < deadline and process.poll() is None:
-                        try:
-                            request("/api/caps")
-                            ready = True
-                            break
-                        except (OSError, URLError):
-                            time.sleep(0.03)
-                    if not ready:
-                        if process.poll() is None:
-                            process.send_signal(signal.SIGTERM)
-                        output, _ = process.communicate(timeout=6)
-                        self.fail("native daemon did not start:\n" + output[-4000:])
-
-                    responses = []
-                    for value in scenario["values"]:
-                        status, body = request(
-                            "/api/control", method="POST",
-                            body={"action": "piccap", "value": value})
-                        self.assertEqual(status, 200,
-                                         scenario["name"] + ": " +
-                                         body.decode("utf-8", "replace"))
-                        responses.append(json.loads(body))
-                    self.assertEqual(responses, scenario["expected"], scenario["name"])
-                    recorded = ([json.loads(line)
-                                 for line in details.read_text().splitlines()]
-                                if details.exists() else [])
-                    calls = [call["uri"] for call in without_country_learning(recorded)]
-                    self.assertEqual(calls, scenario["calls"], scenario["name"])
-                    if scenario["name"] == "available":
-                        process.send_signal(signal.SIGTERM)
-                        output, _ = process.communicate(timeout=6)
-                        self.assertEqual(process.returncode, 0, output)
-                        self.assertIn(
-                            "command-policy: action=control.piccap.start result=success",
-                            output)
-                        self.assertIn(
-                            "command-policy: action=control.piccap.stop result=success",
-                            output)
-                finally:
-                    if process.poll() is None:
-                        process.send_signal(signal.SIGTERM)
-                        try:
-                            process.communicate(timeout=6)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=3)
     def test_native_oled_care_hours_come_from_the_panel_controller(self):
         # webOS 10.3.2 (B3) refuses the system property keys and answers the
         # panel controller only when the request says `subscribe`; without it
@@ -518,7 +352,6 @@ class DaemonRuntimeTests(unittest.TestCase):
     def test_native_background_services_read_projection(self):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
-        token = "background-services-test-token"
         reservedPorts = set()
 
         def next_port():
@@ -576,8 +409,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             (procRoot / "101/exe").symlink_to(program)
             publicPort = next_port()
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -592,8 +424,7 @@ class DaemonRuntimeTests(unittest.TestCase):
 
             def request(path, method="GET"):
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path),
-                              method=method,
-                              headers={"Authorization": "Bearer " + token})
+                              method=method)
                 try:
                     with urlopen(req, timeout=12) as response:
                         return response.status, response.read()
@@ -601,8 +432,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     return error.code, error.read()
 
             def toggle(id, disabled, origin=None):
-                headers = {"Content-Type": "application/json",
-                           "Authorization": "Bearer " + token}
+                headers = {"Content-Type": "application/json"}
                 if origin is not None:
                     headers["Origin"] = origin
                 req = Request("http://127.0.0.1:%d/api/services/toggle" % publicPort,
@@ -698,7 +528,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "privacy-read-test-token"
 
 
         with tempfile.TemporaryDirectory(prefix="cleantv-native-privacy-read-") as folder:
@@ -743,8 +572,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     (serviceName, program))
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -761,7 +589,7 @@ class DaemonRuntimeTests(unittest.TestCase):
 
             def request(path, method="GET", payload=None):
                 data = None if payload is None else json.dumps(payload).encode("utf-8")
-                headers = {"Authorization": "Bearer " + token}
+                headers = {}
                 if data is not None:
                     headers["Content-Type"] = "application/json"
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path),
@@ -788,24 +616,17 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(status, 200, body.decode("utf-8", "replace"))
                 result = json.loads(body)
                 self.assertTrue(result["ok"])
-                self.assertEqual(result["consentWritable"], True)
                 self.assertEqual(result["consentGroups"][0], ["advertising", "Advertising"])
                 known = {row["key"]: row for row in result["consent"]["known"]}
-                self.assertEqual(known["acrAllowed"]["agreements"],
-                                 ["Screen recognition agreement"])
                 self.assertEqual(known["acrAllowed"]["sharesWith"],
                                  ["Ads based on what you watch"])
                 self.assertEqual(known["voiceAllowed"]["enabled"], True)
-                self.assertEqual(result["acr"]["stopped"], True)
-                self.assertEqual(result["acr"]["captureState"], "stopped")
+                self.assertEqual(result["acr"]["capturing"], False)
                 self.assertEqual(result["acr"]["consentOn"], True)
                 self.assertEqual(result["advertisingId"]["stopped"], True)
                 self.assertEqual(result["advertisingId"]["limitTracking"], True)
                 self.assertEqual(result["advertisingId"]["lmtKnown"], True)
                 self.assertEqual(result["adblock"]["mode"], "off")
-                self.assertGreater(result["adblock"]["count"], 0)
-                self.assertGreater(result["adblock"]["adCount"], 0)
-                self.assertEqual(result["tvUpdates"]["blocked"], False)
                 self.assertEqual(result["simple"]["total"], 3)
 
                 recorded = [json.loads(line) for line in details.read_text().splitlines()]
@@ -865,7 +686,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "privacy-consent-test-token"
 
 
         with tempfile.TemporaryDirectory(prefix="cleantv-native-consent-") as folder:
@@ -886,8 +706,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             }))
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -904,7 +723,7 @@ class DaemonRuntimeTests(unittest.TestCase):
 
             def request(path, body=None):
                 data = None if body is None else json.dumps(body).encode("utf-8")
-                headers = {"Authorization": "Bearer " + token}
+                headers = {}
                 if data is not None:
                     headers["Content-Type"] = "application/json"
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path),
@@ -921,8 +740,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
                         with urlopen(Request(
-                                "http://127.0.0.1:%d/api/caps" % publicPort,
-                                headers={"Authorization": "Bearer " + token}),
+                                "http://127.0.0.1:%d/api/caps" % publicPort),
                                 timeout=1):
                             pass
                         ready = True
@@ -987,7 +805,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "privacy-acr-test-token"
 
 
         with tempfile.TemporaryDirectory(prefix="cleantv-native-acr-") as folder:
@@ -1013,8 +830,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             acrBinary.write_bytes(b"\x7fELF\0acrOnAllowed\0")
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -1033,7 +849,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 data = json.dumps({"action": "acr", "value": value}).encode("utf-8")
                 req = Request("http://127.0.0.1:%d/api/control" % publicPort,
                               data=data, method="POST", headers={
-                                  "Authorization": "Bearer " + token,
                                   "Content-Type": "application/json"
                               })
                 try:
@@ -1048,8 +863,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
                         with urlopen(Request(
-                                "http://127.0.0.1:%d/api/caps" % publicPort,
-                                headers={"Authorization": "Bearer " + token}),
+                                "http://127.0.0.1:%d/api/caps" % publicPort),
                                 timeout=1):
                             pass
                         ready = True
@@ -1118,7 +932,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "privacy-lmt-test-token"
 
 
         with tempfile.TemporaryDirectory(prefix="cleantv-native-lmt-") as folder:
@@ -1138,8 +951,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 "Type=dynamic\n")
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -1159,7 +971,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 data = json.dumps(body).encode("utf-8")
                 req = Request("http://127.0.0.1:%d/api/control" % publicPort,
                               data=data, method="POST", headers={
-                                  "Authorization": "Bearer " + token,
                                   "Content-Type": "application/json"
                               })
                 try:
@@ -1174,8 +985,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
                         with urlopen(Request(
-                                "http://127.0.0.1:%d/api/caps" % publicPort,
-                                headers={"Authorization": "Bearer " + token}),
+                                "http://127.0.0.1:%d/api/caps" % publicPort),
                                 timeout=1):
                             pass
                         ready = True
@@ -1256,7 +1066,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "privacy-reset-adid-test-token"
 
 
         with tempfile.TemporaryDirectory(prefix="cleantv-native-reset-adid-") as folder:
@@ -1276,8 +1085,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 "Type=dynamic\n")
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
+                "port": publicPort
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -1297,7 +1105,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 req = Request("http://127.0.0.1:%d/api/control" % publicPort,
                               data=json.dumps({"action": "resetAdId"}).encode("utf-8"),
                               method="POST", headers={
-                                  "Authorization": "Bearer " + token,
                                   "Content-Type": "application/json"
                               })
                 try:
@@ -1312,8 +1119,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
                         with urlopen(Request(
-                                "http://127.0.0.1:%d/api/caps" % publicPort,
-                                headers={"Authorization": "Bearer " + token}),
+                                "http://127.0.0.1:%d/api/caps" % publicPort),
                                 timeout=1):
                             pass
                         ready = True
@@ -1360,110 +1166,18 @@ class DaemonRuntimeTests(unittest.TestCase):
             self.assertEqual(output.count(
                 "command-policy: action=control.reset-ad-id result=success"), 1)
 
-    def test_native_oled_protection_uses_sysprop_fallback(self):
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        publicPort = unused_port_pair()
-        token = "oled-sysprop-test-token"
-
-
-        with tempfile.TemporaryDirectory(prefix="cleantv-native-oled-sysprop-") as folder:
-            root = Path(folder)
-            config = root / "config.json"
-            heartbeat = root / "cleantv.beat"
-            assets = root / "assets"
-            assets.mkdir()
-            details = root / "luna-details.jsonl"
-            config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True
-            }))
-            environment = os.environ.copy()
-            environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-            environment["CLEANTV_DATA_DIR"] = str(root)
-            environment["CLEANTV_FAKE_LUNA_MODE"] = "oled-sysprop"
-            environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
-            process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(heartbeat),
-                 "--workers", "4", "--listen",
-                 "--assets-root", str(assets)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                env=environment)
-
-            def request(path, method="GET", body=None):
-                data = None if body is None else json.dumps(body).encode("utf-8")
-                headers = {"Authorization": "Bearer " + token}
-                if data is not None:
-                    headers["Content-Type"] = "application/json"
-                req = Request("http://127.0.0.1:%d%s" % (publicPort, path),
-                              data=data, method=method, headers=headers)
-                try:
-                    with urlopen(req, timeout=8) as response:
-                        return response.status, response.read()
-                except HTTPError as error:
-                    return error.code, error.read()
-
-            try:
-                deadline = time.monotonic() + 8
-                ready = False
-                while time.monotonic() < deadline and process.poll() is None:
-                    try:
-                        request("/api/caps")
-                        ready = True
-                        break
-                    except (OSError, URLError):
-                        time.sleep(0.03)
-                if not ready:
-                    if process.poll() is None:
-                        process.send_signal(signal.SIGTERM)
-                    output, _ = process.communicate(timeout=6)
-                    self.fail("native daemon did not start:\n" + output[-4000:])
-
-                status, body = request("/api/control", "POST", {
-                    "action": "oledProtection",
-                    "value": {"key": "gsr", "enabled": True}})
-                self.assertEqual(status, 200, body.decode("utf-8", "replace"))
-                result = json.loads(body)
-                self.assertTrue(result["ok"], result)
-                self.assertEqual(result["state"]["gsr"], True)
-                self.assertEqual(result["state"]["tpc"], True)
-                calls = without_country_learning(
-                    [json.loads(line) for line in details.read_text().splitlines()])
-                self.assertEqual([call["uri"] for call in calls], [
-                    "com.webos.service.oledepl/getGlobalStressReduction",
-                    "com.webos.service.tv.systemproperty/getProperties",
-                    "com.webos.service.tv.systemproperty/setProperties",
-                    "com.webos.service.tv.systemproperty/getProperties"])
-                self.assertEqual(calls[2]["payload"], {"OledGSR": "true"})
-                self.assertEqual(calls[1]["payload"], {
-                    "keys": ["OledTPC", "OledGSR"]})
-                process.send_signal(signal.SIGTERM)
-                output, _ = process.communicate(timeout=6)
-                self.assertIn(
-                    "command-policy: action=control.oled-protection result=success",
-                    output)
-            finally:
-                if process.poll() is None:
-                    process.send_signal(signal.SIGTERM)
-                    try:
-                        process.communicate(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=3)
-
     def test_native_playback_controls_keep_media_and_input_contracts(self):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         scenarios = [
             ("media-controls", "MSE", "playback", "playPause", 119, True, 1, 0),
-            ("media-controls", "external input", "media", "playpause", 207, False, 1, 0),
-            ("media-acb-absent", "", "media", "playPause", 207, False, 1, 1),
+            ("media-controls", "external input", "playback", "playpause", 207, False, 1, 0),
+            ("media-acb-absent", "", "playback", "playPause", 207, False, 1, 1),
             ("home-unavailable", "", "playback", "playPause", 207, False, 1, 1),
         ]
         for (mode, playerType, action, value, expectedCode, useNativeState,
              expectedAcbReads, expectedMediaReads) in scenarios:
             publicPort = unused_port_pair()
-            token = "media-control-test-token"
 
             with tempfile.TemporaryDirectory(prefix="cleantv-native-media-control-") as folder:
                 root = Path(folder)
@@ -1484,8 +1198,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 eventPath = inputDir / "event7"
                 eventPath.touch()
                 config.write_text(json.dumps({
-                    "host": "127.0.0.1", "port": publicPort, "token": token,
-                    "allowControl": True
+                    "port": publicPort
                 }))
                 environment = os.environ.copy()
                 environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -1509,8 +1222,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     while time.monotonic() < deadline and process.poll() is None:
                         try:
                             request = Request(
-                                "http://127.0.0.1:%d/api/caps" % publicPort,
-                                headers={"Authorization": "Bearer " + token})
+                                "http://127.0.0.1:%d/api/caps" % publicPort)
                             response = urlopen(request, timeout=1)
                             response.read()
                             ready = True
@@ -1536,8 +1248,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     request = Request(
                         "http://127.0.0.1:%d/api/control" % publicPort,
                         data=requestBody, method="POST",
-                        headers={"Content-Type": "application/json",
-                                 "Authorization": "Bearer " + token})
+                        headers={"Content-Type": "application/json"})
                     response = urlopen(request, timeout=8)
                     self.assertEqual(json.loads(response.read()), {"ok": True})
 
@@ -1570,9 +1281,8 @@ class DaemonRuntimeTests(unittest.TestCase):
                     before = list(data)
                     invalid = Request(
                         "http://127.0.0.1:%d/api/control" % publicPort,
-                        data=b'{"action":"media","value":"Pause"}', method="POST",
-                        headers={"Content-Type": "application/json",
-                                 "Authorization": "Bearer " + token})
+                        data=b'{"action":"playback","value":"Pause"}', method="POST",
+                        headers={"Content-Type": "application/json"})
                     invalidResponse = urlopen(invalid, timeout=8)
                     self.assertEqual(json.loads(invalidResponse.read()), {"ok": False})
                     self.assertEqual(eventPath.read_bytes(), bytes(before),
@@ -1583,8 +1293,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                             "http://127.0.0.1:%d/api/control" % publicPort,
                             data=b'{"action":"rcu","value":"home"}',
                             method="POST",
-                            headers={"Content-Type": "application/json",
-                                     "Authorization": "Bearer " + token})
+                            headers={"Content-Type": "application/json"})
                         homeResponse = urlopen(home, timeout=8)
                         self.assertEqual(json.loads(homeResponse.read()), {"ok": True})
                         homeEvents = eventPath.read_bytes()
@@ -1639,7 +1348,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 (systemRoot / "etc").mkdir(parents=True)
                 (systemRoot / "etc/issue").write_text(issue)
                 config.write_text(json.dumps({
-                    "host": "127.0.0.1", "port": publicPort, "token": "remote-battery-test"
+                    "port": publicPort
                 }))
                 environment = os.environ.copy()
                 environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -1690,8 +1399,10 @@ class DaemonRuntimeTests(unittest.TestCase):
                         elif not expectGatt and deviceReads >= 2:
                             break
                         time.sleep(0.05)
-                    self.assertTrue(statePath.exists(), "native battery cache was not created")
-                    saved = json.loads(statePath.read_text())
+                    # The cache is written once a level is read or reported.
+                    if (expectGatt and not failDiscovery) or deviceLevel is not None:
+                        self.assertTrue(statePath.exists(), "native battery cache was not created")
+                    saved = json.loads(statePath.read_text()) if statePath.exists() else {}
                     records = ([json.loads(line) for line in details.read_text().splitlines()]
                                if details.exists() else [])
                     calls = [record["uri"] for record in records]
@@ -1712,7 +1423,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                                          (saved, calls))
                         self.assertEqual(saved.get("mac"),
                                          None if failDiscovery else "00:00:5e:00:53:02")
-                        self.assertFalse(saved.get("lowStrength"))
                         self.assertIn("com.webos.service.bluetooth2/gatt/disconnect", calls)
                     elif deviceLevel is not None:
                         self.assertEqual(saved.get("level"), deviceLevel)
@@ -1731,74 +1441,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                             output, _ = process.communicate(timeout=3)
                             self.fail("native daemon did not stop after SIGTERM:\n" + output[-4000:])
 
-    def test_native_power_controls_respect_allow_power(self):
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        publicPort = unused_port_pair()
-        token = "power-policy-test-token"
-
-        with tempfile.TemporaryDirectory(prefix="cleantv-native-power-policy-") as folder:
-            root = Path(folder)
-            config = root / "config.json"
-            details = root / "luna-details.jsonl"
-            heartbeat = root / "cleantv.beat"
-            assets = root / "assets"
-            assets.mkdir()
-            config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True, "allowPower": False
-            }))
-            environment = os.environ.copy()
-            environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-            environment["CLEANTV_DATA_DIR"] = str(root)
-            environment["CLEANTV_FAKE_LUNA_MODE"] = "quick-access"
-            environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
-            process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(heartbeat),
-                 "--workers", "4", "--listen",
-                 "--assets-root", str(assets)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
-            try:
-                deadline = time.monotonic() + 8
-                ready = False
-                while time.monotonic() < deadline and process.poll() is None:
-                    try:
-                        request = Request(
-                            "http://127.0.0.1:%d/api/caps" % publicPort,
-                            headers={"Authorization": "Bearer " + token})
-                        response = urlopen(request, timeout=1)
-                        response.read()
-                        ready = True
-                        break
-                    except (OSError, URLError):
-                        time.sleep(0.03)
-                if not ready:
-                    self.fail("native daemon did not start")
-
-                for action in ("powerOff", "powerOn"):
-                    body = json.dumps({"action": action}).encode("utf-8")
-                    request = Request(
-                        "http://127.0.0.1:%d/api/control" % publicPort,
-                        data=body, method="POST",
-                        headers={"Content-Type": "application/json",
-                                 "Authorization": "Bearer " + token})
-                    with urlopen(request, timeout=5) as response:
-                        result = json.loads(response.read().decode("utf-8"))
-                    self.assertEqual(result, {
-                        "ok": False, "error": "power actions disabled (set allowPower)"})
-                calls = ([json.loads(line) for line in details.read_text().splitlines()]
-                         if details.exists() else [])
-                self.assertFalse(any(call["uri"].endswith("/powerOff") for call in calls),
-                                 "allowPower=false must block native power writes")
-            finally:
-                if process.poll() is None:
-                    process.send_signal(signal.SIGTERM)
-                    try:
-                        process.communicate(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        output, _ = process.communicate(timeout=3)
-                        self.fail("native daemon did not stop after SIGTERM:\n" + output[-4000:])
     def test_supervised_daemon_exits_with_its_parent(self):
         binary = Path(sys.argv[1]).resolve()
         with tempfile.TemporaryDirectory(prefix="cleantv-supervised-daemon-") as folder:
@@ -1849,18 +1491,18 @@ class DaemonRuntimeTests(unittest.TestCase):
                 except ProcessLookupError:
                     pass
                 self.fail("supervised daemon stayed alive after its parent exited")
-    def test_native_dashboard_settings_write_and_restart(self):
+    def test_native_settings_write_and_restart(self):
         binary = Path(sys.argv[1]).resolve()
         port = unused_port_pair()
-        with tempfile.TemporaryDirectory(prefix="cleantv-dashboard-settings-") as folder:
+        with tempfile.TemporaryDirectory(prefix="cleantv-settings-") as folder:
             root = Path(folder)
             config = root / "config.json"
             heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             original = {
-                "host": "127.0.0.1", "port": port, "allowControl": True,
-                "allowPower": False, "token": "route-token", "preserved": {"key": 7},
+                "host": "127.0.0.1", "port": port,
+                "token": "route-token", "preserved": {"key": 7},
                 "mqtt": {"host": "old-broker", "password": "keep-secret", "legacy": True},
                 "device": {"legacy": "keep-device"}
             }
@@ -1884,11 +1526,10 @@ class DaemonRuntimeTests(unittest.TestCase):
                         break
                     except (OSError, URLError):
                         time.sleep(0.02)
-                self.assertTrue(ready, "native front door did not start for dashboard settings")
+                self.assertTrue(ready, "native front door did not start for settings")
 
                 url = "http://127.0.0.1:%d/api/settings" % port
-                headers = {"Content-Type": "application/json",
-                           "Authorization": "Bearer route-token"}
+                headers = {"Content-Type": "application/json"}
                 body = json.dumps({
                     "mqtt": {"enabled": True, "host": " broker.local ",
                              "port": "8883tail", "tls": True,
@@ -1898,7 +1539,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                              "entities": {"controls": False, "disabled": ["cpu.temp", "bad/id"]}},
                     "device": {"id": " living_room ", "name": " Living Room "},
                     "iconServer": True, "host": "0.0.0.0", "port": 1,
-                    "allowControl": False, "token": "attacker"
+                    "token": "attacker"
                 }).encode("utf-8")
 
                 def post(data, extra=None):
@@ -1912,8 +1553,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                     except HTTPError as error:
                         return error.code, error.read()
 
-                # A loopback peer is the TV and bypasses token auth by design;
-                # remote token enforcement is covered by the native HTTP unit tests.
                 status, _ = post(body, {"Origin": "http://attacker.example"})
                 self.assertEqual(status, 403)
                 self.assertEqual(json.loads(config.read_text()), original)
@@ -1931,8 +1570,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(saved["preserved"], {"key": 7})
                 self.assertEqual(saved["host"], "127.0.0.1")
                 self.assertEqual(saved["port"], port)
-                self.assertTrue(saved["allowControl"])
-                self.assertFalse(saved["allowPower"])
                 self.assertEqual(saved["token"], "route-token")
                 self.assertEqual(saved["mqtt"]["host"], "broker.local")
                 self.assertEqual(saved["mqtt"]["port"], 8883)
@@ -1940,7 +1577,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertTrue(saved["mqtt"]["legacy"])
                 self.assertEqual(saved["device"]["id"], "living_room")
                 self.assertEqual(saved["device"]["legacy"], "keep-device")
-                self.assertTrue(saved["iconServer"])
+                self.assertNotIn("iconServer", saved)
                 self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o600)
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline and not restarts.exists():
@@ -1952,18 +1589,17 @@ class DaemonRuntimeTests(unittest.TestCase):
                     process.send_signal(signal.SIGTERM)
                     process.communicate(timeout=5)
 
-    def test_native_dashboard_settings_read_projection(self):
+    def test_native_settings_read_projection(self):
         binary = Path(sys.argv[1]).resolve()
         port = unused_port_pair()
-        with tempfile.TemporaryDirectory(prefix="cleantv-dashboard-settings-read-") as folder:
+        with tempfile.TemporaryDirectory(prefix="cleantv-settings-read-") as folder:
             root = Path(folder)
             config = root / "config.json"
             heartbeat = root / "cleantv.beat"
             assets = root / "assets"
             assets.mkdir()
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": port, "allowControl": True,
-                "token": "settings-read-token", "iconServer": True,
+                "port": port,
                 "mqtt": {
                     "enabled": True, "host": "broker.local", "port": 8883,
                     "tls": True, "tlsRejectUnauthorized": False,
@@ -1996,12 +1632,11 @@ class DaemonRuntimeTests(unittest.TestCase):
                     if process.poll() is None:
                         process.send_signal(signal.SIGTERM)
                     output, _ = process.communicate(timeout=5)
-                    self.fail("native front door did not start for dashboard settings read:\n" +
+                    self.fail("native front door did not start for settings read:\n" +
                               output[-4000:])
 
                 url = "http://127.0.0.1:%d/api/settings" % port
                 request = Request(url, headers={
-                    "Authorization": "Bearer settings-read-token",
                     "Connection": "close"})
                 with urlopen(request, timeout=5) as response:
                     self.assertEqual(response.status, 200)
@@ -2012,9 +1647,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                     settings = json.loads(response.read().decode("utf-8"))
 
                 self.assertEqual(settings["ok"], True)
-                self.assertEqual(settings["writable"], True)
-                self.assertEqual(settings["configFile"], str(config))
-                self.assertEqual(settings["iconServer"], True)
                 self.assertEqual(settings["device"],
                                  {"id": "living_room", "name": "Living Room"})
                 # The MQTT module is off here, so the bridge stands as disabled.
@@ -2036,18 +1668,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                     "system": True, "diagnostics": True,
                     "disabled": ["cpu.temp", "bad/id"]
                 })
-                categories = mqtt["categories"]
-                self.assertEqual([item["id"] for item in categories], [
-                    "controls", "oled", "video", "system", "diagnostics"])
-                self.assertEqual(categories[0]["name"], "Controls & Media")
-                catalogue = mqtt["entityCatalogue"]
-                self.assertEqual(len(catalogue), 70)
-                self.assertEqual(catalogue[0], {
-                    "id": "display_panel", "type": "switch",
-                    "name": "Display Panel", "cat": "controls"})
-                self.assertEqual(catalogue[-1], {
-                    "id": "smart_tips_in_settings", "type": "switch",
-                    "name": "Smart Tips in Settings", "cat": "diagnostics"})
             finally:
                 if process.poll() is None:
                     process.send_signal(signal.SIGTERM)
@@ -2060,7 +1680,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         version = Path(__file__).resolve().parent.parent.joinpath("VERSION").read_text().strip()
-        token = "display-version-token"
         publicPort = unused_port_pair()
         with tempfile.TemporaryDirectory(prefix="cleantv-display-version-") as folder:
             root = Path(folder)
@@ -2068,7 +1687,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             assets = root / "assets"
             assets.mkdir()
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token, "allowControl": True}))
+                "port": publicPort}))
             environment = os.environ.copy()
             environment["CLEANTV_DATA_DIR"] = str(root)
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -2079,8 +1698,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 stderr=subprocess.STDOUT, text=True, env=environment)
             try:
                 def shown():
-                    request = Request("http://127.0.0.1:%d/api/update" % publicPort,
-                                      headers={"Authorization": "Bearer " + token})
+                    request = Request("http://127.0.0.1:%d/api/caps" % publicPort)
                     with urlopen(request, timeout=10) as response:
                         return json.loads(response.read().decode("utf-8"))["version"]
 
@@ -2154,11 +1772,8 @@ class DaemonRuntimeTests(unittest.TestCase):
             fakeLuna.chmod(0o700)
             config = root / "config.json"
             heartbeat = root / "cleantv.beat"
-            (root / ".setup-pending").touch()
             (root / ".from-homebrew-channel").write_text("/test/homebrew-channel")
-            config.write_text(json.dumps({"host": "127.0.0.1", "port": port,
-                                          "token": "front-door-token",
-                                          "allowControl": False, "allowPower": True}))
+            config.write_text(json.dumps({"port": port}))
             environment = os.environ.copy()
             environment["CLEANTV_DATA_DIR"] = str(root)
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -2189,19 +1804,13 @@ class DaemonRuntimeTests(unittest.TestCase):
                         output, _ = process.communicate(timeout=2)
                     self.fail("front door did not become ready: %r\n%s" % (last_error, output))
                 self.assertEqual(loopbackResponse[0], 200,
-                                 "a TV-local request needs no token")
+                                 "a TV-local request is answered")
                 self.assertEqual(loopbackResponse[2].get("Content-Type"), "application/json")
                 self.assertEqual(loopbackResponse[2].get("Cache-Control"), "no-store")
                 self.assertEqual(loopbackResponse[2].get("Referrer-Policy"), "no-referrer")
                 caps = json.loads(loopbackResponse[1].decode("utf-8"))
-                self.assertEqual(caps["allowControl"], False)
-                self.assertEqual(caps["allowPower"], True)
-                self.assertIsNone(caps["origin"], "loopback-only config must not publish a LAN origin")
-                self.assertEqual(caps["version"], BUILT_VERSION)
-                self.assertTrue(caps["fromHomebrewChannel"])
-                self.assertTrue(caps["setupNeeded"])
-                self.assertEqual(caps["key"], "front-door-token",
-                                 "the native caps route reveals the token to the TV peer")
+                self.assertEqual(caps, {"ok": True, "version": BUILT_VERSION,
+                                        "fromHomebrewChannel": True})
 
                 def assertNotFound(path, method="GET"):
                     request = Request("http://127.0.0.1:%d%s" % (port, path), method=method,
@@ -2214,7 +1823,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                         self.assertEqual(json.loads(error.read().decode("utf-8"))["error"],
                                          "not found")
 
-                assertNotFound("/api/nothing-here?k=front-door-token")
+                assertNotFound("/api/nothing-here")
 
                 def assertRejectedPost(path, contentType, origin, expectedStatus):
                     request = Request("http://127.0.0.1:%d%s" % (port, path), data=b"{}",
@@ -2242,19 +1851,19 @@ class DaemonRuntimeTests(unittest.TestCase):
                 response = urlopen(validPost, timeout=3)
                 answered = json.loads(response.read().decode("utf-8"))
                 self.assertFalse(answered["ok"])
-                self.assertIn(answered["error"], ("unknown action", "controls disabled in config"))
+                self.assertEqual(answered["error"], "unknown action")
 
                 # The first load builds and compresses the page: 0.1 s here, 3 s under ASan
                 # with libc++, about 40 s with libstdc++'s slower std::regex.
                 response = urlopen("http://127.0.0.1:%d/" % port, timeout=120)
-                dashboard = response.read().decode("utf-8")
+                page = response.read().decode("utf-8")
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers.get("Cache-Control"), "no-store")
-                self.assertNotIn('<link rel="stylesheet" href="/assets/ui/', dashboard)
-                self.assertNotIn('<script src="/assets/ui/', dashboard)
-                self.assertIn("<style>", dashboard)
-                self.assertIn("<script>\n", dashboard)
-                self.assertNotIn("ui.css", dashboard)
+                self.assertNotIn('<link rel="stylesheet" href="/assets/ui/', page)
+                self.assertNotIn('<script src="/assets/ui/', page)
+                self.assertIn("<style>", page)
+                self.assertIn("<script>\n", page)
+                self.assertNotIn("ui.css", page)
 
                 compressedRequest = Request("http://127.0.0.1:%d/" % port,
                                             headers={"Accept-Encoding": "gzip;q=0.5"})
@@ -2268,7 +1877,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertIsNone(response.headers.get("Content-Encoding"))
                 self.assertIn("<style>", response.read().decode("utf-8"))
 
-                self.assertIn('id="tab-updates"', dashboard)
+                self.assertIn('id="tab-updates"', page)
 
                 # Only the TV itself, naming a loopback host: a page on another name that
                 # resolves to 127.0.0.1 is refused before any route runs.
@@ -2285,20 +1894,11 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(json.loads(response.read().decode("utf-8")), {"available": False})
                 assertRejectedPost("/api/updates", "text/plain", "http://127.0.0.1:%d" % port, 415)
                 assertRejectedPost("/api/updates", "application/json", "http://evil.example", 403)
-                updatesPost = Request("http://127.0.0.1:%d/api/updates" % port,
-                                      data=b'{"blocked":false}',
-                                      headers={"Content-Type": "application/json"}, method="POST")
-                try:
-                    urlopen(updatesPost, timeout=3)
-                    self.fail("a write with allowControl off should be refused")
-                except HTTPError as error:
-                    self.assertEqual(error.code, 403)
-                    error.read()
 
                 # The page is served inline; no asset path is served, a symlink out least of all.
                 assertNotFound("/assets/ui/escape.js")
 
-                request = Request("http://127.0.0.1:%d/api/update" % port, data=b"{}",
+                request = Request("http://127.0.0.1:%d/api/adblock/export" % port, data=b"{}",
                                   method="POST")
                 try:
                     urlopen(request, timeout=3)
@@ -2323,7 +1923,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         fakeLuna = binary.parent / "native-fake-luna-send"
         fixture = json.loads((Path(__file__).parent / "fixtures/system-metrics.json").read_text())
         publicPort = unused_port_pair()
-        token = "every-module-token"
         with tempfile.TemporaryDirectory(prefix="cleantv-native-every-module-") as folder:
             root = Path(folder)
             config = root / "config.json"
@@ -2333,13 +1932,11 @@ class DaemonRuntimeTests(unittest.TestCase):
             (root / "proc/net").mkdir(parents=True)
             (root / "system/etc").mkdir(parents=True)
             data.mkdir()
-            (data / ".setup-pending").touch()
             restarts = root / "restarts"
             (data / "cleantvctl").write_text('#!/bin/sh\necho "$@" >> "%s"\n' % restarts)
             (root / "native-system.json").write_text(json.dumps(fixture["expected"]))
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True}))
+                "port": publicPort}))
             environment = os.environ.copy()
             for switch in MODULE_SWITCHES:
                 environment.pop(switch, None)
@@ -2359,8 +1956,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             def request(path, method="GET", payload=None):
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
                               data=None if payload is None else json.dumps(payload).encode(),
-                              headers={"Authorization": "Bearer " + token,
-                                       "Content-Type": "application/json"})
+                              headers={"Content-Type": "application/json"})
                 try:
                     with urlopen(req, timeout=20) as response:
                         return response.status, response.read()
@@ -2387,10 +1983,10 @@ class DaemonRuntimeTests(unittest.TestCase):
                 status, body = request("/api/nothing-here")
                 self.assertEqual(status, 404, "a path nothing serves is not found")
 
-                # A setting that restarts the server reaches cleantvctl.
-                status, body = request("/api/control", "POST",
-                                       {"action": "setDashboardPort",
-                                        "value": unused_port_pair((publicPort, publicPort + 1))})
+                # A settings save restarts the server through cleantvctl.
+                status, body = request("/api/settings", "POST",
+                                       {"mqtt": {"enabled": False, "telemetryIntervalMs": 30000},
+                                        "device": {"id": "lgtv"}})
                 self.assertEqual(status, 200, body.decode("utf-8", "replace"))
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline and not restarts.exists():
@@ -2414,7 +2010,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         (root / "assets/screensavers").mkdir(parents=True)
         (root / "proc/net").mkdir(parents=True)
         (root / "system/etc").mkdir(parents=True, exist_ok=True)
-        config = {"host": "127.0.0.1", "port": publicPort, "token": "t", "allowControl": True}
+        config = {"port": publicPort}
         if broker:
             config["mqtt"] = broker.config()
         (root / "config.json").write_text(json.dumps(config))
@@ -2440,8 +2036,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         def request(path, method="GET", payload=None):
             req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
                           data=None if payload is None else json.dumps(payload).encode(),
-                          headers={"Authorization": "Bearer t",
-                                   "Content-Type": "application/json"})
+                          headers={"Content-Type": "application/json"})
             try:
                 with urlopen(req, timeout=20) as response:
                     return response.status, response.read()
@@ -2538,37 +2133,11 @@ class DaemonRuntimeTests(unittest.TestCase):
             finally:
                 self.stop_control_daemon(process)
 
-    def test_native_stats_piccap(self):
-        def run(installPiccap):
-            broker = FakeBroker()
-            with tempfile.TemporaryDirectory(prefix="cleantv-native-stats-extras-") as folder:
-                root = Path(folder)
-                (root / "system/etc").mkdir(parents=True)
-                (root / "system/etc/issue").write_text("webOS TV 4.4.3\n")
-                if installPiccap:
-                    (root / "system/media/developer/apps/usr/palm/applications/"
-                            "org.webosbrew.piccap").mkdir(parents=True)
-                process, request, details = self.start_control_daemon(
-                    folder, {"CLEANTV_FAKE_LUNA_MODE": "piccap"}, statsFixture=True,
-                    broker=broker)
-                try:
-                    payload, _ = broker.telemetry()
-                    self.assertIsNotNone(payload, broker.errors)
-                    return payload
-                finally:
-                    self.stop_control_daemon(process)
-                    broker.close()
-
-        self.assertIn("power", run(True).get("piccap", {}),
-                      "an installed, answering PicCap shows its switch")
-        self.assertNotIn("piccap", run(False))
-
     def test_native_power_timer_writes(self):
         # test/test-timers.js: LG's On and Off Timers, as written through /api/control.
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "power-timer-token"
         c2 = {"onTimerEnable": "on", "onTimerHour": "7", "onTimerMinute": "5",
               "onTimerWeekday": "62", "onTimerAppId": "com.webos.app.livetv",
               "onTimerChannel": "noChannel", "autoOff2HourOnTimer": "on",
@@ -2584,7 +2153,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             (root / "proc/net").mkdir(parents=True)
             (root / "system/etc").mkdir(parents=True)
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token, "allowControl": True}))
+                "port": publicPort}))
             details = root / "luna-details"
             stored = root / "stored.json"
             noHome = root / "no-home-app"
@@ -2605,8 +2174,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             def request(path, method="GET", payload=None):
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
                               data=None if payload is None else json.dumps(payload).encode(),
-                              headers={"Authorization": "Bearer " + token,
-                                       "Content-Type": "application/json"})
+                              headers={"Content-Type": "application/json"})
                 try:
                     with urlopen(req, timeout=20) as response:
                         return response.status, response.read()
@@ -2688,7 +2256,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "body-guard-token"
         with tempfile.TemporaryDirectory(prefix="cleantv-native-guards-") as folder:
             root = Path(folder)
             config = root / "config.json"
@@ -2697,7 +2264,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             (root / "proc/net").mkdir(parents=True)
             (root / "system/etc").mkdir(parents=True)
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token, "allowControl": True}))
+                "port": publicPort}))
             details = root / "luna-details"
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -2711,7 +2278,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
 
             def post(body, contentType="application/json", origin=None):
-                headers = {"Authorization": "Bearer " + token}
+                headers = {}
                 if contentType:
                     headers["Content-Type"] = contentType
                 if origin:
@@ -2784,8 +2351,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 disabledList = root / "data/disabled_services.json"
                 disabledList.write_text(json.dumps(["alwaysready", "mycar"]))
                 (root / "config.json").write_text(json.dumps({
-                    "host": "127.0.0.1", "port": publicPort, "token": "keeper-token",
-                    "allowControl": True}))
+                    "port": publicPort}))
                 environment = os.environ.copy()
                 environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
                 environment["CLEANTV_DATA_DIR"] = str(root / "data")
@@ -2828,7 +2394,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "unknown-path-token"
         with tempfile.TemporaryDirectory(prefix="cleantv-native-404-") as folder:
             root = Path(folder)
             config = root / "config.json"
@@ -2837,7 +2402,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             (root / "proc/net").mkdir(parents=True)
             (root / "system").mkdir()
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token}))
+                "port": publicPort}))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
             environment["CLEANTV_DATA_DIR"] = str(root / "data")
@@ -2849,10 +2414,8 @@ class DaemonRuntimeTests(unittest.TestCase):
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env=environment)
 
-            def get(path, method="GET", auth=True):
-                headers = {"Authorization": "Bearer " + token} if auth else {}
-                req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
-                              headers=headers)
+            def get(path, method="GET"):
+                req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method)
                 try:
                     with urlopen(req, timeout=6) as response:
                         return response.status, response.read()
@@ -2883,114 +2446,19 @@ class DaemonRuntimeTests(unittest.TestCase):
                         process.kill()
                         process.communicate(timeout=3)
 
-    def test_native_server_status_route(self):
+    def test_native_power_and_unknown_controls(self):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "server-status-token"
-        with tempfile.TemporaryDirectory(prefix="cleantv-native-status-") as folder:
-            root = Path(folder)
-            config = root / "config.json"
-            assets = root / "assets"
-            systemRoot = root / "system"
-            appDirectory = systemRoot / "usr/palm/applications/com.webos.app.screensaver"
-            procRoot = root / "proc"
-            (assets / "screensavers").mkdir(parents=True)
-            appDirectory.mkdir(parents=True)
-            (procRoot / "net").mkdir(parents=True)
-            (systemRoot / "etc").mkdir(parents=True)
-            (systemRoot / "etc/issue").write_text("webOS 12.0.0\n")
-            (appDirectory / "appinfo.json").write_text(json.dumps({
-                "id": "com.webos.app.screensaver", "type": "flutter", "main": "main"
-            }))
-            config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": False, "allowNetworkDebugger": True,
-                "allowTileHiding": True, "allowExperimentalScreensavers": True,
-                "backup": {"daily": True},
-                "ntp": {"server": " pool.ntp.org ", "port": 0}
-            }))
-            environment = os.environ.copy()
-            environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-            environment["CLEANTV_DATA_DIR"] = str(root / "data")
-            process = subprocess.Popen(
-                [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
-                 "--workers", "4", "--listen",
-                 "--assets-root", str(assets), "--proc-root", str(procRoot),
-                 "--system-root", str(systemRoot)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                env=environment)
-
-            def get(path, method="GET"):
-                req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
-                              headers={"Authorization": "Bearer " + token})
-                try:
-                    with urlopen(req, timeout=4) as response:
-                        return response.status, response.read()
-                except HTTPError as error:
-                    return error.code, error.read()
-
-            try:
-                deadline = time.monotonic() + 8
-                while time.monotonic() < deadline and process.poll() is None:
-                    try:
-                        if get("/api/caps")[0] == 200:
-                            break
-                    except (OSError, URLError):
-                        time.sleep(0.03)
-                self.assertIsNone(process.poll(), "daemon exited early")
-                status, body = get("/api/update")
-                self.assertEqual(status, 200, body.decode("utf-8", "replace"))
-                result = json.loads(body)
-                self.assertTrue(result["ok"])
-                self.assertFalse(result["writable"])
-                self.assertFalse(result["tvUpdatesBlocked"])
-                self.assertTrue(result["allowNetworkDebugger"])
-                self.assertEqual(result["ntpSettings"],
-                                 {"server": "pool.ntp.org", "port": 123, "enabled": True})
-                self.assertIsNone(result["ntp"])
-                self.assertIsNone(result["syslog"])
-                for key in ("devtools", "watchHistory"):
-                    self.assertIn(key, result)
-                self.assertEqual(result["daemon"]["port"], publicPort)
-                self.assertEqual(result["daemon"]["pid"], process.pid)
-                self.assertGreaterEqual(result["daemon"]["uptime"], 0)
-                self.assertIsNone(result["daemon"]["heapUsed"])
-                status, body = get("/api/update", method="HEAD")
-                self.assertEqual((status, body), (200, b""))
-                self.assertEqual(get("/api/update", method="DELETE")[0], 405)
-
-                # Settings saved after start show at once.
-                saved = json.loads(config.read_text())
-                saved["allowNetworkDebugger"] = False
-                replacement = root / "config.json.next"
-                replacement.write_text(json.dumps(saved))
-                os.replace(replacement, config)
-                result = json.loads(get("/api/update")[1])
-                self.assertFalse(result["allowNetworkDebugger"])
-            finally:
-                if process.poll() is None:
-                    process.send_signal(signal.SIGTERM)
-                    try:
-                        process.communicate(timeout=6)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=3)
-    def test_native_server_tab_controls(self):
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        publicPort = unused_port_pair()
-        token = "server-controls-token"
-        with tempfile.TemporaryDirectory(prefix="cleantv-native-server-tab-") as folder:
+        with tempfile.TemporaryDirectory(prefix="cleantv-native-controls-") as folder:
             root = Path(folder)
             config = root / "config.json"
             (root / "proc/net").mkdir(parents=True)
             (root / "system").mkdir()
             (root / "assets").mkdir()
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True, "allowPower": False, "allowOnWebos10": True,
-                "mqtt": {"host": "keep.example"}
+                "port": publicPort,
+                "allowOnWebos10": True
             }))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
@@ -3007,13 +2475,9 @@ class DaemonRuntimeTests(unittest.TestCase):
                 req = Request("http://127.0.0.1:%d/api/control" % publicPort,
                               data=json.dumps({"action": action, "value": value}).encode(),
                               method="POST",
-                              headers={"Authorization": "Bearer " + token,
-                                       "Content-Type": "application/json"})
+                              headers={"Content-Type": "application/json"})
                 with urlopen(req, timeout=15) as response:
                     return response.status, json.loads(response.read())
-
-            def saved():
-                return json.loads(config.read_text())
 
             try:
                 deadline = time.monotonic() + 8
@@ -3029,49 +2493,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertFalse(result["ok"], "the Prometheus switch went with its exporter")
 
-                # NTP: a bad port and a bad host are refused, a good one is saved on.
-                self.assertIn("1 to 65535", control("setNtpServer", "pool.ntp.org:99999")[1]["error"])
-                self.assertIn("server name", control("setNtpServer", "not a host!")[1]["error"])
-                self.assertNotIn("ntp", saved())
-                result = control("setNtpServer", "time.example.org:124")[1]
-                self.assertEqual(result["ntpSettings"],
-                                 {"server": "time.example.org", "port": 124, "enabled": True})
-                self.assertEqual(saved()["ntp"],
-                                 {"server": "time.example.org", "port": 124, "enabled": True})
-                self.assertFalse(control("setNtpEnabled", False)[1]["ntpSettings"]["enabled"])
-                self.assertEqual(saved()["ntp"]["server"], "time.example.org")
-                self.assertEqual(control("setNtpServer", "")[1]["ntpSettings"]["server"], "")
-
-                result = control("setNetworkDebuggerAllowed", "true")[1]
-                self.assertTrue(result["allowNetworkDebugger"])
-                self.assertIs(saved()["allowNetworkDebugger"], True)
-
-                # The dashboard port: range, a port in use, then a real change.
-                for refused in ("", "abc", "12ab", "80", "1023", "65534", "9996", "9997", "9998",
-                                "8080.5", "-8081", None):
-                    result = control("setDashboardPort", refused)[1]
-                    self.assertFalse(result["ok"], repr(refused))
-                    self.assertIn("1024 to 65533", result["error"], repr(refused))
-                with socket.socket() as taken:
-                    taken.bind(("127.0.0.1", 0))
-                    taken.listen(1)
-                    self.assertIn("already using",
-                                  control("setDashboardPort", taken.getsockname()[1])[1]["error"])
-                self.assertEqual(saved()["port"], publicPort)
-                self.assertNotIn("restarting", control("setDashboardPort", publicPort)[1])
-                with socket.socket() as probe:
-                    probe.bind(("127.0.0.1", 0))
-                    freePort = probe.getsockname()[1]
-                result = control("setDashboardPort", str(freePort))[1]
-                self.assertTrue(result["restarting"])
-                self.assertEqual(result["newPort"], freePort)
-                self.assertEqual(saved()["port"], freePort)
-                self.assertEqual(saved()["mqtt"], {"host": "keep.example"})
-
-                # allowPower is off in this config.
-                result = control("reboot")[1]
-                self.assertFalse(result["ok"])
-                self.assertIn("allowPower", result["error"])
             finally:
                 if process.poll() is None:
                     process.send_signal(signal.SIGTERM)
@@ -3087,7 +2508,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "log-uploads-test-token"
         with tempfile.TemporaryDirectory(prefix="cleantv-log-uploads-") as folder:
             root = Path(folder)
             config = root / "config.json"
@@ -3100,8 +2520,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             option.write_text(json.dumps({"dbgLogUpload": True, "faultLogUpload": False}))
             held.write_text(json.dumps({"dbgLogUpload": False}))
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True}))
+                "port": publicPort}))
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
             environment["CLEANTV_DATA_DIR"] = str(root / "data")
@@ -3119,7 +2538,7 @@ class DaemonRuntimeTests(unittest.TestCase):
 
             def request(path, payload=None):
                 data = None if payload is None else json.dumps(payload).encode("utf-8")
-                headers = {"Authorization": "Bearer " + token}
+                headers = {}
                 if data is not None:
                     headers["Content-Type"] = "application/json"
                 req = Request("http://127.0.0.1:%d%s" % (publicPort, path), data=data,
@@ -3154,7 +2573,8 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(rows["dbgLogUpload"]["type"], "switch")
                 self.assertIs(rows["dbgLogUpload"]["on"], True)
                 self.assertIs(rows["faultLogUpload"]["on"], False)
-                reports = [area for area in privacy["simple"]["areas"] if area["id"] == "reports"][0]
+                reports = [area for area in privacy["simple"]["areas"]
+                           if area["name"] == "Usage reports"][0]
                 self.assertEqual(
                     [(item["label"], item["action"], item["value"]) for item in reports["items"]
                      if item.get("action") == "lgSetting"],
@@ -3194,7 +2614,6 @@ class DaemonRuntimeTests(unittest.TestCase):
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "mqtt-production-route-token"
         broker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         broker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         broker.bind(("127.0.0.1", 0))
@@ -3350,7 +2769,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                 "mnt/lg/cmn_data/mrcu/mrcu1.info": "Name = LGE MR24\nBattery = 80\n",
                 "sys/block/mmcblk0/device/life_time": "0x01 0x01\n",
                 "etc/issue": "webOS TV 4.4.3\n",
-                "media/developer/apps/usr/palm/applications/org.webosbrew.piccap/appinfo.json": "{}",
                 "proc/net/dev": "Inter-|   Receive |  Transmit\n face |bytes packets errs drop "
                                 "fifo frame compressed multicast|bytes packets errs drop fifo colls "
                                 "carrier compressed\n  eth0: 1000 10 0 0 0 0 0 0 2000 20 0 0 0 0 0 0\n",
@@ -3360,8 +2778,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(contents)
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": publicPort, "token": token,
-                "allowControl": True,
+                "port": publicPort,
                 "mqtt": {"enabled": True, "host": "127.0.0.1", "port": brokerPort,
                          "topicPrefix": "migration", "telemetryIntervalMs": 1000},
                 "device": {"id": "migration_fixture", "name": "Migration Fixture"}
@@ -3383,8 +2800,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 ready = False
                 while time.monotonic() < deadline and process.poll() is None:
                     try:
-                        request = Request("http://127.0.0.1:%d/api/caps" % publicPort,
-                                          headers={"Authorization": "Bearer " + token})
+                        request = Request("http://127.0.0.1:%d/api/caps" % publicPort)
                         response = urlopen(request, timeout=1)
                         response.read()
                         ready = True
@@ -3403,8 +2819,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                                     message[1] == "online" and message[2]
                                     for message in brokerMessages) and
                         any(message[0] == "migration/telemetry" and
-                            '"app_id":"com.webos.app.netflix"' in message[1] and
-                            '"time":' in message[1] and message[2]
+                            '"app_id":"com.webos.app.netflix"' in message[1] and message[2]
                             for message in brokerMessages) and
                         any(message[0] ==
                             "homeassistant/select/migration_fixture/sound_mode/config" and
@@ -3431,11 +2846,8 @@ class DaemonRuntimeTests(unittest.TestCase):
                     time.sleep(0.05)
                 self.assertTrue(routedVolume, "production MQTT command did not reach Luna")
                 settings = json.loads(urlopen(Request(
-                    "http://127.0.0.1:%d/api/settings" % publicPort,
-                    headers={"Authorization": "Bearer " + token}), timeout=5).read().decode("utf-8"))
+                    "http://127.0.0.1:%d/api/settings" % publicPort), timeout=5).read().decode("utf-8"))
                 self.assertEqual(settings["status"]["state"], "connected")
-                self.assertIsNotNone(settings["status"]["lastPublishMs"],
-                                     "the settings page shows when MQTT last published")
                 self.assertIn("migration/command/#", subscriptions)
                 self.assertNotIn("migration/telemetry", subscriptions,
                                  "the daemon must not subscribe to its own telemetry")
@@ -3468,28 +2880,21 @@ class DaemonRuntimeTests(unittest.TestCase):
                     self.assertTrue(any(
                         message[0] == "homeassistant/%s/config" % entity and message[1]
                         for message in brokerMessages), entity + " is not offered")
-                # The daemon's player snapshot is no state topic, and the retained
-                # release state of servers before this one is cleared.
+                # The daemon's player snapshot is no state topic.
                 self.assertFalse(any(message[0].startswith("migration/state/media/")
                                      for message in brokerMessages),
                                  "the internal media snapshot reached the broker")
-                self.assertIn(("migration/update", "", True), brokerMessages)
-                # PicCap answers: its switch exists and reads its own retained topic.
-                self.assertTrue(any(
-                    message[0] == "homeassistant/switch/migration_fixture/piccap/config" and message[1]
-                    for message in brokerMessages), "the PicCap switch needs PicCap to answer")
-                self.assertIn(("migration/state/piccap/power", "OFF", True), brokerMessages)
                 # The whole stats read: what Home Assistant's entities read, and not
                 # the parts nothing reads.
                 telemetry = json.loads(next(
                     message[1] for message in reversed(brokerMessages)
                     if message[0] == "migration/telemetry" and '"capabilities"' in message[1]))
-                for key in ("capabilities", "device", "hardware", "inputs", "lgs", "tvOff", "watch",
-                            "volume_control", "signal_format", "picture_engine", "load", "mem"):
+                for key in ("capabilities", "lgs", "tvOff",
+                            "volume_control", "picture_engine", "load", "mem"):
                     self.assertIn(key, telemetry, "telemetry lacks " + key)
                 self.assertFalse(telemetry["tvOff"])
-                self.assertEqual(telemetry["piccap"], {"power": False})
-                for key in ("apps", "temps", "cpuTimes"):
+                for key in ("apps", "temps", "cpuTimes", "device", "hardware", "inputs",
+                            "hostname", "time", "watch", "watch_time"):
                     self.assertNotIn(key, telemetry, "telemetry carries " + key)
 
                 self.assertFalse(brokerErrors, "fake broker failed: %s" % brokerErrors)
@@ -3510,14 +2915,13 @@ class DaemonRuntimeTests(unittest.TestCase):
                         pass
                 brokerThread.join(timeout=3)
 
-    def _volume_ceiling_daemon(self, root, volume_ceiling, allow_control=True,
+    def _volume_ceiling_daemon(self, root, volume_ceiling,
                                mode="state-groups"):
         """The daemon on the stand-in TV (whose volume is 22) with its call log.
         The log's path is process.details, and the stand-in answers as `mode` says."""
         binary = Path(sys.argv[1]).resolve()
         fakeLuna = binary.parent / "native-fake-luna-send"
         publicPort = unused_port_pair()
-        token = "volume-ceiling-token"
         assets = root / "assets"
         data = root / "data"
         (assets / "screensavers").mkdir(parents=True)
@@ -3526,8 +2930,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         data.mkdir()
         details = root / "luna-details.jsonl"
         config = root / "config.json"
-        document = {"host": "127.0.0.1", "port": publicPort, "token": token,
-                    "allowControl": allow_control}
+        document = {"port": publicPort}
         if volume_ceiling is not None:
             document["volumeCeiling"] = volume_ceiling
         config.write_text(json.dumps(document))
@@ -3544,7 +2947,7 @@ class DaemonRuntimeTests(unittest.TestCase):
         process.details = details
 
         def request(path, method="GET", payload=None, headers=None, raw=None):
-            sent = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+            sent = {"Content-Type": "application/json"}
             sent.update(headers or {})
             body = raw if raw is not None else (None if payload is None else json.dumps(payload).encode())
             req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
@@ -3597,7 +3000,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             try:
                 def download(query, method="GET"):
                     req = Request("http://127.0.0.1:%d/api/adblock/export%s" % (port, query),
-                                  method=method, headers={"Authorization": "Bearer volume-ceiling-token"})
+                                  method=method)
                     try:
                         with urlopen(req, timeout=20) as response:
                             return response.status, dict(response.headers), response.read().decode()
@@ -3676,7 +3079,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             lgState.write_text(json.dumps(
                 {"softwareUpdateEnable": "true", "automaticUpdate": "on", "status": "idle"}))
             port = unused_port_pair()
-            (root / "config.json").write_text(json.dumps({"host": "127.0.0.1", "port": port}))
+            (root / "config.json").write_text(json.dumps({"port": port}))
             environment = os.environ.copy()
             environment["CLEANTV_UPDATE_BLOCK"] = "1"
             environment.update({

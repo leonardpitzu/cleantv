@@ -2,7 +2,7 @@
 
 `cleantv/` holds the server that runs on the TV, the TV app it serves (under
 `web/`), the lifecycle scripts (under `lifecycle/`) and all tests. The server
-is one C++14 daemon with a metrics worker beside it; no Node runs on the TV.
+is one C++14 daemon with a small worker beside it; no Node runs on the TV.
 webOS 4 is the oldest firmware it supports.
 
 ```mermaid
@@ -12,8 +12,7 @@ flowchart TD
     Modules --> Luna[Luna calls: the daemon's own bus connection, else luna-send]
     Modules --> Files[JSON files under /var/lib/cleantv, hosts table, iptables]
     Modules --> Mqtt[MQTT client and Home Assistant discovery]
-    Modules --> Worker[cleantv-service: process and system metrics]
-    Worker --> Proc[Read-only procfs/sysfs and filesystem counters]
+    Modules --> Proc[Read-only procfs/sysfs and filesystem counters]
 ```
 
 ## Code map
@@ -33,11 +32,10 @@ Paths are from the repository root.
   the daemon's own bus connection or luna-send, and the spacing of child
   starts), `state_subscriptions` (live state), `stats_collector`
   (what the telemetry is built from), `mqtt_*` and `ha_*` (the MQTT client,
-  topics, Home Assistant discovery and telemetry), `ntp_client`, `syslog_forwarder`.
+  topics, Home Assistant discovery and telemetry), `ntp_client`.
 - `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
   `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
-  `config_settings`, `piccap`, `system_metrics`, and the process and system
-  metrics worker.
+  `config_settings`, `system_metrics`, and the worker.
 - `cleantv/src/domain/` - `names` (raw TV values as display strings) and `say`
   (server-side messages); `cleantv/src/core/` - JSON and small shared helpers.
 - `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: four
@@ -62,9 +60,8 @@ Paths are from the repository root.
 - `domain` holds the shared raw-TV names (`names`) and the server's English
   messages (`say`). It contains no I/O, threads, clock reads or GPU calls.
 - `service` owns the logic the daemon calls and that tests run without a TV:
-  procfs/sysfs parsing and the metrics worker, LG settings rows, privacy and
-  ad blocking, background services, config settings, PicCap and the syslog
-  parser.
+  procfs/sysfs parsing, LG settings rows, privacy and ad blocking, background
+  services, config settings and the worker.
 - `daemon` owns persistence, scheduling and the HTTP front door.
   - The event loop keeps timers and callbacks on one thread and runs blocking
     work in a bounded pool. Each Luna subscription that luna-send carries
@@ -103,22 +100,18 @@ Paths are from the repository root.
   - `cleantv-daemon` composes these as a resident process with signal-driven
     shutdown; shutdown cancels Luna children before the event loop drains its
     workers. Each module has a `CLEANTV_<NAME>=0` switch (`STATE`, `MQTT`,
-    `SYSLOG`, `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`, `LUNA_BUS`) so a
+    `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`, `LUNA_BUS`) so a
     test can run the daemon without it; all are on by default. A stand-in
     `luna-send` (`CLEANTV_LUNA_SEND`) keeps the bus off too.
 
-`CLEANTV_DATA_DIR` relocates the data root; `cleantv-service` takes procfs and
-system-root arguments, and the event loop accepts an injected clock, so tests
-run the real modules against a fixture root.
+`CLEANTV_DATA_DIR` relocates the data root; `cleantv-service` takes a procfs
+root, and the event loop accepts an injected clock, so tests run the real
+modules against a fixture root.
 
 ## The worker
 
-`cleantv-service` is a disposable metrics worker. Its operations return
-process reads and system snapshots through a versioned stdout envelope; its
-watchdog operation also reaps a direct child that is stuck before exec.
-Matching requests share one child; failures back off per operation for one
-minute and a run has a twelve-second limit. The daemon keeps its own CPU
-window and network-rate baselines.
+`cleantv-service` has one operation. The watchdog runs `reap-stuck-children`
+to kill a direct child of the daemon that is stuck before exec.
 
 ## Runtime
 

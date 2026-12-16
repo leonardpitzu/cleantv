@@ -1,0 +1,4 @@
+[submodule "cleantv/third_party/civetweb"]
+	path = cleantv/third_party/civetweb
+	url = https://github.com/civetweb/civetweb.git
+	shallow = true

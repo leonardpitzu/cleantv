@@ -542,8 +542,8 @@ as the same pid after it, so a pid check alone does not show a restart there:
 the time: `localtime` as year, month, day, hour, minute and second, `utc` in
 Unix seconds, `offset` in minutes (120 in Ljubljana in October), `timezone`
 (`Europe/Ljubljana`), `TZ` (`CEST`), `isDST` and `timeValid`. `localtime` less
-`utc` matched `offset`. Watch time works its offset out from `localtime` and
-`utc`. Which of these fields older webOS versions give is not yet known.
+`utc` matched `offset`. Which of these fields older webOS versions give is not
+yet known.
 
 ## Toasts as the screen comes on (C4, webOS 10.3.1)
 

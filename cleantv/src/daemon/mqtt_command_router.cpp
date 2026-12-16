@@ -1,4 +1,5 @@
 #include "daemon/mqtt_command_router.hpp"
+#include "core/text.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cctype>
@@ -8,30 +9,6 @@
 namespace cleantv {
 namespace daemon {
 namespace {
-std::string trim(const std::string &value) {
-    size_t first = 0;
-    size_t last = value.size();
-    while (first < last && std::isspace(static_cast<unsigned char>(value[first])))
-        ++first;
-    while (last > first && std::isspace(static_cast<unsigned char>(value[last - 1])))
-        --last;
-    return value.substr(first, last - first);
-}
-
-std::string upper(std::string value) {
-    for (char &character : value)
-        character = static_cast<char>(std::toupper(
-            static_cast<unsigned char>(character)));
-    return value;
-}
-
-std::string lower(std::string value) {
-    for (char &character : value)
-        character = static_cast<char>(std::tolower(
-            static_cast<unsigned char>(character)));
-    return value;
-}
-
 Json parseIntOr(const std::string &value, const Json &fallback) {
     const char *start = value.c_str();
     while (*start && std::isspace(static_cast<unsigned char>(*start)))
@@ -79,20 +56,13 @@ MqttControlCommand routeMqttControlTopic(const std::string &topic,
         textPayload.size() > 16384)
         return result;
 
-    std::string action = topic.substr(commandPrefix.size());
-    // Putting a release on the TV needs the token, the admin PIN and the owner's
-    // confirmation in the dashboard, none of which a message to the broker has.
-    if (lower(action) == "installrelease")
-        return result;
+    const std::string action = topic.substr(commandPrefix.size());
     const std::string value = trim(textPayload);
     const Json text = Json::text(value);
     Json controlValue = text;
     result.action = action;
 
-    if (action == "piccap/power") {
-        result.action = "piccap";
-        result.refreshTelemetry = false;
-    } else if (action == "rcu") {
+    if (action == "rcu") {
         result.refreshTelemetry = false;
     } else if (action == "screen") {
         result.action = upper(value) == "OFF" ? "screenOff" : "screenOn";
@@ -115,13 +85,6 @@ MqttControlCommand routeMqttControlTopic(const std::string &topic,
     } else if (action == "volume") {
         result.refreshTelemetry = true;
         controlValue = parseIntOr(value, Json::numeric(10));
-    } else if (action == "input") {
-        result.refreshTelemetry = true;
-        std::string input = lower(value);
-        input.erase(std::remove_if(input.begin(), input.end(), [](unsigned char character) {
-            return std::isspace(character) != 0;
-        }), input.end());
-        controlValue = Json::text(input);
     } else if (action == "powerTimer/on" || action == "powerTimer/off") {
         result.refreshTelemetry = true;
         Json timer = Json::object();

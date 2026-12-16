@@ -1,4 +1,6 @@
 #include "daemon/state_subscriptions.hpp"
+#include "core/text.hpp"
+#include "core/clock.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
 #include "daemon/media_seen.hpp"
@@ -35,18 +37,10 @@ Json picturePayload() {
 }
 
 bool containsInsensitive(const std::string &text, const std::string &part) {
-    std::string lowered = text;
-    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char value) {
-        return static_cast<char>(std::tolower(value));
-    });
+    std::string lowered = lower(text);
     return lowered.find(part) != std::string::npos;
 }
 
-std::int64_t wallTimeMilliseconds() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-               std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
 } // namespace
 
 StateSubscriptions::StateSubscriptions(EventLoop &loop, LunaClient &luna,
@@ -79,8 +73,6 @@ void StateSubscriptions::defineGroups() {
     add("power", "com.webos.service.tvpower/power/getPowerState", subscribedPayload());
     add("application", "com.webos.applicationManager/getForegroundAppInfo",
         subscribedPayload());
-    add("surface", "com.webos.surfacemanager/getForegroundAppInfo", subscribedPayload());
-    add("focus", "com.webos.surfacemanager/getFocusedWindowInfo", subscribedPayload());
     add("audio", MASTER_VOLUME, subscribedPayload());
     add("media", ACB_MEDIA, subscribedPayload());
 }
@@ -130,31 +122,11 @@ bool StateSubscriptions::stop() {
     return true;
 }
 
-bool StateSubscriptions::startGroup(const std::string &name) {
-    if (!loop_.isLoopThread())
-        return false;
-    auto found = groups_.find(name);
-    if (found == groups_.end())
-        return false;
-    acquire(*found->second);
-    return true;
-}
-
-bool StateSubscriptions::stopGroup(const std::string &name) {
-    if (!loop_.isLoopThread())
-        return false;
-    auto found = groups_.find(name);
-    if (found == groups_.end())
-        return false;
-    release(*found->second);
-    return true;
-}
-
 bool StateSubscriptions::isLive(const std::string &name) const {
     auto found = groups_.find(name);
     if (found == groups_.end())
         return false;
-    return found->second->users.load(std::memory_order_acquire) > 0 &&
+    return found->second->subscribed.load(std::memory_order_acquire) &&
            !found->second->snapshotPending.load(std::memory_order_acquire);
 }
 
@@ -211,7 +183,7 @@ void StateSubscriptions::receive(Group &group, unsigned long long generation,
         }
     }
     const bool snapshotValue = group.snapshotPending.load(std::memory_order_acquire);
-    const std::int64_t sourceTime = wallTimeMilliseconds();
+    const std::int64_t sourceTime = wallMilliseconds();
     for (const std::string &key : values.keys()) {
         const Json value = values[key];
         if (!value.valid())
@@ -235,15 +207,8 @@ void StateSubscriptions::refused(Group &group, const Json &response) {
         group.uri = LEGACY_MEDIA;
         const unsigned long long generation = ++group.generation;
         group.subscription = makeSubscription(group, generation);
-        if (group.users.load(std::memory_order_acquire) > 0 && group.subscription)
+        if (group.subscribed.load(std::memory_order_acquire) && group.subscription)
             group.subscription->start();
-        return;
-    }
-    if ((group.name == "surface" || group.name == "focus") && unknownMethod) {
-        group.snapshotPending.store(true, std::memory_order_release);
-        setLive(group, false);
-        if (group.subscription)
-            group.subscription->stop();
         return;
     }
     if (group.name != "audio" || group.uri != MASTER_VOLUME ||
@@ -257,13 +222,12 @@ void StateSubscriptions::refused(Group &group, const Json &response) {
     group.uri = LEGACY_VOLUME;
     const unsigned long long generation = ++group.generation;
     group.subscription = makeSubscription(group, generation);
-    if (group.users.load(std::memory_order_acquire) > 0 && group.subscription)
+    if (group.subscribed.load(std::memory_order_acquire) && group.subscription)
         group.subscription->start();
 }
 
 void StateSubscriptions::acquire(Group &group) {
-    const unsigned previous = group.users.fetch_add(1, std::memory_order_acq_rel);
-    if (previous != 0)
+    if (group.subscribed.exchange(true, std::memory_order_acq_rel))
         return;
     group.snapshotPending.store(true, std::memory_order_release);
     if (group.subscription)
@@ -271,19 +235,12 @@ void StateSubscriptions::acquire(Group &group) {
 }
 
 void StateSubscriptions::release(Group &group) {
-    unsigned users = group.users.load(std::memory_order_acquire);
-    while (users > 0) {
-        if (group.users.compare_exchange_weak(users, users - 1,
-                                              std::memory_order_acq_rel)) {
-            if (users == 1) {
-                group.snapshotPending.store(true, std::memory_order_release);
-                setLive(group, false);
-                if (group.subscription)
-                    group.subscription->stop();
-            }
-            return;
-        }
-    }
+    if (!group.subscribed.exchange(false, std::memory_order_acq_rel))
+        return;
+    group.snapshotPending.store(true, std::memory_order_release);
+    setLive(group, false);
+    if (group.subscription)
+        group.subscription->stop();
 }
 
 void StateSubscriptions::setLive(Group &group, bool live) {

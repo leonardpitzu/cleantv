@@ -1,3 +1,0 @@
-[D-BUS Service]
-Name=com.webos.service.tvpower;com.webos.service.tv.power
-Exec=/usr/sbin/tvpowerd

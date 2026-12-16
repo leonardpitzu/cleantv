@@ -1,4 +1,5 @@
 #include "service/control_commands.hpp"
+#include "core/text.hpp"
 #include "core/json.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
@@ -51,23 +52,6 @@ std::string legacyString(const Json &value) {
     if (value.isObject())
         return "[object Object]";
     return "null";
-}
-
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
-    return value;
-}
-
-std::string trim(std::string value) {
-    size_t begin = 0;
-    while (begin < value.size() && std::isspace(static_cast<unsigned char>(value[begin])))
-        ++begin;
-    size_t end = value.size();
-    while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1])))
-        --end;
-    return value.substr(begin, end - begin);
 }
 
 std::string truthyString(const Json &value) {
@@ -166,11 +150,6 @@ std::string controlToastMessage(const Json &value) {
     return utf16Prefix(falsy ? std::string("hello") : legacyString(value), 120);
 }
 
-std::string controlServiceMenuTarget(const Json &value) {
-    const std::string requested = truthyString(value["menu"]);
-    return requested == "inStart" ? "inStart" : "ezAdjust";
-}
-
 int controlRemoteKeyCode(const Json &value) {
     if (!value.valid() || (value.isBoolean() && !value.boolean()) ||
         (value.isNumber() && value.number() == 0) ||
@@ -204,12 +183,6 @@ int controlMediaKeyCode(const Json &value, const std::string &playState,
     if (key == "playPause" || key == "playpause")
         return playState == "playing" && playerType != "external input" ? 119 : 207;
     return 0;
-}
-
-std::string controlInputAppId(const Json &value) {
-    const std::string key = legacyString(value);
-    const Json inputs = names::inputs();
-    return inputs.has(key) ? names::inputAppId(key) : std::string();
 }
 
 std::string controlPictureModeTarget(const Json &value) {
@@ -284,18 +257,6 @@ bool controlLogoDimmingTarget(const Json &value, std::string &target) {
     return names::logoDimming().has(target);
 }
 
-bool controlAlwaysReadyOffStartHour(const Json &value, int &hour) {
-    std::string text = legacyString(value);
-    const size_t colon = text.find(':');
-    if (colon != std::string::npos)
-        text.erase(colon);
-    const long parsed = parseIntegerOr(Json::text(text), -1);
-    if (parsed < 0 || parsed > 23)
-        return false;
-    hour = static_cast<int>(parsed);
-    return true;
-}
-
 bool controlSleepTimerTarget(const Json &value, std::string &target) {
     target = value.valid() ? trim(legacyString(value)) : "off";
     return target == "off" || target == "10" || target == "30" ||
@@ -313,7 +274,7 @@ std::string sleepTimerStepFromRemaining(const Json &reply) {
     const double total = minutes * 60 + reply["sleepTimeSecond"].number();
     if (total <= 0)
         return "off";
-    // LG's own menu offers longer timers than the dashboards; those show as 120.
+    // LG's own menu offers longer timers than Home Assistant's list; those show as 120.
     for (const int step : {10, 30, 60, 90})
         if (total <= step * 60)
             return std::to_string(step);
@@ -386,7 +347,7 @@ bool controlPowerTimerChange(const Json &value, PowerTimerChange &change,
     return true;
 }
 
-std::string controlCloseAppId(const Json &value) {
+std::string controlAppId(const Json &value) {
     return trim(truthyString(value));
 }
 
@@ -400,19 +361,6 @@ std::string controlSoundOutputAlias(const std::string &target) {
     if (target == "tv_speaker") return "internal";
     if (target == "internal") return "tv_speaker";
     return std::string();
-}
-
-bool controlLaunchUrlTarget(const Json &value, std::string &target) {
-    target = trim(truthyString(value));
-    const std::string normalized = lower(target);
-    const bool http = normalized.compare(0, 7, "http://") == 0;
-    const bool https = normalized.compare(0, 8, "https://") == 0;
-    if ((!http && !https) || target.size() <= (https ? 8U : 7U))
-        return false;
-    for (unsigned char character : target)
-        if (std::isspace(character))
-            return false;
-    return true;
 }
 
 bool volumeScenarioUnsupported(const Json &reply) {

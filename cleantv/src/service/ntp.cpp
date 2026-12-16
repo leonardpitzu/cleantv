@@ -1,7 +1,8 @@
 #include "service/ntp.hpp"
+#include "core/clock.hpp"
+#include "core/text.hpp"
 #include <algorithm>
 #include <cerrno>
-#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -21,16 +22,6 @@ namespace service {
 namespace {
 const uint64_t NTP_UNIX_OFFSET = 2208988800ULL;
 const double CLOCK_FLOOR_MS = 1767225600000.0;
-
-std::string trim(const std::string &value) {
-    size_t first = 0;
-    size_t last = value.size();
-    while (first < last && std::isspace(static_cast<unsigned char>(value[first])))
-        ++first;
-    while (last > first && std::isspace(static_cast<unsigned char>(value[last - 1])))
-        --last;
-    return value.substr(first, last - first);
-}
 
 std::string numberText(const Json &value) {
     if (value.isString())
@@ -60,36 +51,6 @@ void write32(uint8_t *packet, size_t offset, uint32_t value) {
     packet[offset + 3] = static_cast<uint8_t>(value & 0xff);
 }
 
-std::string isoTimestamp(double milliseconds) {
-    const long long rounded = static_cast<long long>(std::llround(milliseconds));
-    const std::time_t seconds = static_cast<std::time_t>(rounded / 1000);
-    long millis = static_cast<long>(rounded % 1000);
-    if (millis < 0)
-        millis += 1000;
-    std::tm utc{};
-    if (!gmtime_r(&seconds, &utc))
-        return "invalid time";
-    char buffer[24];
-    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%S", &utc) == 0)
-        return "invalid time";
-    std::ostringstream output;
-    output << buffer << '.' << (millis / 100) << ((millis / 10) % 10) << (millis % 10)
-           << 'Z';
-    return output.str();
-}
-
-double wallMilliseconds() {
-    return std::chrono::duration<double, std::milli>(
-               std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
-
-double monotonicMilliseconds() {
-    return std::chrono::duration<double, std::milli>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
 void fillRandom(uint8_t *destination, size_t size) {
     const int descriptor = open("/dev/urandom", O_RDONLY);
     if (descriptor >= 0) {
@@ -111,78 +72,6 @@ void fillRandom(uint8_t *destination, size_t size) {
         destination[index] = static_cast<uint8_t>(random());
 }
 } // namespace
-
-NtpServerInput parseNtpServerInput(const std::string &text) {
-    NtpServerInput result;
-    const std::string input = trim(text);
-    if (input.empty())
-        return result;
-    result.configured = true;
-
-    std::string host = input;
-    long port = 123;
-    bool hasPort = false;
-    const bool bracketedHost = input[0] == '[';
-    if (bracketedHost) {
-        const size_t close = input.find(']');
-        if (close != std::string::npos) {
-            host = input.substr(1, close - 1);
-            const std::string suffix = input.substr(close + 1);
-            if (!suffix.empty()) {
-                if (suffix[0] != ':' || suffix.size() == 1) {
-                    result.valid = false;
-                    result.error = "host";
-                    return result;
-                }
-                hasPort = true;
-                const std::string portText = suffix.substr(1);
-                if (!std::all_of(portText.begin(), portText.end(), [](unsigned char c) {
-                        return std::isdigit(c);
-                    })) {
-                    result.valid = false;
-                    result.error = "host";
-                    return result;
-                }
-                port = parseInteger(portText, -1);
-            }
-        }
-    } else {
-        const size_t colon = input.rfind(':');
-        if (colon != std::string::npos && colon > 0 && colon + 1 < input.size() &&
-            input.find(':') == colon) {
-            const std::string suffix = input.substr(colon + 1);
-            if (std::all_of(suffix.begin(), suffix.end(), [](unsigned char c) {
-                    return std::isdigit(c);
-                })) {
-                host = input.substr(0, colon);
-                hasPort = true;
-                port = parseInteger(suffix, -1);
-            }
-        }
-    }
-
-    if (hasPort && (port < 1 || port > 65535)) {
-        result.valid = false;
-        result.error = "port";
-        return result;
-    }
-    const bool allowed = !host.empty() && host.size() <= 253 &&
-                         std::all_of(host.begin(), host.end(), [](unsigned char c) {
-                             return std::isalnum(c) || c == '.' || c == '-' || c == ':';
-                         }) && host[0] != '.' && host[0] != '-';
-    const bool bracketedAllowed = !bracketedHost ||
-        std::all_of(host.begin(), host.end(), [](unsigned char c) {
-            return std::isxdigit(c) || c == ':' || c == '.';
-        });
-    if (!allowed || !bracketedAllowed) {
-        result.valid = false;
-        result.error = "host";
-        return result;
-    }
-    result.settings.server = host;
-    result.settings.port = static_cast<uint16_t>(hasPort ? port : 123);
-    return result;
-}
 
 bool readNtpSettings(const Json &config, NtpSettings &settings) {
     const Json ntp = config["ntp"];

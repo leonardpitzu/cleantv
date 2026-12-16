@@ -28,8 +28,6 @@ MuteRoute controlMuteRoute(const Json &volumeStatus, bool target);
 // Matches the legacy notification toast's String(value || 'hello') and
 // 120 UTF-16-code-unit limit while keeping UTF-8 code points intact.
 std::string controlToastMessage(const Json &value);
-// Maps service-menu names to the two keys accepted by LG's factory app.
-std::string controlServiceMenuTarget(const Json &value);
 // Returns the network-input key code for a recognized RCU navigation key, or
 // zero for an unknown one.
 int controlRemoteKeyCode(const Json &value);
@@ -40,26 +38,22 @@ bool controlRemoteHome(const Json &value);
 // state. Unknown names return zero. Matching is intentionally case-sensitive.
 int controlMediaKeyCode(const Json &value, const std::string &playState = std::string(),
                         const std::string &playerType = std::string());
-// Returns the legacy application-manager id for a supported input, or empty.
-std::string controlInputAppId(const Json &value);
 // Match the legacy String(value || '').trim() handling for picture controls.
 std::string controlPictureModeTarget(const Json &value);
 bool controlEnergySavingTarget(const Json &value, std::string &target);
 bool controlBacklightTarget(const Json &value, int &target);
 bool controlIndicatorLightTarget(const Json &value);
 bool controlLogoDimmingTarget(const Json &value, std::string &target);
-bool controlAlwaysReadyOffStartHour(const Json &value, int &hour);
 bool controlSleepTimerTarget(const Json &value, std::string &target);
-// tvReservationAgent's timer/sleep/getRemainTime answer as the step the
-// dashboards offer: the smallest that covers the time left, "off" when none is
+// tvReservationAgent's timer/sleep/getRemainTime answer as the step Home
+// Assistant offers: the smallest that covers the time left, "off" when none is
 // running, and an empty string when the reply carries no countdown.
 std::string sleepTimerStepFromRemaining(const Json &reply);
 bool controlPowerTimerChange(const Json &value, PowerTimerChange &change,
                              std::string &error);
-std::string controlCloseAppId(const Json &value);
+std::string controlAppId(const Json &value);
 std::string controlSoundOutputTarget(const Json &value);
 std::string controlSoundOutputAlias(const std::string &target);
-bool controlLaunchUrlTarget(const Json &value, std::string &target);
 bool volumeScenarioUnsupported(const Json &reply);
 
 } // namespace service

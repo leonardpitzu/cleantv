@@ -1,11 +1,10 @@
 #include "daemon/ntp_client.hpp"
-#include "daemon/json_file.hpp"
+#include "core/clock.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
 #include "domain/names.hpp"
 #include <cmath>
 #include <exception>
-#include <fstream>
 #include <iomanip>
 #include <memory>
 #include <sstream>
@@ -14,12 +13,6 @@
 namespace cleantv {
 namespace daemon {
 namespace {
-double monotonicMilliseconds() {
-    return std::chrono::duration<double, std::milli>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
 // The time service can accept a time and leave the clock where it was (a TV that took every
 // hourly set and stayed 6940 s out, reported to Glasshouse). So the clock is read back after
 // each set, and one still this far from the time given did not take it. getSystemTime's utc is
@@ -39,28 +32,6 @@ NtpClient::NtpClient(EventLoop &loop, LunaClient &luna, Logger *logger)
 
 bool NtpClient::start(const Json &config) {
     stop();
-    return startConfigured(config);
-}
-
-bool NtpClient::watchConfig(const std::string &path, const Json &config) {
-    stop();
-    if (path.empty()) {
-        if (logger_)
-            logger_->warning("ntp: config watcher needs the active config path");
-        return false;
-    }
-    configPath_ = path;
-    const Json configuredNtp = config["ntp"];
-    ntpConfigSnapshot_ = configuredNtp.valid() ? configuredNtp.dump() : "null";
-    (void)startConfigured(config);
-    configTimer_ = loop_.scheduleEvery(std::chrono::seconds(1), [this] { checkConfigFile(); });
-    if (!configTimer_ && logger_)
-        logger_->warning("ntp: could not schedule config updates");
-    return configTimer_ != 0;
-}
-
-bool NtpClient::startConfigured(const Json &config) {
-    stopClient();
     service::NtpSettings settings;
     if (!service::readNtpSettings(config, settings))
         return false;
@@ -118,16 +89,6 @@ void NtpClient::sync() {
 }
 
 void NtpClient::stop() {
-    EventLoop::TimerId configTimer = configTimer_;
-    configTimer_ = 0;
-    if (configTimer)
-        loop_.cancelTimer(configTimer);
-    configPath_.clear();
-    ntpConfigSnapshot_.clear();
-    stopClient();
-}
-
-void NtpClient::stopClient() {
     EventLoop::TimerId timer = 0;
     std::shared_ptr<LunaSubscription> subscription;
     {
@@ -136,18 +97,10 @@ void NtpClient::stopClient() {
         running_ = false;
         busy_ = false;
         appliedOnce_ = false;
-        hasLastAnswer_ = false;
-        hasLastSet_ = false;
-        hasNotTaken_ = false;
-        notTakenMs_ = 0;
         powerStateKnown_ = false;
         powerWasOn_ = false;
-        lastSetMonoMs_ = 0;
-        sets_ = 0;
-        errors_ = 0;
         error_.clear();
         settings_ = service::NtpSettings();
-        lastAnswer_ = service::NtpAnswer();
         timer = timer_;
         timer_ = 0;
         subscription.swap(powerSubscription_);
@@ -156,73 +109,6 @@ void NtpClient::stopClient() {
         loop_.cancelTimer(timer);
     if (subscription)
         subscription->stop();
-}
-
-void NtpClient::checkConfigFile() {
-    if (configPath_.empty())
-        return;
-    // Once a second: do not read and parse a config that has not changed.
-    const std::string stamp = fileStamp(configPath_);
-    if (stamp == configStamp_)
-        return;
-    std::ifstream input(configPath_.c_str(), std::ios::in | std::ios::binary);
-    if (!input)
-        return;
-    input.seekg(0, std::ios::end);
-    const std::streamoff length = input.tellg();
-    if (length <= 0 || length > 1024 * 1024)
-        return;
-    input.seekg(0, std::ios::beg);
-    std::string bytes(static_cast<size_t>(length), '\0');
-    input.read(&bytes[0], static_cast<std::streamsize>(length));
-    if (!input)
-        return;
-    const Json config = Json::parse(bytes);
-    if (!config.isObject())
-        return;
-    configStamp_ = stamp;
-    const Json configuredNtp = config["ntp"];
-    const std::string snapshot = configuredNtp.valid() ? configuredNtp.dump() : "null";
-    if (snapshot == ntpConfigSnapshot_)
-        return;
-    ntpConfigSnapshot_ = snapshot;
-    if (logger_)
-        logger_->info("ntp: settings changed; applying saved config");
-    (void)startConfigured(config);
-}
-
-Json NtpClient::status() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!running_)
-        return Json();
-    Json result = Json::object();
-    result.set("sets", Json::numeric(sets_));
-    result.set("errors", Json::numeric(errors_));
-    result.set("server", Json::text(settings_.server));
-    result.set("port", Json::numeric(settings_.port));
-    result.set("error", error_.empty() ? Json() : Json::text(error_));
-    if (hasLastAnswer_) {
-        Json last = Json::object();
-        last.set("at", Json::numeric(lastAnswer_.atMs));
-        last.set("atMono", Json::numeric(lastAnswer_.atMonoMs));
-        last.set("offsetMs", Json::numeric(lastAnswer_.offsetMs));
-        last.set("roundTripMs", Json::numeric(lastAnswer_.roundTripMs));
-        last.set("stratum", Json::numeric(lastAnswer_.stratum));
-        result.set("last", last);
-        result.set("answeredAgoS", Json::numeric(
-            std::round((monotonicMilliseconds() - lastAnswer_.atMonoMs) / 1000.0)));
-    } else {
-        result.set("last", Json());
-        result.set("answeredAgoS", Json());
-    }
-    result.set("setAgoS", hasLastSet_
-                               ? Json::numeric(std::round(
-                                     (monotonicMilliseconds() - lastSetMonoMs_) / 1000.0))
-                               : Json());
-    result.set("setAtMonoMs", hasLastSet_ ? Json::numeric(lastSetMonoMs_) : Json());
-    result.set("notTakenS", hasNotTaken_ ? Json::numeric(std::round(notTakenMs_ / 1000.0))
-                                         : Json());
-    return result;
 }
 
 void NtpClient::syncOnLoop() {
@@ -270,13 +156,9 @@ void NtpClient::completeQuery(unsigned long long generation,
         std::lock_guard<std::mutex> lock(mutex_);
         if (!running_ || generation != generation_)
             return;
-        lastAnswer_ = result.answer;
-        hasLastAnswer_ = true;
         shouldSet = !appliedOnce_ || std::abs(result.answer.offsetMs) >= 1000.0;
-        if (!shouldSet) {
+        if (!shouldSet)
             busy_ = false;
-            hasNotTaken_ = false;
-        }
     }
     if (shouldSet) {
         setClock(generation, result.answer);
@@ -350,10 +232,6 @@ void NtpClient::clockSet(unsigned long long generation, const service::NtpAnswer
             return;
         busy_ = false;
         appliedOnce_ = true;
-        hasNotTaken_ = false;
-        ++sets_;
-        lastSetMonoMs_ = monotonicMilliseconds();
-        hasLastSet_ = true;
     }
     setError(generation, "");
     if (logger_) {
@@ -369,7 +247,7 @@ void NtpClient::clockSet(unsigned long long generation, const service::NtpAnswer
     schedule(std::chrono::hours(1));
 }
 
-// The service said yes and the clock did not move: reported, not counted as set, and tried
+// The service said yes and the clock did not move: logged, not counted as set, and tried
 // again at the next hourly sync, since asking again sooner would get the same answer.
 void NtpClient::clockNotTaken(unsigned long long generation, double outMs,
                               const std::string &source) {
@@ -378,9 +256,6 @@ void NtpClient::clockNotTaken(unsigned long long generation, double outMs,
         if (!running_ || generation != generation_)
             return;
         busy_ = false;
-        ++errors_;
-        hasNotTaken_ = true;
-        notTakenMs_ = outMs;
     }
     setError(generation, "the TV accepted the time but its clock stayed " +
                              signedSeconds(outMs) + " s out" +
@@ -394,8 +269,6 @@ void NtpClient::syncFailed(unsigned long long generation, const std::string &mes
         if (!running_ || generation != generation_)
             return;
         busy_ = false;
-        hasNotTaken_ = false;
-        ++errors_;
     }
     setError(generation, message);
     schedule(std::chrono::seconds(30));

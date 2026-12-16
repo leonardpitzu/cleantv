@@ -70,8 +70,6 @@ class RemoteButtonsReader {
 
   private:
     void run();
-    void scanDevices();
-    void readQtLog();
     void dispatch(const std::vector<RemoteButtonEvent> &events);
 
     Handler handler_;
@@ -81,38 +79,6 @@ class RemoteButtonsReader {
     std::thread worker_;
     int wakeRead_ = -1;
     int wakeWrite_ = -1;
-};
-
-// Keeps Home hold timing beside the native evdev reader. Input arrives on the
-// reader thread; the hold callback is delivered on the daemon event loop.
-class RemoteHomeHoldTimer {
-  public:
-    using Handler = std::function<void()>;
-    using ShortPressHandler = std::function<void()>;
-
-    RemoteHomeHoldTimer(EventLoop &loop, Handler handler,
-                        EventLoop::Milliseconds holdDuration =
-                            EventLoop::Milliseconds(1200),
-                        ShortPressHandler shortPressHandler =
-                            ShortPressHandler());
-    ~RemoteHomeHoldTimer();
-    RemoteHomeHoldTimer(const RemoteHomeHoldTimer &) = delete;
-    RemoteHomeHoldTimer &operator=(const RemoteHomeHoldTimer &) = delete;
-
-    void onKeyEvent(bool pressed);
-    void stop();
-
-  private:
-    EventLoop &loop_;
-    Handler handler_;
-    ShortPressHandler shortPressHandler_;
-    EventLoop::Milliseconds holdDuration_;
-    std::mutex mutex_;
-    EventLoop::TimerId timer_ = 0;
-    unsigned long long generation_ = 0;
-    bool pressed_ = false;
-    bool holdFired_ = false;
-    bool stopped_ = false;
 };
 
 } // namespace daemon

@@ -1,4 +1,6 @@
 #include "daemon/update_blocker.hpp"
+#include "core/text.hpp"
+#include "core/files.hpp"
 
 #include "daemon/json_file.hpp"
 #include "service/adblock.hpp"
@@ -64,30 +66,6 @@ const char *const kPhoneCopy = "update.interface";
 const char *const kPhoneBootMark = "/tmp/cleantv-phone-boot";
 const char *const kPhoneUpdateCall = "UPDATE_FROM_REMOTE_APP";
 
-bool exists(const std::string &path) {
-    return ::access(path.c_str(), F_OK) == 0;
-}
-
-std::string readFile(const std::string &path) {
-    std::ifstream input(path.c_str(), std::ios::in | std::ios::binary);
-    if (!input) return std::string();
-    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-}
-
-bool writeFile(const std::string &path, const std::string &contents) {
-    const std::string temporary = path + ".tmp";
-    {
-        std::ofstream output(temporary.c_str(), std::ios::out | std::ios::trunc | std::ios::binary);
-        if (!output) return false;
-        output << contents;
-        if (!output.flush()) return false;
-    }
-    (void)::chmod(temporary.c_str(), 0644);
-    if (::rename(temporary.c_str(), path.c_str()) == 0) return true;
-    (void)::unlink(temporary.c_str());
-    return false;
-}
-
 // Settings come back as "true" or true, "on" or "off".
 std::string settingText(const Json &value) {
     if (value.isBoolean()) return value.boolean() ? "true" : "false";
@@ -96,10 +74,6 @@ std::string settingText(const Json &value) {
 
 bool replied(const Json &reply) {
     return reply.isObject() && reply["returnValue"].boolean(false);
-}
-
-bool contains(const std::string &text, const std::string &part) {
-    return text.find(part) != std::string::npos;
 }
 
 } // namespace
@@ -121,11 +95,7 @@ std::string updateBlockPhoneInterface(const std::string &original) {
 UpdateBlocker::UpdateBlocker(UpdateBlockerDeps deps) : deps_(std::move(deps)) {}
 
 std::string UpdateBlocker::rooted(const std::string &path) const {
-    const std::string &root = deps_.systemRoot;
-    if (root.empty() || root == "/") return path;
-    size_t end = root.size();
-    while (end > 1 && root[end - 1] == '/') --end;
-    return root.substr(0, end) + path;
+    return cleantv::rooted(deps_.systemRoot, path);
 }
 
 void UpdateBlocker::log(const std::string &message) const {
@@ -229,7 +199,7 @@ void UpdateBlocker::removeFirewall(const std::string &tool) const {
 std::string UpdateBlocker::phoneState() const {
     const std::string target = rooted(kPhoneInterface);
     if (!exists(target)) return "absent";
-    if (contains(readFile(target), kPhoneUpdateCall)) return "open";
+    if (contains(readText(target), kPhoneUpdateCall)) return "open";
     if (exists(rooted(kPhoneBootMark))) return "blocked";
     // Bound by this start: the gateway read the original before it.
     if (phoneMountedNow_ || exists(deps_.dataRoot + "/" + kPhoneCopy)) return "next-start";
@@ -239,10 +209,11 @@ std::string UpdateBlocker::phoneState() const {
 
 std::string UpdateBlocker::blockPhone() {
     const std::string target = rooted(kPhoneInterface);
-    const std::string original = readFile(target);
+    const std::string original = readText(target);
     if (original.empty() || !contains(original, kPhoneUpdateCall)) return phoneState();
     const std::string copy = deps_.dataRoot + "/" + kPhoneCopy;
-    if (!writeFile(copy, updateBlockPhoneInterface(original))) {
+    // Bind-mounted over the system's file, so it stays readable to the services that load it.
+    if (!writeAtomic(copy, updateBlockPhoneInterface(original), nullptr, WriteOptions(0644))) {
         log("could not write " + copy);
         return "open";
     }
@@ -259,9 +230,9 @@ void UpdateBlocker::unblockPhone() {
     const std::string target = rooted(kPhoneInterface);
     const std::string copy = deps_.dataRoot + "/" + kPhoneCopy;
     if (!exists(copy)) return;
-    for (int i = 0; i < 3 && !contains(readFile(target), kPhoneUpdateCall); ++i)
+    for (int i = 0; i < 3 && !contains(readText(target), kPhoneUpdateCall); ++i)
         if (!deps_.unmount || !deps_.unmount(target)) break;
-    if (contains(readFile(target), kPhoneUpdateCall)) {
+    if (contains(readText(target), kPhoneUpdateCall)) {
         (void)::unlink(copy.c_str());
         (void)::unlink(rooted(kPhoneBootMark).c_str());
         phoneMountedNow_ = false;
@@ -272,7 +243,7 @@ void UpdateBlocker::unblockPhone() {
 }
 
 bool UpdateBlocker::hostsBlocked(const std::vector<std::string> &hosts) const {
-    const std::string table = readFile(rooted("/etc/hosts"));
+    const std::string table = readText(rooted("/etc/hosts"));
     std::istringstream lines(table);
     std::vector<std::string> sunk;
     std::string line;

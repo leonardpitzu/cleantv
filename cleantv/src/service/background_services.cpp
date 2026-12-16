@@ -1,4 +1,5 @@
 #include "service/background_services.hpp"
+#include "core/files.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <cctype>
@@ -23,198 +24,91 @@ struct CatalogItem {
     const char *id;
     const char *bin;
     const char *exe;
-    const char *titleKey; // each text sits beside its say::msg() key, for scripts/check-strings.py
     const char *title;
     const char *unit;
     const char *upstart;
-    const char *badgeKey; // null for a size such as "2.1 MB RAM", which reads the same in every language
     const char *badge;
-    const char *descriptionKey;
     const char *description;
     bool hidden;
 };
 
 const CatalogItem kCatalog[] = {
     {"mycar", "com.webos.service.mycar", nullptr,
-     "srv.service.mycar", "Car-to-Home Telematics", "com.webos.service.mycar.service", nullptr,
-     nullptr, "2.1 MB RAM",
-     "srv.service.mycar.desc",
+     "Car-to-Home Telematics", "com.webos.service.mycar.service", nullptr,
+     "2.1 MB RAM",
      "Hyundai/Kia Bluelink vehicle status listener in Home Dashboard. Unnecessary unless linking a connected vehicle.", false},
     {"camera", "com.webos.service.camera2", nullptr,
-     "srv.service.camera", "USB Camera Listener", "com.webos.service.camera.service", nullptr,
-     nullptr, "2.5 MB RAM",
-     "srv.service.camera.desc",
+     "USB Camera Listener", "com.webos.service.camera.service", nullptr,
+     "2.5 MB RAM",
      "Background USB webcam detection daemon. Unnecessary unless a USB webcam is physically attached.", false},
     {"uploadd", "uploadd", nullptr,
-     "srv.service.uploadd", "Telemetry & Diagnostics Uploader", "uploadd.service", "uploadd",
-     "srv.service.badge.telemetry", "Telemetry",
-     "srv.service.uploadd.desc",
+     "Telemetry & Diagnostics Uploader", "uploadd.service", "uploadd",
+     "Telemetry",
      "Uploads crash logs, diagnostic traces, and usage telemetry to LG servers.", false},
     {"rdxd", "rdxd", nullptr,
-     "srv.service.rdxd", "Remote Diagnostics Daemon", "rdxd.service", "rdxd",
-     "srv.service.badge.flashWrites", "Flash writes",
-     "srv.service.rdxd.desc",
+     "Remote Diagnostics Daemon", "rdxd.service", "rdxd",
+     "Flash writes",
      "Continuously logs diagnostic traces, core dumps, and event data to internal flash memory.", false},
     {"crashreportd", "crashreportd", nullptr,
-     "srv.service.crashreportd", "Jira Crash Reporter", nullptr, "crashreportd",
-     "srv.service.badge.telemetry", "Telemetry",
-     "srv.service.crashreportd.desc",
+     "Jira Crash Reporter", nullptr, "crashreportd",
+     "Telemetry",
      "Background daemon on older webOS versions that generates automated crash reports.", false},
     {"contentminer", "contentminer", nullptr,
-     "srv.service.contentminer", "ACR Content Miner", "contentminer.service", nullptr,
-     nullptr, "4.2 MB RAM",
-     "srv.service.contentminer.desc",
+     "ACR Content Miner", "contentminer.service", nullptr,
+     "4.2 MB RAM",
      "Scans and indexes on-screen audio/video content for advertising and viewing habit telemetry.", false},
     {"nudge", "nudge", nullptr,
-     "srv.service.nudge", "LG Promotions & Tips Popups", "nudge.service", nullptr,
-     nullptr, "3.1 MB RAM",
-     "srv.service.nudge.desc",
+     "LG Promotions & Tips Popups", "nudge.service", nullptr,
+     "3.1 MB RAM",
      "Pushes marketing notifications, promotional popups, and feature tips to the TV interface.", false},
     {"remotelogger", "remotelogger", nullptr,
-     "srv.service.remotelogger", "Remote Logging Daemon", "remotelogger.service", "remotelogger",
-     nullptr, "1.7 MB RAM",
-     "srv.service.remotelogger.desc",
+     "Remote Logging Daemon", "remotelogger.service", "remotelogger",
+     "1.7 MB RAM",
      "Ships system log messages to remote servers.", false},
     {"pushclient", "com.webos.service.pushclient", nullptr,
-     "srv.service.pushclient", "LG Push Messages", "com.webos.service.pushclient.service", nullptr,
-     nullptr, "4.9 MB RAM",
-     "srv.service.pushclient.desc",
+     "LG Push Messages", "com.webos.service.pushclient.service", nullptr,
+     "4.9 MB RAM",
      "Receives messages LG sends to the TV, such as promotions and sports alerts.", false},
     {"ocp", "ocpservice", nullptr,
-     "srv.service.ocp", "LG Cloud Link", "ocp.service", nullptr,
-     nullptr, "6.4 MB RAM",
-     "srv.service.ocp.desc",
+     "LG Cloud Link", "ocp.service", nullptr,
+     "6.4 MB RAM",
      "Keeps the TV linked to LG's ThinQ cloud. Unnecessary unless the TV is controlled from the LG ThinQ app.", false},
     {"livepick", "livepick-plus", "/usr/sbin/livepick-plus",
-     "srv.service.livepick", "Live Plus", nullptr, nullptr,
-     nullptr, "4.5 MB RAM",
-     "srv.service.livepick.desc",
+     "Live Plus", nullptr, nullptr,
+     "4.5 MB RAM",
      "Works with screen recognition (ACR) to show interactive offers about what is on screen.", false},
     {"admanager", "admanager", "/usr/sbin/admanager",
-     "srv.service.admanager", "LG Advertising Service", nullptr, nullptr,
-     nullptr, "4.3 MB RAM",
-     "srv.service.admanager.desc",
+     "LG Advertising Service", nullptr, nullptr,
+     "4.3 MB RAM",
      "Fetches the ads shown on the TV and keeps its advertising ID.", false},
     {"sportsalarm", "sportsalarm", "/usr/sbin/sportsalarm",
-     "srv.service.sportsalarm", "Sports Alerts", nullptr, nullptr,
-     nullptr, "3.8 MB RAM",
-     "srv.service.sportsalarm.desc",
+     "Sports Alerts", nullptr, nullptr,
+     "3.8 MB RAM",
      "Pops up scores for the teams followed on the TV.", false},
     {"iotclient", "iot-client", "/usr/palm/services/com.webos.service.iotclient/iot-client",
-     "srv.service.iotclient", "ThinQ Smart Home", nullptr, nullptr,
-     nullptr, "9.3 MB RAM",
-     "srv.service.iotclient.desc",
+     "ThinQ Smart Home", nullptr, nullptr,
+     "9.3 MB RAM",
      "Controls LG ThinQ appliances from the TV's Home Hub. Unnecessary without ThinQ appliances.", false},
     {"buddyconnector", "com.webos.service.buddyconnector", "/usr/palm/services/com.webos.service.buddyconnector/com.webos.service.buddyconnector",
-     "srv.service.buddyconnector", "ThinQ Device Pairing", nullptr, nullptr,
-     nullptr, "7.0 MB RAM",
-     "srv.service.buddyconnector.desc",
+     "ThinQ Device Pairing", nullptr, nullptr,
+     "7.0 MB RAM",
      "Pairs the TV with other LG ThinQ devices.", false},
     {"thinqai", "lg.thinqai.adapter", "/usr/sbin/lg.thinqai.adapter",
-     "srv.service.thinqai", "ThinQ AI", nullptr, nullptr,
-     nullptr, "3.0 MB RAM",
-     "srv.service.thinqai.desc",
+     "ThinQ AI", nullptr, nullptr,
+     "3.0 MB RAM",
      "Connects the TV to LG's ThinQ AI cloud service.", false},
     {"familycare", "com.webos.service.familycare", "/usr/palm/services/com.webos.service.familycare/index.js",
-     "srv.service.familycare", "Family Care", nullptr, nullptr,
-     nullptr, "4.6 MB RAM",
-     "srv.service.familycare.desc",
+     "Family Care", nullptr, nullptr,
+     "4.6 MB RAM",
      "Tracks screen time for LG's Family Care limits. Unnecessary unless Family Care is set up.", false},
     {"voiceconductor", "voiceconductor", nullptr,
-     "srv.service.voiceconductor", "LG Voice Assistant", "voiceconductor.service", nullptr,
-     nullptr, "",
-     "srv.service.voiceconductor.desc",
+     "LG Voice Assistant", "voiceconductor.service", nullptr,
+     "",
      "LG's voice assistant: the AI button, voice search and the microphone.", true}
 };
 
-std::string rooted(const std::string &root, const std::string &absolute) {
-    if (root.empty() || root == "/") return absolute;
-    size_t end = root.size();
-    while (end > 1 && root[end - 1] == '/') --end;
-    return root.substr(0, end) + absolute;
-}
-
-bool exists(const std::string &path) {
-    return access(path.c_str(), F_OK) == 0;
-}
-
 std::string dataPath(const std::string &dataRoot, const std::string &name) {
     return (dataRoot.empty() ? "/var/lib/cleantv" : dataRoot) + "/" + name;
-}
-
-std::string directoryOf(const std::string &path) {
-    const size_t slash = path.find_last_of('/');
-    if (slash == std::string::npos) return ".";
-    if (slash == 0) return "/";
-    return path.substr(0, slash);
-}
-
-bool ensureDirectory(const std::string &path, std::string *error) {
-    struct stat info = {};
-    if (stat(path.c_str(), &info) == 0) {
-        if (S_ISDIR(info.st_mode)) return true;
-        if (error) *error = path + " is not a directory";
-        return false;
-    }
-    if (errno != ENOENT) {
-        if (error) *error = "could not inspect " + path;
-        return false;
-    }
-    const std::string parent = directoryOf(path);
-    if (parent != path && !ensureDirectory(parent, error)) return false;
-    if (mkdir(path.c_str(), 0755) == 0 || errno == EEXIST) return true;
-    if (error) *error = "could not create " + path;
-    return false;
-}
-
-bool writeAtomic(const std::string &path, const std::string &contents, mode_t mode,
-                 std::string *error) {
-    if (!ensureDirectory(directoryOf(path), error)) return false;
-    std::string pattern = path + ".tmp.XXXXXX";
-    std::vector<char> temporaryName(pattern.begin(), pattern.end());
-    temporaryName.push_back('\0');
-    const int fd = mkstemp(temporaryName.data());
-    if (fd < 0) {
-        if (error) *error = "could not create temporary file for " + path;
-        return false;
-    }
-    const std::string temporary(temporaryName.data());
-    bool ok = fchmod(fd, mode) == 0;
-    size_t offset = 0;
-    while (ok && offset < contents.size()) {
-        const ssize_t count = write(fd, contents.data() + offset, contents.size() - offset);
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) {
-            ok = false;
-            break;
-        }
-        offset += static_cast<size_t>(count);
-    }
-    if (ok && fsync(fd) != 0) ok = false;
-    if (close(fd) != 0) ok = false;
-    if (!ok || rename(temporary.c_str(), path.c_str()) != 0) {
-        const int saved = errno;
-        unlink(temporary.c_str());
-        if (error) *error = "could not atomically write " + path + ": " +
-                            std::strerror(saved);
-        return false;
-    }
-    const int directory = open(directoryOf(path).c_str(), O_RDONLY | O_DIRECTORY);
-    if (directory >= 0) {
-        (void)fsync(directory);
-        close(directory);
-    }
-    return true;
-}
-
-bool readText(const std::string &path, std::string &contents) {
-    std::ifstream input(path.c_str(), std::ios::in | std::ios::binary);
-    if (!input) return false;
-    std::ostringstream buffer;
-    buffer << input.rdbuf();
-    if (input.bad()) return false;
-    contents = buffer.str();
-    return true;
 }
 
 bool systemctlAvailable(const std::string &root) {
@@ -285,7 +179,7 @@ std::vector<std::string> itemPrograms(const CatalogItem &item,
         for (const char *directory : directories) {
             std::string contents;
             const std::string unitPath = rooted(root, std::string(directory) + item.unit);
-            if (!readText(unitPath, contents)) continue;
+            if (readFile(unitPath, contents) != ReadStatus::Ok) continue;
             std::istringstream lines(contents);
             std::string line;
             while (std::getline(lines, line)) {
@@ -317,11 +211,6 @@ bool numeric(const std::string &name) {
         [](unsigned char c) { return std::isdigit(c) != 0; });
 }
 
-std::string basename(const std::string &path) {
-    const size_t slash = path.find_last_of('/');
-    return path.substr(slash == std::string::npos ? 0 : slash + 1);
-}
-
 std::string readNullSeparated(const std::string &path, std::vector<std::string> &values) {
     std::ifstream input(path.c_str(), std::ios::in | std::ios::binary);
     if (!input) return std::string();
@@ -351,14 +240,14 @@ std::map<std::string, bool> runningPrograms(const std::string &procRoot) {
         const ssize_t length = readlink(path.c_str(), executable, sizeof(executable) - 1);
         if (length <= 0) continue;
         executable[length] = '\0';
-        std::string name = basename(executable);
+        std::string name = fileNameOf(executable);
         if (name == "iotjs") {
             std::vector<std::string> arguments;
             readNullSeparated(procRoot + "/" + pid + "/cmdline", arguments);
             if (arguments.size() > 1) {
                 const size_t slash = arguments[1].find_last_of('/');
                 if (slash != std::string::npos)
-                    name = basename(arguments[1].substr(0, slash));
+                    name = fileNameOf(arguments[1].substr(0, slash));
             }
         }
         running[name] = true;
@@ -415,18 +304,6 @@ bool backgroundServiceInfo(const std::string &id, const std::string &systemRoot,
     return true;
 }
 
-bool backgroundHiddenServiceInfo(const std::string &id,
-                                 const std::string &systemRoot,
-                                 BackgroundServiceInfo &info) {
-    if (!backgroundHiddenServiceDefinition(id, info)) return false;
-    const CatalogItem *item = findItem(id);
-    if (!item) return false;
-    const bool hasSystemctl = systemctlAvailable(systemRoot);
-    const bool hasInitctl = initctlAvailable(systemRoot);
-    if (!serviceExists(*item, systemRoot, hasSystemctl, hasInitctl)) return false;
-    return true;
-}
-
 bool backgroundHiddenServiceDefinition(const std::string &id,
                                        BackgroundServiceInfo &info) {
     const CatalogItem *item = findItem(id);
@@ -437,12 +314,6 @@ bool backgroundHiddenServiceDefinition(const std::string &id,
     if (item->unit) info.unit = item->unit;
     if (item->upstart) info.upstart = item->upstart;
     return true;
-}
-
-bool backgroundHiddenServiceAvailable(const std::string &id,
-                                      const std::string &systemRoot) {
-    BackgroundServiceInfo info;
-    return backgroundHiddenServiceInfo(id, systemRoot, info);
 }
 
 std::vector<std::string> backgroundServicePrograms(
@@ -468,14 +339,14 @@ std::vector<int> backgroundServiceProcessIds(const std::string &id,
                                         sizeof(executable) - 1);
         if (length <= 0) continue;
         executable[length] = '\0';
-        std::string name = basename(executable);
+        std::string name = fileNameOf(executable);
         if (name == "iotjs") {
             std::vector<std::string> arguments;
             (void)readNullSeparated(procRoot + "/" + pid + "/cmdline", arguments);
             if (arguments.size() > 1) {
                 const size_t slash = arguments[1].find_last_of('/');
                 if (slash != std::string::npos)
-                    name = basename(arguments[1].substr(0, slash));
+                    name = fileNameOf(arguments[1].substr(0, slash));
             }
         }
         if (name == item->bin) result.push_back(std::atoi(pid.c_str()));
@@ -490,7 +361,7 @@ std::string backgroundServiceStubPath(const std::string &dataRoot, bool javascri
 
 bool backgroundServiceStubbed(const std::string &procRoot, const std::string &path) {
     std::string mounts;
-    return readText(procRoot + "/mounts", mounts) &&
+    return readFile(procRoot + "/mounts", mounts) == ReadStatus::Ok &&
            mounts.find(" " + path + " ") != std::string::npos;
 }
 
@@ -505,7 +376,7 @@ bool readDisabledBackgroundServices(const std::string &dataRoot,
         return false;
     }
     std::string contents;
-    if (!readText(path, contents)) {
+    if (readFile(path, contents) != ReadStatus::Ok) {
         if (error) *error = "could not read " + path;
         return false;
     }
@@ -542,8 +413,8 @@ bool setBackgroundServiceDisabled(const std::string &dataRoot, const std::string
     if (!disabled && found != disabledServices.end()) disabledServices.erase(found);
     Json value = Json::array();
     for (const std::string &entry : disabledServices) value.add(Json::text(entry));
-    return writeAtomic(dataPath(dataRoot, "disabled_services.json"), value.dump() + "\n",
-                       0644, error);
+    return writeAtomic(dataPath(dataRoot, "disabled_services.json"), value.dump() + "\n", error,
+                       WriteOptions(0644, 0755));
 }
 
 bool syncBackgroundServiceBootScript(const std::string &systemRoot,
@@ -614,8 +485,8 @@ bool syncBackgroundServiceBootScript(const std::string &systemRoot,
     std::string script;
     for (const std::string &line : lines) script += line + "\n";
     std::string existing;
-    if (readText(path, existing) && existing == script) return true;
-    return writeAtomic(path, script, 0755, error);
+    if (readFile(path, existing) == ReadStatus::Ok && existing == script) return true;
+    return writeAtomic(path, script, error, WriteOptions(0755, 0755));
 }
 
 Json backgroundServicesStatus(const std::string &systemRoot,
@@ -641,10 +512,9 @@ Json backgroundServicesStatus(const std::string &systemRoot,
             continue;
         Json row = Json::object();
         row.set("id", Json::text(item.id));
-        row.set("title", Json::text(say::msg(item.titleKey, item.title)));
-        row.set("badge", Json::text(item.badgeKey ? say::msg(item.badgeKey, item.badge)
-                                                  : std::string(item.badge)));
-        row.set("desc", Json::text(say::msg(item.descriptionKey, item.description)));
+        row.set("title", Json::text(item.title));
+        row.set("badge", Json::text(item.badge));
+        row.set("desc", Json::text(item.description));
         if (item.unit) row.set("unit", Json::text(item.unit));
         else if (item.upstart) row.set("unit", Json::text(item.upstart));
         else row.set("unit", Json());  // null, as the server lists a service with neither

@@ -39,7 +39,7 @@ Json fullCapabilities() {
         "\"emmcWearPresent\":true,\"hasLightSensor\":true,\"hasRemoteButtons\":true,"
         "\"hdmiSeen\":{\"phy_mode\":true,\"chroma\":true,\"hdcp\":true,"
         "\"allm\":true,\"vrr\":true},\"hasGpuClock\":true,"
-        "\"watchHistory\":true,\"isOled\":true}");
+        "\"isOled\":true}");
 }
 }
 
@@ -69,11 +69,11 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    check(haDiscoveryTemplates().size() == 70,
+    check(haDiscoveryTemplates().size() == 68,
           "discovery templates do not cover all current entities");
-    check(baseline.publish.size() == 70,
+    check(baseline.publish.size() == 68,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear.size() == 57,
+    check(baseline.clear.size() == 59,
           "baseline discovery batch did not clear every retired entity");
     check(baseline.clear[6] == "homeassistant/button/lg_tv/power_on/config" &&
               baseline.clear[7] == "homeassistant/button/lg_tv/power_off/config",
@@ -92,36 +92,18 @@ int main(int argc, char **argv) {
               "\"default_entity_id\":\"sensor.lg_tv_system_health\"") !=
               std::string::npos,
           "default entity id is missing from the native discovery payload");
-    struct Published { std::string topic; std::string payload; bool retained; };
-    std::vector<Published> messages;
-    check(publishHaDiscoveryBatch(baseline,
-              [&messages](const std::string &topic, const std::string &payload,
-                          bool retained) {
-                  messages.push_back({topic, payload, retained});
-                  return true;
-              }),
-          "valid discovery batch was rejected");
-    check(messages.size() == baseline.clear.size() + baseline.publish.size(),
-          "discovery publisher dropped a clear or config message");
-    check(messages.front().payload.empty() && messages.front().retained,
-          "retired discovery topics must be cleared with retained empty payloads");
-    check(messages[baseline.clear.size()].payload == baseline.publish.front().payload &&
-              messages[baseline.clear.size()].retained,
-          "discovery configs must publish retained after cleanup messages");
 
     HaDiscoveryOptions custom;
     custom.topicPrefix = "livingroom";
     custom.discoveryPrefix = "ha";
     custom.deviceId = "living_room";
-    custom.allowPower = false;
-    custom.piccap = false;
     custom.applyCapabilities = true;
     custom.capabilities = fullCapabilities();
     custom.device = Json::parse(
         "{\"name\":\"Living Room\",\"model\":\"OLED C2\","
         "\"manufacturer\":\"LG\",\"sw_version\":\"webOS 9\"}");
     const HaDiscoveryBatch filtered = buildHaDiscoveryBatch(custom);
-    check(filtered.publish.size() == 67,
+    check(filtered.publish.size() == 68,
           "capability and user configuration filters changed the entity set");
     check(filtered.publish.front().topic == "ha/sensor/living_room/system_health/config",
           "custom discovery prefix or device id was not applied");
@@ -130,7 +112,7 @@ int main(int argc, char **argv) {
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 60,
+    check(filtered.clear.size() == 59,
           "withheld and retired discovery topics were not scheduled for cleanup");
     // The Input select: connected inputs by the TV's names, Live TV, the apps
     // to watch with (no LG utilities, cleanTV or Homebrew Channel), Home; each once.

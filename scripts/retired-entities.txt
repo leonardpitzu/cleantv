@@ -56,3 +56,5 @@ binary_sensor.hdmi_vrr  folded into the attributes of sensor.video_signal (1.1.0
 binary_sensor.oled_asbl_dimmer  folded into the attributes of sensor.display_health (1.1.0)
 select.app  merged into select.input, one list of inputs and apps (1.2.0)
 select.input_source  merged into select.input, one list of inputs and apps (1.2.0)
+switch.piccap  removed: PicCap support dropped (1.5.0)
+sensor.watch_time  removed: the watch history dropped (1.5.0)

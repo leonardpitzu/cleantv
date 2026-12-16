@@ -1,4 +1,5 @@
 #include "daemon/services_keeper.hpp"
+#include "core/files.hpp"
 #include <algorithm>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -9,10 +10,6 @@ namespace {
 
 // Ids an earlier release switched off that this one has no use for.
 const char *const kRetired[] = {"tvdataexchanger", "alwaysready"};
-
-std::string rooted(const std::string &root, const std::string &absolute) {
-    return root == "/" || root.empty() ? absolute : root + absolute;
-}
 
 } // namespace
 

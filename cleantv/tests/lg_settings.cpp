@@ -9,59 +9,25 @@ using cleantv::Json;
 using namespace cleantv::service;
 
 namespace {
-Json row(const Json &response, const std::string &id) {
-    for (const Json &candidate : response["rows"].items())
+Json row(const Json &rows, const std::string &id) {
+    for (const Json &candidate : rows.items())
         if (candidate["id"].string() == id) return candidate;
     return Json();
 }
 
-std::vector<std::string> ids(const Json &response) {
+std::vector<std::string> ids(const Json &rows) {
     std::vector<std::string> out;
-    for (const Json &candidate : response["rows"].items()) out.push_back(candidate["id"].string());
+    for (const Json &candidate : rows.items()) out.push_back(candidate["id"].string());
     return out;
-}
-
-bool has(const std::vector<std::string> &list, const std::string &id) {
-    for (const std::string &candidate : list)
-        if (candidate == id) return true;
-    return false;
 }
 
 Json response(const std::vector<std::string> &sections, const char *settings,
               const char *descriptions = "{}") {
-    return lgSettingsResponse(sections, Json::parse(settings), Json::parse(descriptions),
-                              Json::object(), Json::object());
+    return lgSettingsRows(sections, Json::parse(settings), Json::parse(descriptions), Json::object());
 }
 } // namespace
 
 int main() {
-    // 0. The screen saver's start time: LG's four values only, and a row only on a TV that reports it.
-    {
-        assert((lgSettingsCategories({"screensaver"}) == std::vector<std::string>{"option"}));
-        assert((lgSettingsKeys("option", {"screensaver"}) == std::vector<std::string>{"screenSaverTimer"}));
-        assert(ids(response({"screensaver"}, R"({"option":{}})")).empty());
-        const Json r = response({"screensaver"}, R"({"option":{"screenSaverTimer":"10"}})");
-        assert((ids(r) == std::vector<std::string>{"screenSaverTimer"}));
-        assert(row(r, "screenSaverTimer")["value"].string() == "10" && row(r, "screenSaverTimer")["choices"].size() == 4);
-        const LgSettingWrite twenty = lgSettingWrite(Json::parse(R"({"id":"screenSaverTimer","value":"20"})"));
-        assert(twenty.valid && twenty.category == "option" && twenty.key == "screenSaverTimer" &&
-               twenty.storedValue.string() == "20");
-        // Any other time, such as 2 or 4, stops the screen saver coming at all on a C5.
-        assert(!lgSettingWrite(Json::parse(R"({"id":"screenSaverTimer","value":"1"})")).valid);
-        assert(!lgSettingWrite(Json::parse(R"({"id":"screenSaverTimer","value":"2"})")).valid);
-        assert(!lgSettingWrite(Json::parse(R"({"id":"screenSaverTimer","value":"4"})")).valid);
-        assert(shortScreenSaverMinutes(Json::numeric(1)) == 1);
-        assert(shortScreenSaverMinutes(Json::text("2")) == 2);
-        assert(shortScreenSaverMinutes(Json::flag(true)) == 0);
-        assert(shortScreenSaverMinutes(Json::numeric(2.1)) == 0);
-        const Json rows = withShortScreenSaverChoices(r["rows"], 2);
-        assert(rows[0]["value"].string() == "2");
-        const Json choices = rows[0]["choices"];
-        std::vector<std::string> values;
-        for (const Json &choice : choices.items()) values.push_back(choice["value"].string());
-        assert((values == std::vector<std::string>{"1", "2", "3", "10", "20", "30"}));
-        assert(withShortScreenSaverChoices(Json::array(), 1).size() == 0);
-    }
     // 1. Only the rows the TV has come back, one read per category of the section.
     // A B8-like TV: no screen saver ads, no smart tips, no Content Recommendation.
     {
@@ -83,7 +49,6 @@ int main() {
         assert(write.handled && write.valid);
         assert(write.category == "general" && write.key == "homePromotion");
         assert(write.storedValue.string() == "off");
-        assert(!write.greyable);
     }
 
     // 3. Choices and numbers take only their own values, and the TV's own keys.
@@ -141,31 +106,6 @@ int main() {
         assert(out["value"].string() == "wisa_speaker");
     }
 
-    // A per-port row gives way where the TV has the one setting, and a setting
-    // the TV has greyed out comes back marked so.
-    {
-        const Json r = response({"hdmi"},
-            R"({"other":{"uhdDeepColor":"off","uhdDeepColorHDMI1":"off"}})",
-            R"({"other":[{"key":"uhdDeepColor","values":{"arrayExt":[{"value":"off"},{"value":"4k"}]},"ui":{"active":false}}]})");
-        assert(has(ids(r), "deepColor"));
-        assert(!has(ids(r), "deepColorHDMI1"));
-        assert(row(r, "deepColor")["active"].isBoolean() && !row(r, "deepColor")["active"].boolean());
-
-        const Json port = response({"hdmi"}, R"({"other":{"uhdDeepColorHDMI1":"on"}})");
-        assert((ids(port) == std::vector<std::string>{"deepColorHDMI1"}));
-        assert(!row(port, "deepColorHDMI1")["active"].valid());
-        assert(row(port, "deepColorHDMI1")["port"].number() == 1);
-    }
-
-    // A greyed-out setting is not written although the TV would store it: the
-    // write says which rows the caller must check against the description.
-    {
-        const LgSettingWrite format = lgSettingWrite(Json::parse(R"({"id":"audioFormatHDMI1","value":"pcm"})"));
-        assert(format.valid && format.greyable && format.key == "inputAudioFormatHDMI1");
-        assert(lgSettingWrite(Json::parse(R"({"id":"deepColorHDMI2","on":true})")).greyable);
-        assert(!lgSettingWrite(Json::parse(R"({"id":"soundOutput","value":"tv_speaker"})")).greyable);
-    }
-
     // 5. Only rows in the table can be written.
     {
         assert(!lgSettingWrite(Json::parse(R"({"id":"systemPin","on":true})")).handled);
@@ -181,33 +121,18 @@ int main() {
                    cleantv::names::soundOutput(choice["value"].string())["display"].string());
     }
 
-    // A backup value is checked against the row the TV reports now.
-    {
-        const Json current = Json::parse(R"({"choices":[{"value":"standard"},{"value":"movie"}]})");
-        assert(lgSettingsRestoreWrite("soundMode", Json::text("movie"), current).valid);
-        assert(!lgSettingsRestoreWrite("soundMode", Json::text("news"), current).valid);
-        assert(!lgSettingsRestoreWrite("soundMode", Json::text("movie"), Json()).valid);
-        assert(lgSettingsRestoreWrite("homePromotion", Json::flag(true), Json::object()).storedValue.string() == "on");
-        assert(!lgSettingsRestoreWrite("homePromotion", Json::text("on"), Json::object()).valid);
-        assert(!lgSettingsRestoreWrite("systemPin", Json::flag(true), Json::object()).handled);
-        const Json range = Json::parse(R"({"min":-10,"max":10})");
-        assert(lgSettingsRestoreWrite("audioBalance", Json::numeric(-5), range).storedValue.string() == "-5");
-        assert(!lgSettingsRestoreWrite("audioBalance", Json::numeric(11), range).valid);
-    }
-
     // A B3 on its speaker: the stored soundOutput is the last HDMI ARC pick, the dimension is the output in use.
     {
-        const Json r = lgSettingsResponse(
+        const Json r = lgSettingsRows(
             {"sound"},
             Json::parse(R"({"sound":{"soundOutput":"external_arc","soundMode":"movie"}})"), Json::parse("{}"),
-            Json::parse(R"({"sound":{"audioInput":"hdmi1","soundMode":"movie","soundOutput":"tv_speaker"}})"),
-            Json::object());
+            Json::parse(R"({"sound":{"audioInput":"hdmi1","soundMode":"movie","soundOutput":"tv_speaker"}})"));
         assert(row(r, "soundOutput")["value"].string() == "tv_speaker");
         assert(row(r, "soundMode")["value"].string() == "movie");
         // A key the dimension does not name keeps the stored value.
-        const Json other = lgSettingsResponse(
+        const Json other = lgSettingsRows(
             {"sound"}, Json::parse(R"({"sound":{"soundOutput":"external_arc"}})"), Json::parse("{}"),
-            Json::parse(R"({"sound":{"audioInput":"hdmi1"}})"), Json::object());
+            Json::parse(R"({"sound":{"audioInput":"hdmi1"}})"));
         assert(row(other, "soundOutput")["value"].string() == "external_arc");
     }
 
@@ -220,8 +145,6 @@ int main() {
             assert(write.valid);
             assert(write.storedValue.dump() == (std::string(id) == "audioBalance" ? "-5" : "11"));
         }
-        const Json current = Json::parse(R"({"min":0,"max":20})");
-        assert(lgSettingsRestoreWrite("blackStabilizer", Json::numeric(7), current).storedValue.dump() == "7");
     }
 
     // What the TV may upload to LG: stored as true or false, read from the `option` category, and
@@ -249,7 +172,7 @@ int main() {
         const LgSettingWrite off = lgSettingWrite(Json::parse(R"({"id":"dbgLogUpload","on":false})"));
         assert(off.handled && off.valid && off.category == "option" && off.key == "dbgLogUpload");
         assert(off.storedValue.isBoolean() && !off.storedValue.boolean());
-        assert(off.holdsOff && !off.switchedOn && !off.greyable);
+        assert(off.holdsOff && !off.switchedOn);
         const LgSettingWrite on = lgSettingWrite(Json::parse(R"({"id":"faultLogUpload","on":true})"));
         assert(on.valid && on.storedValue.isBoolean() && on.storedValue.boolean());
         assert(on.holdsOff && on.switchedOn);
@@ -263,20 +186,7 @@ int main() {
                held.off.isBoolean() && !held.off.boolean());
         assert(lgHeldSetting("faultLogUpload", held));
         assert(!lgHeldSetting("homePromotion", held) && !lgHeldSetting("systemPin", held));
-
-        // A backup carries them as booleans too, and is written as the TV stores them.
-        const LgSettingWrite restored = lgSettingsRestoreWrite("dbgLogUpload", Json::flag(false), Json::object());
-        assert(restored.valid && restored.storedValue.isBoolean() && !restored.storedValue.boolean() &&
-               restored.holdsOff);
     }
 
-    // The input names the HDMI rows are shown under.
-    {
-        const Json inputs = lgSettingsInputNames(Json::parse(
-            R"([{"id":"HDMI_1","label":"Console"},{"id":"HDMI_2"},{"id":"AV_1","label":"x"}])"));
-        assert(inputs["hdmi1"].string() == "Console");
-        assert(inputs["hdmi2"].isString() && !inputs["hdmi2"].string().empty());
-        assert(inputs.keys().size() == 2);
-    }
     return 0;
 }

@@ -1,4 +1,6 @@
 #include "service/oled_care.hpp"
+#include "core/files.hpp"
+#include "core/text.hpp"
 #include "domain/names.hpp"
 #include "service/kernel_files.hpp"
 #include <algorithm>
@@ -15,37 +17,6 @@ const char *kPanelTypeMarker = "/var/luna/preferences/paneltype_oled";
 const char *kPanelRecords[] = {
     "/mnt/lg/cmn_data/pnwash/autoOffRsLastTime",
     "/mnt/lg/cmn_data/pnwash/autoOffRsTime"};
-
-std::string rootedPath(const std::string &root, const std::string &path) {
-    if (root.empty() || root == "/")
-        return path;
-    size_t end = root.size();
-    while (end > 1 && root[end - 1] == '/')
-        --end;
-    return root.substr(0, end) + path;
-}
-
-bool exists(const std::string &path) {
-    struct stat status;
-    return ::stat(path.c_str(), &status) == 0;
-}
-
-std::string trim(const std::string &value) {
-    size_t first = 0;
-    size_t last = value.size();
-    while (first < last && std::isspace(static_cast<unsigned char>(value[first])))
-        ++first;
-    while (last > first && std::isspace(static_cast<unsigned char>(value[last - 1])))
-        --last;
-    return value.substr(first, last - first);
-}
-
-std::string readTrimmed(const std::string &root, const std::string &path) {
-    std::string value;
-    if (!readKernelFile(rootedPath(root, path), value))
-        return std::string();
-    return trim(value);
-}
 
 bool parseIntPrefix(const Json &value, double &number) {
     std::string text;
@@ -85,32 +56,6 @@ double roundOneDecimal(double value) {
     return std::floor(value * 10.0 + 0.5) / 10.0;
 }
 
-Json protectionValue(const Json &live, const char *key, bool fallbackAvailable,
-                     bool fallbackValue) {
-    if (live.isObject()) {
-        const Json value = live[key];
-        return value.isBoolean() ? value : Json();
-    }
-    return fallbackAvailable ? Json::flag(fallbackValue) : Json();
-}
-
-void setUnavailableFields(Json &response) {
-    response.set("gsr", Json());
-    response.set("tpc", Json());
-    response.set("gsrStressCount", Json());
-    response.set("screenShift", Json());
-    response.set("logoDimming", Json());
-    response.set("panelHours", Json());
-    response.set("hoursUntilComp", Json());
-    response.set("compInterval", Json::numeric(4));
-    response.set("hoursUntilRefresher", Json());
-    response.set("refresherInterval", Json::numeric(2000));
-    response.set("compStatus", Json());
-    response.set("refresherStatus", Json());
-    response.set("compCycles", Json());
-    response.set("refresherCycles", Json());
-    response.set("failureAlerts", Json());
-}
 } // namespace
 
 bool oledModel(const std::string &model) {
@@ -122,177 +67,14 @@ bool oledModel(const std::string &model) {
 }
 
 bool hasOledPanelTypeMarker(const std::string &systemRoot) {
-    return exists(rootedPath(systemRoot, kPanelTypeMarker));
+    return exists(rooted(systemRoot, kPanelTypeMarker));
 }
 
 bool hasOledPanelRecords(const std::string &systemRoot) {
     for (const char *record : kPanelRecords)
-        if (exists(rootedPath(systemRoot, record)))
+        if (exists(rooted(systemRoot, record)))
             return true;
     return false;
-}
-
-Json oledCareResponse(const OledCareSources &sources) {
-    Json response = Json::object();
-    response.set("ok", Json::flag(true));
-    response.set("isOled", Json::flag(sources.isOled));
-    response.set("available", Json::flag(sources.isOled));
-    response.set("serviceControls", Json::flag(sources.serviceControls));
-    response.set("writable", Json::flag(sources.writable));
-    if (!sources.isOled) {
-        setUnavailableFields(response);
-        return response;
-    }
-
-    const std::string root = sources.systemRoot.empty() ? "/" : sources.systemRoot;
-    double usageUnits = 0;
-    bool hasUsageUnits = parseIntPrefix(sources.systemProperties["panelUsageTime"],
-                                        usageUnits);
-    double lastCompUnits = 0;
-    bool hasLastCompUnits = parseIntPrefix(
-        sources.systemProperties["lastCompensationTimestamp"], lastCompUnits);
-    if (!hasUsageUnits) {
-        double fallbackUsage = 0;
-        if (parseIntPrefix(sources.panelController["panelUsageTime"], fallbackUsage)) {
-            usageUnits = fallbackUsage;
-            hasUsageUnits = true;
-        }
-    }
-
-    const std::string refresherLastRaw =
-        readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoPnwashTime").empty()
-            ? readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoJbLastTime")
-            : readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoPnwashTime");
-    double lastRefresher = 0;
-    if (!refresherLastRaw.empty()) {
-        double parsed = 0;
-        if (parseFloatPrefix(refresherLastRaw, parsed))
-            lastRefresher = std::trunc(parsed);
-    }
-
-    const std::string lastCompRaw =
-        readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoOffRsTime").empty()
-            ? readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoOffRsLastTime")
-            : readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoOffRsTime");
-    double fsLastCompHours = 0;
-    const bool hasFileCompHours = !lastCompRaw.empty() &&
-        parseFloatPrefix(lastCompRaw, fsLastCompHours);
-    if (hasFileCompHours)
-        fsLastCompHours = std::trunc(fsLastCompHours);
-    if (!hasUsageUnits && hasFileCompHours) {
-        usageUnits = fsLastCompHours * 6.0;
-        hasUsageUnits = true;
-    }
-
-    const std::string intervalUnitsRaw = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/autoOffRsIntervalHomeMode");
-    double compInterval = 4;
-    if (!intervalUnitsRaw.empty()) {
-        double units = 0;
-        if (parseFloatPrefix(intervalUnitsRaw, units)) {
-            units = std::trunc(units);
-            if (units <= 0)
-                units = 24;
-            compInterval = roundOneDecimal(units * 10.0 / 60.0);
-        }
-    } else {
-        const std::string intervalHoursRaw = readTrimmed(
-            root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval");
-        double hours = 4;
-        if (!intervalHoursRaw.empty() && !parseFloatPrefix(intervalHoursRaw, hours))
-            hours = 4;
-        if (hours <= 0)
-            hours = 4;
-        compInterval = hours;
-    }
-    if (compInterval < 0.5 || compInterval > 24)
-        compInterval = 4;
-
-    const std::string refresherIntervalRaw = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/autoJbInterval");
-    double refresherInterval = 2000;
-    if (!refresherIntervalRaw.empty() &&
-        parseFloatPrefix(refresherIntervalRaw, refresherInterval))
-        refresherInterval = std::trunc(refresherInterval);
-    if (refresherInterval <= 0)
-        refresherInterval = 2000;
-
-    const double panelHours = hasUsageUnits ? std::floor(usageUnits / 6.0) : 0;
-    const double panelHoursExact = hasUsageUnits
-        ? roundOneDecimal(usageUnits / 6.0) : 0;
-    double lastCompHours = 0;
-    double hoursSinceComp = 0;
-    if (hasLastCompUnits) {
-        lastCompHours = roundOneDecimal(lastCompUnits / 6.0);
-        hoursSinceComp = hasUsageUnits
-            ? roundOneDecimal((usageUnits - lastCompUnits) / 6.0) : 0;
-    } else if (hasFileCompHours) {
-        lastCompHours = fsLastCompHours;
-        hoursSinceComp = panelHoursExact && lastCompHours
-            ? std::max(0.0, roundOneDecimal(panelHoursExact - lastCompHours)) : 0;
-    }
-    const double hoursUntilComp = std::max(
-        0.0, roundOneDecimal(compInterval - hoursSinceComp));
-    const double hoursSinceRefresher = panelHours && lastRefresher
-        ? std::max(0.0, panelHours - lastRefresher) : 0;
-    const double hoursUntilRefresher = std::max(
-        0.0, refresherInterval - hoursSinceRefresher);
-
-    const std::string offRsCountRaw = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/completedOffRsCount");
-    const std::string jbCountRaw = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/completedJbCount");
-    const std::string failCountRaw = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/failAlertCount");
-    const bool tpcOff = exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/tpcOff"));
-    const bool gsrOff = exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/gsrOff"));
-    const std::string socTpc = readTrimmed(
-        root, "/mnt/lg/cmn_data/pnwash/socTpcStatus");
-    const bool hasTpcMonitoring = tpcOff || !socTpc.empty() || exists(rootedPath(
-        root, "/mnt/lg/cmn_data/pnwash/socTpcStatus")) || exists(
-        rootedPath(root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval"));
-    const bool hasAsblStatus = hasTpcMonitoring;
-    const bool asblActive = !tpcOff;
-    const bool hasGsrStatus = hasTpcMonitoring;
-    const bool gsrActive = !gsrOff;
-
-    const std::string state = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/state");
-    const std::string jobScope = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/jobScope");
-    const bool running = (!state.empty() && state[0] == '2') || jobScope == "1";
-    const Json comp = names::compensationStatus(running);
-    const std::string displayStatus = sources.displayStatus["status"].isString()
-        ? sources.displayStatus["status"].string() : "schedule";
-    const Json live = sources.liveProtections;
-
-    response.set("gsr", protectionValue(live, "gsr", hasGsrStatus, gsrActive));
-    response.set("tpc", protectionValue(live, "tpc", hasAsblStatus, asblActive));
-    response.set("gsrStressCount", live.isObject() &&
-                    live["gsrStressCount"].isNumber()
-                        ? live["gsrStressCount"] : Json());
-    const Json screenShift = sources.pictureSettings["screenShift"];
-    const Json logoDimming = sources.pictureSettings["logoLuminanceAdjust"];
-    response.set("screenShift", screenShift.isString() && !screenShift.string().empty()
-        ? screenShift : Json::text("off"));
-    response.set("logoDimming", logoDimming.isString() && !logoDimming.string().empty()
-        ? logoDimming : Json::text("off"));
-    response.set("panelHours", Json::numeric(panelHours));
-    response.set("hoursUntilComp", Json::numeric(hoursUntilComp));
-    response.set("compInterval", Json::numeric(compInterval));
-    response.set("hoursUntilRefresher", Json::numeric(hoursUntilRefresher));
-    response.set("refresherInterval", Json::numeric(refresherInterval));
-    response.set("compStatus", Json::text(comp["display"].string()));
-    response.set("refresherStatus", Json::text(names::refresherStatus(displayStatus)));
-
-    double cycles = 0;
-    response.set("compCycles", parseFloatPrefix(offRsCountRaw, cycles)
-        ? Json::numeric(std::trunc(cycles)) : Json());
-    cycles = 0;
-    response.set("refresherCycles", parseFloatPrefix(jbCountRaw, cycles)
-        ? Json::numeric(std::trunc(cycles)) : Json());
-    cycles = 0;
-    response.set("failureAlerts", parseFloatPrefix(failCountRaw, cycles)
-        ? Json::numeric(std::trunc(cycles)) : Json());
-    return response;
 }
 
 Json oledStatsObject(const OledCareSources &sources) {
@@ -311,8 +93,8 @@ Json oledStatsObject(const OledCareSources &sources) {
         }
     }
     const auto readFirst = [&root](const char *a, const char *b) {
-        const std::string first = readTrimmed(root, a);
-        return first.empty() ? readTrimmed(root, b) : first;
+        const std::string first = readTrimmed(rooted(root, a));
+        return first.empty() ? readTrimmed(rooted(root, b)) : first;
     };
     double lastRefresher = 0;
     {
@@ -335,7 +117,7 @@ Json oledStatsObject(const OledCareSources &sources) {
     double compInterval = 4;
     double compIntervalUnits = 24;
     {
-        const std::string unitsRaw = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoOffRsIntervalHomeMode");
+        const std::string unitsRaw = readTrimmed(rooted(root, "/mnt/lg/cmn_data/pnwash/autoOffRsIntervalHomeMode"));
         double parsed = 0;
         if (!unitsRaw.empty()) {
             double units = parseFloatPrefix(unitsRaw, parsed) ? std::trunc(parsed) : 0;
@@ -343,7 +125,7 @@ Json oledStatsObject(const OledCareSources &sources) {
             compIntervalUnits = units;
             compInterval = roundOneDecimal(units * 10.0 / 60.0);
         } else {
-            const std::string hoursRaw = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval");
+            const std::string hoursRaw = readTrimmed(rooted(root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval"));
             double hours = 4;
             if (!hoursRaw.empty() && parseFloatPrefix(hoursRaw, parsed)) hours = parsed;
             if (!(hours > 0)) hours = 4;
@@ -355,7 +137,7 @@ Json oledStatsObject(const OledCareSources &sources) {
     double refresherInterval = 2000;
     {
         double parsed = 0;
-        const std::string raw = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/autoJbInterval");
+        const std::string raw = readTrimmed(rooted(root, "/mnt/lg/cmn_data/pnwash/autoJbInterval"));
         if (!raw.empty() && parseFloatPrefix(raw, parsed)) refresherInterval = std::trunc(parsed);
         if (!(refresherInterval > 0)) refresherInterval = 2000;
     }
@@ -382,17 +164,17 @@ Json oledStatsObject(const OledCareSources &sources) {
 
     const auto count = [&root](const char *path) {
         double parsed = 0;
-        const std::string raw = readTrimmed(root, path);
+        const std::string raw = readTrimmed(rooted(root, path));
         return !raw.empty() && parseFloatPrefix(raw, parsed) ? Json::numeric(std::trunc(parsed)) : Json();
     };
-    const bool tpcOff = exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/tpcOff"));
-    const bool gsrOff = exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/gsrOff"));
-    const bool hasTpcMonitoring = tpcOff || exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/socTpcStatus")) ||
-                                  exists(rootedPath(root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval"));
+    const bool tpcOff = exists(rooted(root, "/mnt/lg/cmn_data/pnwash/tpcOff"));
+    const bool gsrOff = exists(rooted(root, "/mnt/lg/cmn_data/pnwash/gsrOff"));
+    const bool hasTpcMonitoring = tpcOff || exists(rooted(root, "/mnt/lg/cmn_data/pnwash/socTpcStatus")) ||
+                                  exists(rooted(root, "/mnt/lg/cmn_data/pnwash/autoOffRsInterval"));
     const Json asbl = hasTpcMonitoring ? Json::text(tpcOff ? "Disabled" : "Active") : Json();
     const Json gsr = hasTpcMonitoring ? Json::text(gsrOff ? "Disabled" : "Active") : Json();
-    const std::string state = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/state");
-    const std::string jobScope = readTrimmed(root, "/mnt/lg/cmn_data/pnwash/jobScope");
+    const std::string state = readTrimmed(rooted(root, "/mnt/lg/cmn_data/pnwash/state"));
+    const std::string jobScope = readTrimmed(rooted(root, "/mnt/lg/cmn_data/pnwash/jobScope"));
     const bool running = (!state.empty() && state[0] == '2') || jobScope == "1";
     const Json comp = names::compensationStatus(running);
     const std::string rawStatus = sources.displayStatus["status"].isString() &&

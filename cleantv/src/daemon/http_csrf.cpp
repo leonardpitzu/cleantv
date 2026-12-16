@@ -1,4 +1,5 @@
 #include "daemon/http_csrf.hpp"
+#include "core/text.hpp"
 #include <algorithm>
 #include <string>
 
@@ -27,14 +28,6 @@ const GuardedRoute *guardedRoute(const std::string &path) {
             return &route;
     }
     return nullptr;
-}
-
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character) {
-        return static_cast<char>(character >= 'A' && character <= 'Z' ? character + ('a' - 'A')
-                                                                      : character);
-    });
-    return value;
 }
 
 bool validContentType(ContentTypeRule rule, const std::string &header) {

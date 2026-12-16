@@ -9,5 +9,14 @@ std::string dataDirectory() {
         return configured;
     return "/var/lib/cleantv";
 }
+
+long environmentNumber(const char *name, long fallback) {
+    const char *text = std::getenv(name);
+    if (!text || !*text)
+        return fallback;
+    char *end = nullptr;
+    const long value = std::strtol(text, &end, 10);
+    return end && !*end && value >= 0 ? value : fallback;
+}
 } // namespace daemon
 } // namespace cleantv

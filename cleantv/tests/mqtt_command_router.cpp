@@ -20,12 +20,7 @@ MqttControlCommand route(const std::string &action, const std::string &payload,
 }
 
 void testSimpleCommandMappings() {
-    MqttControlCommand command = route("piccap/power", " ON ");
-    check(command.valid && command.action == "piccap" &&
-          command.payload["value"].string() == "ON",
-          "PicCap topic did not map to the native PicCap control");
-
-    command = route("rcu", "  ArrowUp  ");
+    MqttControlCommand command = route("rcu", "  ArrowUp  ");
     check(command.valid && command.action == "rcu" &&
           command.payload["value"].string() == "ArrowUp" &&
           !command.refreshTelemetry,
@@ -72,9 +67,6 @@ void testSimpleCommandMappings() {
     check(command.valid && command.payload["value"].number() == 10,
           "invalid volume did not use the legacy default");
 
-    command = route("input", " HDMI  1 \t ");
-    check(command.valid && command.payload["value"].string() == "hdmi1",
-          "input command did not lowercase and remove whitespace");
 }
 
 void testTimerAndLgSettingsMappings() {
@@ -138,21 +130,8 @@ void testOtherCommandsAndTopicBounds() {
 }
 } // namespace
 
-void testReleasesAreNotInstalledOverMqtt() {
-    // The command suffixes the router does not know are passed on to /api/control, where
-    // installRelease would start an update from a message to the broker, with no
-    // token, no admin PIN and no confirmation when none is set.
-    for (const char *suffix : {"installRelease", "installrelease", "INSTALLRELEASE"}) {
-        const MqttControlCommand command = route(suffix, "99.0.0");
-        check(!command.valid, "a release install must not be routed from MQTT");
-    }
-    check(route("setReleaseCheck", "on").valid && route("checkRelease", "").valid,
-          "the other release commands are still passed on");
-}
-
 int main() {
     try {
-        testReleasesAreNotInstalledOverMqtt();
         testSimpleCommandMappings();
         testTimerAndLgSettingsMappings();
         testOtherCommandsAndTopicBounds();

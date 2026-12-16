@@ -155,5 +155,17 @@ class LunaClient {
     std::vector<ServiceAlias> aliases_;
     std::shared_ptr<LunaBus> bus_;
 };
+
+// Starts a call through `start` and blocks the calling thread until its callback
+// runs or `wait` passes. Not for the event loop's thread, which runs the callback.
+// False when the call was not started or did not complete in time.
+bool awaitReply(const std::function<bool(LunaClient::Callback)> &start,
+                std::chrono::milliseconds wait, LunaReply &reply);
+
+// A call awaited: true when a reply object came back without an error.
+bool callAndWait(LunaClient &luna, const std::string &uri, const Json &payload,
+                 LunaReply &reply,
+                 std::chrono::milliseconds wait = std::chrono::milliseconds(5000),
+                 std::chrono::milliseconds timeout = std::chrono::milliseconds(0));
 } // namespace daemon
 } // namespace cleantv

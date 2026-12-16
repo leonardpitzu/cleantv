@@ -384,31 +384,6 @@ void testRefusedConnectionsAreDescribed() {
     }
 }
 
-// A PINGRESP replaces the connection time as the latency.
-void testPingResponseRecordsLatency() {
-    ScriptedBroker broker([](int fd, unsigned) {
-        (void)readPacket(fd);
-        sendConnack(fd);
-        const std::vector<unsigned char> ping = readPacket(fd);
-        if (packetType(ping) != 12)
-            throw std::runtime_error("the client's first packet after CONNACK was not a PINGREQ");
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        const unsigned char pong[] = {0xd0, 0x00};
-        writeAll(fd, pong, sizeof(pong));
-        drain(fd);
-    });
-    MqttClientOptions options = scriptedOptions(broker.port(), "t_lat");
-    options.keepAliveSeconds = 2;  // pings every second
-    MqttClient client(options);
-    client.setHandlers({}, {}, {}, {});
-    assert(client.start());
-    assert(eventually([&] { return client.connected() && client.latencyMilliseconds() >= 0; }, 3000));
-    assert(client.latencyMilliseconds() < 80);
-    assert(eventually([&] { return client.latencyMilliseconds() >= 80; }, 4000));
-    client.stop();
-    broker.finish();
-}
-
 // A broker that never answers a ping is dropped and the client connects again.
 void testSilentBrokerIsReconnected() {
     ScriptedBroker broker([](int fd, unsigned) {
@@ -512,7 +487,6 @@ int main() {
     assert(waitFor(condition, mutex, [&] { return connects == 1 || !error.empty(); }));
     assert(error.empty());
     assert(client.connected());
-    assert(client.latencyMilliseconds() >= 0);
     assert(!client.publish("lgtv/command/#", "invalid", false));
     assert(client.publish("lgtv/status", "online", true));
     assert(waitFor(condition, mutex, [&] { return received || !error.empty(); }));
@@ -526,7 +500,6 @@ int main() {
     assert(connects == 2);
     assert(disconnects >= 1);
     testRefusedConnectionsAreDescribed();
-    testPingResponseRecordsLatency();
     testSilentBrokerIsReconnected();
     testUnacknowledgedCloseIsForced();
     return 0;

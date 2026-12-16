@@ -26,89 +26,10 @@
   "remote": null,
   "temp": 43,
   "tempMillidegrees": 43000,
-  "temps": [
-    44,
-    45,
-    44,
-    44,
-    44,
-    45,
-    44,
-    45,
-    45,
-    44,
-    44,
-    44,
-    44,
-    44,
-    45,
-    44,
-    44,
-    45,
-    45,
-    44,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    45,
-    44,
-    41,
-    43
-  ],
   "load": 9,
   "loadPeak": 10,
   "mhz": 1008,
   "cpuHz": 1008000000,
-  "cpuTimes": {
-    "0": {
-      "user": 7998,
-      "nice": 15,
-      "system": 3876,
-      "idle": 80466,
-      "iowait": 83,
-      "irq": 0,
-      "softirq": 335,
-      "steal": 0
-    },
-    "1": {
-      "user": 7526,
-      "nice": 12,
-      "system": 3763,
-      "idle": 81275,
-      "iowait": 136,
-      "irq": 0,
-      "softirq": 22,
-      "steal": 0
-    },
-    "2": {
-      "user": 7725,
-      "nice": 17,
-      "system": 3818,
-      "idle": 80587,
-      "iowait": 101,
-      "irq": 0,
-      "softirq": 9,
-      "steal": 0
-    },
-    "3": {
-      "user": 3493,
-      "nice": 0,
-      "system": 1655,
-      "idle": 21042,
-      "iowait": 99,
-      "irq": 0,
-      "softirq": 6,
-      "steal": 0
-    }
-  },
   "cores": [
     10,
     9,
@@ -195,17 +116,8 @@
     "powerOn": false,
     "hasLogo": false
   },
-  "quickBoot": true,
   "gpuMhz": null,
   "gpuHz": null,
-  "wakeOnLan": false,
-  "deviceDetection": false,
-  "alwaysReady": false,
-  "alwaysReadyOff": {
-    "start": "01:00",
-    "end": "06:00"
-  },
-  "ssid": "Home-5G",
   "dimming": null,
   "lightSensor": null,
   "backlight": null,
@@ -282,120 +194,6 @@
       }
     ]
   },
-  "apps": [
-    {
-      "id": "amazon.alexa.view",
-      "title": "Amazon Alexa"
-    },
-    {
-      "id": "com.apple.appletv",
-      "title": "Apple TV"
-    },
-    {
-      "id": "com.webos.app.igallery",
-      "title": "Art Gallery"
-    },
-    {
-      "id": "com.disney.disneyplus-prod",
-      "title": "Disney+"
-    },
-    {
-      "id": "io.github.leonardpitzu.cleantv.dashboard",
-      "title": "cleanTV"
-    },
-    {
-      "id": "com.wbd.stream",
-      "title": "HBO Max"
-    },
-    {
-      "id": "com.webos.app.homeconnect",
-      "title": "Home Dashboard"
-    },
-    {
-      "id": "org.webosbrew.hbchannel",
-      "title": "Homebrew Channel"
-    },
-    {
-      "id": "hulu",
-      "title": "Hulu"
-    },
-    {
-      "id": "lgchannels.us",
-      "title": "LG Channels"
-    },
-    {
-      "id": "com.webos.app.discovery",
-      "title": "LG Content Store"
-    },
-    {
-      "id": "com.twin.app.gamingportal",
-      "title": "LG Gaming Portal"
-    },
-    {
-      "id": "epoxyaisports",
-      "title": "LG Sports Playbook"
-    },
-    {
-      "id": "webos.day",
-      "title": "LG Streaming Week"
-    },
-    {
-      "id": "com.webos.app.music",
-      "title": "Music"
-    },
-    {
-      "id": "netflix",
-      "title": "Netflix"
-    },
-    {
-      "id": "com.peacock.tv",
-      "title": "Peacock"
-    },
-    {
-      "id": "com.webos.app.photovideo",
-      "title": "Photo & Video"
-    },
-    {
-      "id": "com.plutotv.app",
-      "title": "Pluto TV"
-    },
-    {
-      "id": "amazon",
-      "title": "Prime Video"
-    },
-    {
-      "id": "com.webos.app.roomconnect",
-      "title": "Room to Room Share"
-    },
-    {
-      "id": "com.lgshop.app",
-      "title": "ShopTime"
-    },
-    {
-      "id": "com.movenetworks.app.sling-tv-sling-production",
-      "title": "Sling TV"
-    },
-    {
-      "id": "com.webos.app.sportsteamsettings",
-      "title": "Sports Alert"
-    },
-    {
-      "id": "com.tubitv.ott.tubi",
-      "title": "Tubi: Free Movies & TV"
-    },
-    {
-      "id": "com.webos.app.browser",
-      "title": "Web Browser"
-    },
-    {
-      "id": "com.volley.lgshell",
-      "title": "Weekend Games - Song Quiz, Jeopardy! and CoComelon"
-    },
-    {
-      "id": "youtube.leanback.v4",
-      "title": "YouTube"
-    }
-  ],
   "privacy": {
     "adblock": {
       "enabled": false,

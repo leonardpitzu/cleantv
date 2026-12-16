@@ -29,14 +29,6 @@ struct NtpResult {
     std::string error;
 };
 
-struct NtpServerInput {
-    bool configured = false;
-    bool valid = true;
-    NtpSettings settings;
-    std::string error;
-};
-
-NtpServerInput parseNtpServerInput(const std::string &text);
 bool readNtpSettings(const Json &config, NtpSettings &settings);
 std::array<uint8_t, 48> buildNtpRequest(double nowMs);
 bool ntpRequestAnswered(const uint8_t *reply, size_t replySize,

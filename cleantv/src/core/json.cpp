@@ -129,6 +129,18 @@ Json Json::object() {
 Json Json::array() {
     return Json(json_object_new_array(), false);
 }
+Json Json::object(std::initializer_list<std::pair<std::string, Json>> members) {
+    Json result = object();
+    for (const auto &member : members)
+        result.set(member.first, member.second);
+    return result;
+}
+Json Json::array(std::initializer_list<Json> items) {
+    Json result = array();
+    for (const Json &item : items)
+        result.add(item);
+    return result;
+}
 Json Json::text(const std::string &value) {
     return Json(json_object_new_string_len(value.data(), static_cast<int>(value.size())), false);
 }
@@ -234,21 +246,6 @@ void Json::add(const Json &value) {
     std::lock_guard<std::recursive_mutex> lock(objectLock());
     if (isArray())
         json_object_array_add(value_, value.value_ ? json_object_get(value.value_) : nullptr);
-}
-std::string encode(const std::string &text) {
-    const char hex[] = "0123456789ABCDEF";
-    std::string result;
-    for (unsigned char c : text) {
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-            c == '-' || c == '_' || c == '.' || c == '~')
-            result += c;
-        else {
-            result += '%';
-            result += hex[c >> 4];
-            result += hex[c & 15];
-        }
-    }
-    return result;
 }
 std::string compactNumber(double number, int precision) {
     char text[64];

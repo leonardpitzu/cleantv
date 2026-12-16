@@ -45,8 +45,8 @@ struct MappingOptions {
     Json inputNames;
 };
 
-// Map one successful Luna subscription reply to the same primitive state
-// values consumed by history, Home Assistant and the TV dashboard.
+// Map one successful Luna subscription reply to the primitive state values
+// Home Assistant reads.
 Json mapSubscription(const std::string &group, const Json &response,
                      const MappingOptions &options = MappingOptions());
 

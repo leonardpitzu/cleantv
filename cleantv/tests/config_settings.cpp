@@ -17,7 +17,7 @@ int main() {
         "iconServer":true,"token":"must-not-write","allowControl":false})json");
     Json patch;
     std::vector<std::string> errors;
-    assert(validateDashboardSettings(input, patch, errors));
+    assert(validateSettings(input, patch, errors));
     assert(errors.empty());
     assert(patch["mqtt"]["enabled"].boolean());
     assert(patch["mqtt"]["host"].string() == "broker.local");
@@ -32,23 +32,21 @@ int main() {
     assert(patch["mqtt"]["entities"]["disabled"][0].string() == "cpu.temp");
     assert(patch["device"]["id"].string() == "tv_room");
     assert(patch["device"]["name"].string() == "Living Room");
-    assert(patch["iconServer"].boolean());
-    assert(!patch.has("token") && !patch.has("allowControl"));
+    assert(!patch.has("iconServer") && !patch.has("token") && !patch.has("allowControl"));
     assert(!patch["mqtt"].has("password"));
 
     input = Json::parse(R"json({"mqtt":{"port":null,"telemetryIntervalMs":10000,
         "password":""},"device":{"id":"tv_1"}})json");
-    assert(validateDashboardSettings(input, patch, errors));
+    assert(validateSettings(input, patch, errors));
     assert(!patch["mqtt"]["port"].valid());
     assert(patch["mqtt"].has("password") && patch["mqtt"]["password"].string().empty());
     assert(patch["mqtt"]["tlsRejectUnauthorized"].boolean());
     assert(patch["mqtt"]["entities"]["oled"].boolean());
-    assert(!patch.has("iconServer"));
 
     input = Json::parse(R"json({"mqtt":{"enabled":true,"port":65536,
         "topicPrefix":"bad/#","discoveryPrefix":"/bad",
         "telemetryIntervalMs":999},"device":{"id":"Upper Case"}})json");
-    assert(!validateDashboardSettings(input, patch, errors));
+    assert(!validateSettings(input, patch, errors));
     assert((errors == std::vector<std::string>{
         "a broker address is required to enable MQTT",
         "port must be between 1 and 65535",
@@ -62,30 +60,30 @@ int main() {
     for (const char *host : {"mqtt://broker.local", "broker.local/mqtt", "bro ker"}) {
         input = Json::parse(std::string(R"json({"mqtt":{"host":")json") + host +
             R"json(","telemetryIntervalMs":10000},"device":{"id":"lg_tv"}})json");
-        assert(!validateDashboardSettings(input, patch, errors));
+        assert(!validateSettings(input, patch, errors));
         assert((errors == std::vector<std::string>{
             "the broker address is a host name or IP address: no spaces, no mqtt:// and no path"}));
     }
     for (const char *host : {"broker.local", "192.168.1.5", "::1", "[fe80::1]"}) {
         input = Json::parse(std::string(R"json({"mqtt":{"host":")json") + host +
             R"json(","telemetryIntervalMs":10000},"device":{"id":"lg_tv"}})json");
-        assert(validateDashboardSettings(input, patch, errors));
+        assert(validateSettings(input, patch, errors));
     }
     for (const char *name : {"<script>x</script>", "a>b", "tab\\there"}) {
         input = Json::parse(std::string(R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"lg_tv","name":")json") +
             name + R"json("}})json");
-        assert(!validateDashboardSettings(input, patch, errors));
+        assert(!validateSettings(input, patch, errors));
         assert((errors == std::vector<std::string>{"device name cannot contain < or > or control characters"}));
     }
     input = Json::parse(R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"lg_tv","name":"Living Room & TV"}})json");
-    assert(validateDashboardSettings(input, patch, errors));
+    assert(validateSettings(input, patch, errors));
 
     // test/test-routes.js validateSettings: what an empty form owes, and the defaults.
     errors.clear();
-    assert(!validateDashboardSettings(Json::parse("{}"), patch, errors));
+    assert(!validateSettings(Json::parse("{}"), patch, errors));
     assert(errors.size() == 2);
     errors.clear();
-    assert(validateDashboardSettings(Json::parse(
+    assert(validateSettings(Json::parse(
         R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"lg_living_room"}})json"),
         patch, errors));
     assert(errors.empty());
@@ -94,37 +92,23 @@ int main() {
     assert(patch["mqtt"]["discoveryPrefix"].string() == "homeassistant");
     assert(patch["device"]["id"].string() == "lg_living_room");
     errors.clear();
-    assert(!validateDashboardSettings(Json::parse(
+    assert(!validateSettings(Json::parse(
         R"json({"mqtt":{"enabled":true,"host":"","telemetryIntervalMs":10000},"device":{"id":"lg_tv"}})json"),
         patch, errors));
     assert(errors.size() >= 1 && errors[0].find("broker address is required") != std::string::npos);
     errors.clear();
-    assert(validateDashboardSettings(Json::parse(
+    assert(validateSettings(Json::parse(
         R"json({"mqtt":{"port":1883,"topicPrefix":"valid_prefix","telemetryIntervalMs":10000},
                 "device":{"id":"lg_tv"}})json"), patch, errors));
     assert(patch["mqtt"]["port"].number() == 1883 && patch["mqtt"]["topicPrefix"].string() == "valid_prefix");
     errors.clear();
-    assert(!validateDashboardSettings(Json::parse(
+    assert(!validateSettings(Json::parse(
         R"json({"mqtt":{"topicPrefix":"invalid/prefix/","telemetryIntervalMs":10000},"device":{"id":"lg_tv"}})json"),
         patch, errors));
     errors.clear();
-    assert(!validateDashboardSettings(Json::parse(
+    assert(!validateSettings(Json::parse(
         R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"bad ID with spaces!"}})json"),
         patch, errors));
-    // The icon server switch is saved only as true or false.
-    for (const char *given : {"true", "false"}) {
-        errors.clear();
-        assert(validateDashboardSettings(Json::parse(std::string(
-            R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"lg_tv"},"iconServer":)json") + given + "}"),
-            patch, errors));
-        assert(patch.has("iconServer") && patch["iconServer"].boolean() == (std::string(given) == "true"));
-    }
-    errors.clear();
-    assert(validateDashboardSettings(Json::parse(
-        R"json({"mqtt":{"telemetryIntervalMs":10000},"device":{"id":"lg_tv"},"iconServer":"yes"})json"),
-        patch, errors));
-    assert(!patch.has("iconServer"));
-
-    std::cout << "Dashboard settings validation passed.\n";
+    std::cout << "Settings validation passed.\n";
     return 0;
 }

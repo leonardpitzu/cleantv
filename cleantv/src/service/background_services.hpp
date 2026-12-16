@@ -30,15 +30,8 @@ std::vector<BackgroundServiceProbe> backgroundServiceProbes(
     const std::string &systemRoot);
 bool backgroundServiceInfo(const std::string &id, const std::string &systemRoot,
                            BackgroundServiceInfo &info);
-bool backgroundHiddenServiceInfo(const std::string &id,
-                                const std::string &systemRoot,
-                                BackgroundServiceInfo &info);
 bool backgroundHiddenServiceDefinition(const std::string &id,
                                       BackgroundServiceInfo &info);
-// Probes a hidden catalog service for owner features without exposing it in
-// the user-facing background-service catalogue or toggle route.
-bool backgroundHiddenServiceAvailable(const std::string &id,
-                                      const std::string &systemRoot);
 std::vector<std::string> backgroundServicePrograms(
     const std::string &id, const std::string &systemRoot);
 std::vector<int> backgroundServiceProcessIds(const std::string &id,

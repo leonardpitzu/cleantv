@@ -1,4 +1,5 @@
 #include "domain/names.hpp"
+#include "core/text.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <cctype>
@@ -7,25 +8,10 @@
 #include <map>
 #include <regex>
 #include <set>
-#include <sstream>
 
 namespace cleantv {
 namespace names {
 namespace {
-std::string lower(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character) {
-        return static_cast<char>(std::tolower(character));
-    });
-    return value;
-}
-
-std::string upper(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character) {
-        return static_cast<char>(std::toupper(character));
-    });
-    return value;
-}
-
 Json named(const std::map<std::string, std::pair<std::string, std::string>> &table,
            const std::string &raw) {
     const auto found = table.find(raw);
@@ -55,25 +41,6 @@ std::string readable(const std::string &raw) {
     }
     if (!result.empty())
         result[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(result[0])));
-    return result;
-}
-
-std::string spelledHdrType(const std::string &snake) {
-    std::string spaced = snake;
-    std::replace(spaced.begin(), spaced.end(), '_', ' ');
-    std::istringstream words(spaced);
-    std::string word, result;
-    while (words >> word) {
-        if (!result.empty())
-            result.push_back(' ');
-        if (word == "sdr" || word == "hlg" ||
-            std::regex_match(word, std::regex("hdr[0-9]*"))) {
-            result += upper(word);
-        } else {
-            word[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(word[0])));
-            result += word;
-        }
-    }
     return result;
 }
 
@@ -185,49 +152,7 @@ Json dynamicRange(const std::string &raw) {
     return result;
 }
 
-Json signalHdrType(const std::string &raw) {
-    const std::string type = snakeCase(raw);
-    static const std::map<std::string, std::string> known = {
-        {"none", "SDR"}, {"hdr10", "HDR10"}, {"hlg", "HLG"},
-        {"dolby_vision", "Dolby Vision"},
-        {"dolby_ll", "Dolby Vision (low latency)"}};
-    const auto found = known.find(type);
-    Json result = objectWithName(found == known.end() ? spelledHdrType(type) : found->second,
-                                 type == "dolby_ll" ? "dolby_vision_low_latency" : type);
-    return result;
-}
 
-Json signalEotf(unsigned code) {
-    static const char *labels[] = {"sdr", "hdr", "pq", "hlg"};
-    if (code >= sizeof(labels) / sizeof(labels[0]))
-        return Json();
-    Json result = Json::object();
-    result.set("label", Json::text(labels[code]));
-    return result;
-}
-
-Json signalColorimetry(const std::string &raw) {
-    Json result = Json::object();
-    result.set("label", Json::text(raw == "BT2020_RGBORYCbCr" ? "bt2020_rgb_or_ycbcr"
-                                                               : snakeCase(raw)));
-    return result;
-}
-
-Json signalEncoding(const std::string &raw) {
-    static const std::map<std::string, std::string> labels = {
-        {"RGB", "rgb_444"}, {"YCbCr444", "ycbcr_444"},
-        {"YCbCr422", "ycbcr_422"}, {"YCbCr420", "ycbcr_420"}};
-    const auto found = labels.find(raw);
-    Json result = Json::object();
-    result.set("label", Json::text(found == labels.end() ? snakeCase(raw) : found->second));
-    return result;
-}
-
-Json powerOnReason(const std::string &raw) {
-    Json result = Json::object();
-    result.set("label", Json::text(raw == "wakeOnWiFi" ? "wake_on_wifi" : snakeCase(raw)));
-    return result;
-}
 
 Json inputs() {
     Json result = Json::object();
@@ -257,8 +182,6 @@ Json hdmiPort(const std::string &key) {
                : Json();
 }
 
-bool isHdmiKey(const std::string &key) { return hdmiPort(key).valid(); }
-
 std::string shortAppId(const std::string &appId, const Json &aliases) {
     static const std::string prefix = "com.webos.app.";
     std::string id = appId;
@@ -266,8 +189,6 @@ std::string shortAppId(const std::string &appId, const Json &aliases) {
         id.erase(0, prefix.size());
     return aliases.has(id) ? aliases[id].string() : id;
 }
-
-std::string inputAppId(const std::string &key) { return "com.webos.app." + key; }
 
 Json input(const std::string &id) {
     Json result = Json::object();
@@ -293,20 +214,20 @@ Json powerStates() {
             state.set("screenOn", Json::flag(screenOn));
             values.set(key, state);
         };
-        add("active", say::msg("srv.power.on", "On"), true, true);
-        add("on", say::msg("srv.power.on", "On"), true, true);
-        add("screenoff", say::msg("srv.power.screenOff", "Screen off"), true, false);
-        add("screensaver", say::msg("srv.power.screenSaver", "Screen Saver"), true, true);
-        add("alwaysready", say::msg("srv.power.alwaysReady", "Always Ready"), false, false);
-        add("activestandby", say::msg("srv.power.standby", "Standby"), false, false);
-        add("standby", say::msg("srv.power.standby", "Standby"), false, false);
-        add("suspend", say::msg("srv.power.standby", "Standby"), false, false);
-        add("preparesuspend", say::msg("srv.power.standby", "Standby"), false, false);
-        add("requestpoweroff", say::msg("srv.power.off", "Off"), false, false);
-        add("poweroff", say::msg("srv.power.off", "Off"), false, false);
-        add("off", say::msg("srv.power.off", "Off"), false, false);
-        add("prepared", say::msg("srv.power.starting", "Starting up"), true, false);
-        add("processing", say::msg("srv.power.standby", "Standby"), false, false);
+        add("active", "On", true, true);
+        add("on", "On", true, true);
+        add("screenoff", "Screen off", true, false);
+        add("screensaver", "Screen Saver", true, true);
+        add("alwaysready", "Always Ready", false, false);
+        add("activestandby", "Standby", false, false);
+        add("standby", "Standby", false, false);
+        add("suspend", "Standby", false, false);
+        add("preparesuspend", "Standby", false, false);
+        add("requestpoweroff", "Off", false, false);
+        add("poweroff", "Off", false, false);
+        add("off", "Off", false, false);
+        add("prepared", "Starting up", true, false);
+        add("processing", "Standby", false, false);
         return values;
     }();
     return table;
@@ -493,13 +414,6 @@ Json logoDimming() {
     return result;
 }
 
-Json energySavingSteps() {
-    Json result = Json::array();
-    for (const char *step : {"auto", "off", "min", "med", "max", "screen_off"})
-        result.add(Json::text(step));
-    return result;
-}
-
 Json refresherStatuses() {
     Json result = Json::object();
     result.set("cancel_schedule", Json::text("Scheduled"));
@@ -526,25 +440,6 @@ Json compensationStatuses() {
 }
 
 Json compensationStatus(bool running) { return compensationStatuses()[running ? "running" : "idle"]; }
-
-Json emmcEolStates() {
-    Json result = Json::object();
-    result.set("1", objectWithName("Normal", "normal"));
-    result.set("2", objectWithName("Warning", "warning"));
-    result.set("3", objectWithName("Urgent", "urgent"));
-    return result;
-}
-
-Json emmcEol(unsigned code) {
-    return code >= 1 && code <= 3 ? emmcEolStates()[std::to_string(code)] : Json();
-}
-
-Json vrrType(const Json &raw) {
-    const std::string type = raw.string();
-    Json result = Json::object();
-    result.set("label", Json::text(raw.isString() && !type.empty() ? snakeCase(type) : "off"));
-    return result;
-}
 
 std::vector<std::pair<unsigned, std::string>> remoteButtonCodes() {
     // Glasshouse's table, measured by it and not repeated on a TV here. The evdev codes are LG's
@@ -580,54 +475,6 @@ std::vector<std::string> remoteButtons() {
         if (std::find(result.begin(), result.end(), entry.second) == result.end())
             result.push_back(entry.second);
     return result;
-}
-
-std::string tvDefaultName(const std::string &model) {
-    const std::string unknown = "LGTV"; // the owner's name for a TV whose model is not known
-    // The leading run of letters and digits, upper case: "OLED55C4PUA.DUSQLJR" -> "OLED55C4PUA",
-    // "55UH850T-UA" -> "55UH850T". The brand is dropped.
-    std::string text;
-    for (char c : model)
-        text.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
-    size_t start = text.find_first_not_of(" \t");
-    if (start == std::string::npos)
-        return unknown;
-    text.erase(0, start);
-    if (text.compare(0, 3, "LG ") == 0 || text.compare(0, 3, "LG-") == 0)
-        text.erase(0, 3);
-    size_t end = 0;
-    while (end < text.size() && std::isalnum(static_cast<unsigned char>(text[end])))
-        ++end;
-    text.resize(end);
-    auto letter = [&](size_t at) { return at < text.size() && std::isalpha(static_cast<unsigned char>(text[at])); };
-    auto digit = [&](size_t at) { return at < text.size() && std::isdigit(static_cast<unsigned char>(text[at])); };
-    size_t at = 0;
-    const bool oled = text.compare(0, 4, "OLED") == 0;
-    if (oled)
-        at = 4;
-    // The size in inches comes first, or after OLED.
-    size_t digits = at;
-    while (digit(digits))
-        ++digits;
-    if (digits - at >= 2 && digits - at <= 3)
-        at = digits;
-    if (oled) {
-        // OLED series are a letter and the year's digit (B3, C2, G4), or the 2020 pair's X (CX).
-        // What follows is the region and the panel's variant, so "C24LA" is the C2.
-        if (letter(at) && (digit(at + 1) || (at + 1 < text.size() && text[at + 1] == 'X')))
-            return text.substr(at, 2);
-        return unknown;
-    }
-    // Other series keep their letters and the whole number: UQ8000, NANO856, QNED85, UH850.
-    size_t lettersEnd = at;
-    while (letter(lettersEnd))
-        ++lettersEnd;
-    size_t numberEnd = lettersEnd;
-    while (digit(numberEnd))
-        ++numberEnd;
-    if (lettersEnd == at || numberEnd == lettersEnd)
-        return unknown;
-    return text.substr(at, numberEnd - at);
 }
 } // namespace names
 } // namespace cleantv

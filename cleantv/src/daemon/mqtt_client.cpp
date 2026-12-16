@@ -344,9 +344,6 @@ bool MqttClient::connected() const {
     return connected_.load(std::memory_order_acquire);
 }
 
-long long MqttClient::latencyMilliseconds() const {
-    return latencyMs_.load(std::memory_order_acquire);
-}
 
 void MqttClient::notifyError(const std::string &message) const {
     ErrorHandler handler;
@@ -374,7 +371,6 @@ void MqttClient::run() {
             notifyError("MQTT client failed with an unknown error");
         }
         const bool wasConnected = connected_.exchange(false, std::memory_order_acq_rel);
-        latencyMs_.store(-1, std::memory_order_release);
         if (wasConnected) {
             StateHandler handler;
             {
@@ -398,7 +394,6 @@ void MqttClient::run() {
 }
 
 bool MqttClient::connectAndRun() {
-    const auto connectionStart = std::chrono::steady_clock::now();
     MqttClientOptions options;
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -519,11 +514,7 @@ bool MqttClient::connectAndRun() {
         return false;
     }
 
-    const auto connectedAt = std::chrono::steady_clock::now();
     connected_.store(true, std::memory_order_release);
-    latencyMs_.store(std::chrono::duration_cast<std::chrono::milliseconds>(
-                         connectedAt - connectionStart).count(),
-                     std::memory_order_release);
     StateHandler connectedHandler;
     std::map<std::string, unsigned> subscriptions;
     {
@@ -548,7 +539,6 @@ bool MqttClient::connectAndRun() {
 
     auto lastReceived = std::chrono::steady_clock::now();
     auto lastPing = lastReceived;
-    auto pingSent = lastReceived;
     auto pingInterval = std::chrono::seconds(std::max<unsigned>(1, options.keepAliveSeconds / 2));
     auto pingDeadline = std::chrono::steady_clock::time_point();
     bool running = true;
@@ -610,7 +600,6 @@ bool MqttClient::connectAndRun() {
                 notifyError("could not send MQTT keep-alive");
                 return false;
             }
-            pingSent = now;
             pingDeadline = now + std::chrono::seconds(options.keepAliveSeconds);
             lastPing = now;
         }
@@ -651,12 +640,7 @@ bool MqttClient::connectAndRun() {
             const unsigned flags = first & 0x0f;
             const unsigned char *packet = incoming.data() + header;
             if (type == 13 && body == 0) { // PINGRESP
-                if (pingSent.time_since_epoch().count()) {
-                    latencyMs_.store(std::chrono::duration_cast<std::chrono::milliseconds>(
-                                         std::chrono::steady_clock::now() - pingSent).count(),
-                                     std::memory_order_release);
-                    pingDeadline = std::chrono::steady_clock::time_point();
-                }
+                pingDeadline = std::chrono::steady_clock::time_point();
             } else if (type == 3 && body >= 2) { // PUBLISH
                 const size_t topicSize = (static_cast<size_t>(packet[0]) << 8) | packet[1];
                 const unsigned qos = (flags >> 1) & 0x03;

@@ -5,10 +5,7 @@
 namespace cleantv {
 namespace daemon {
 
-// Native copy of the Home Assistant category and entity metadata exposed by
-// legacy lib/ha.js. Discovery payload construction consumes this same
-// catalogue so the dashboard and MQTT publication share one native source.
-Json haEntityCategories();
+// The Home Assistant entities discovery publishes, in order.
 Json haEntityCatalogue();
 
 struct HaEntityFilterResult {

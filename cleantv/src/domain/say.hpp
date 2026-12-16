@@ -6,8 +6,8 @@
 
 namespace cleantv {
 namespace say {
-std::string msg(const std::string &key, const std::string &english,
-                const Json &variables = Json());
+// text with each {name} that variables holds replaced by its value.
+std::string fill(const std::string &text, const Json &variables);
 std::string list(const std::vector<std::string> &items);
 } // namespace say
 } // namespace cleantv

@@ -46,6 +46,21 @@ the TV; real TV readings go in `cleantv/tests/fixtures/tv/`.
 The TV app (`cleantv/web/ui.html` and `cleantv/web/ui/`) runs in the TV's own
 browser and is strict ES5 (`scripts/check-es5.py`).
 
+### CivetWeb
+
+The HTTP server is upstream CivetWeb, a git submodule at
+`cleantv/third_party/civetweb` pinned to a release tag; a clone needs
+`--recurse-submodules`, or `git submodule update --init` after the fact. When
+the weekly check reports a new release, move the pin, build and test, and
+update the version in `THIRD-PARTY-NOTICES.md`:
+
+```bash
+git -C cleantv/third_party/civetweb fetch --depth 1 origin tag v1.17
+git -C cleantv/third_party/civetweb checkout v1.17
+git add cleantv/third_party/civetweb
+python3 cleantv/build.py --test
+```
+
 ## Docs move with the change
 
 A change updates the docs that describe it, in the same pull request: [the TV

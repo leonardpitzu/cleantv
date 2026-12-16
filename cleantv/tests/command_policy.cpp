@@ -1,4 +1,5 @@
 #include "daemon/command_policy.hpp"
+#include "log_capture.hpp"
 #include <condition_variable>
 #include <cstdio>
 #include <mutex>
@@ -23,14 +24,6 @@ ChildRunnerOptions fastStarts() {
     return options;
 }
 
-bool hasAudit(const Logger &logger, const std::string &needle) {
-    const std::vector<LogRecord> records = logger.snapshot(100, "command-policy:");
-    for (const LogRecord &record : records)
-        if (record.message.find(needle) != std::string::npos)
-            return true;
-    return false;
-}
-
 void testPolicyEvaluation() {
     FirmwareVersion parsed;
     check(parseFirmwareVersion(" v10.3.1-01 ", parsed) && parsed.valid &&
@@ -48,7 +41,6 @@ void testPolicyEvaluation() {
     CommandPolicySpec command;
     command.action = "power.off";
     command.uri = "com.webos.service.tvpower/power/powerOff";
-    command.requiresPower = true;
     command.requiresConfirmation = true;
     command.firmware.hasMinimum = true;
     check(parseFirmwareVersion("9.0", command.firmware.minimum),
@@ -63,14 +55,6 @@ void testPolicyEvaluation() {
           "dangerous commands request explicit confirmation");
     check(evaluateCommandPolicy(command, context, true).kind == CommandDecisionKind::Allowed,
           "confirmed commands within the firmware range are admitted");
-    context.allowControl = false;
-    check(evaluateCommandPolicy(command, context, true).kind == CommandDecisionKind::Denied,
-          "the global control gate rejects writes");
-    context.allowControl = true;
-    context.allowPower = false;
-    check(evaluateCommandPolicy(command, context, true).kind == CommandDecisionKind::Denied,
-          "the power gate rejects power transitions");
-    context.allowPower = true;
     context.firmwareVersion = "8.4.0";
     check(evaluateCommandPolicy(command, context, true).kind == CommandDecisionKind::Denied,
           "firmware below the minimum is rejected");
@@ -97,10 +81,8 @@ void testExecutorTimeoutLocksAndAudit() {
     options.timeout = std::chrono::milliseconds(3000);
     LunaClient luna(loop, children, nullptr, options);
 
-    LoggerOptions loggerOptions;
-    loggerOptions.sink = [](LogLevel, const std::string &, bool) {};
-    Logger logger(loggerOptions);
-    CommandPolicyExecutor executor(luna, &logger);
+    LogCapture audit;
+    CommandPolicyExecutor executor(luna, &audit.logger);
     CommandPolicyContext context;
 
     CommandPolicySpec command;
@@ -110,12 +92,15 @@ void testExecutorTimeoutLocksAndAudit() {
     command.resource = "audio-settings";
     command.timeout = std::chrono::milliseconds(70);
 
+    CommandPolicySpec guarded = command;
+    guarded.firmware.hasMinimum = true;
+    check(parseFirmwareVersion("9.0", guarded.firmware.minimum), "test firmware version parses");
     CommandPolicyContext deniedContext = context;
-    deniedContext.allowControl = false;
+    deniedContext.firmwareVersion = "8.4.0";
     const CommandDecision denied = executor.submit(
-        command, deniedContext, false, [](const LunaReply &) {});
+        guarded, deniedContext, false, [](const LunaReply &) {});
     check(denied.kind == CommandDecisionKind::Denied,
-          "disabled controls are refused before dispatch");
+          "a command outside its firmware range is refused before dispatch");
 
     std::mutex mutex;
     std::condition_variable condition;
@@ -167,8 +152,8 @@ void testExecutorTimeoutLocksAndAudit() {
 
     check(replies[1].error.empty() && replies[1].response["returnValue"].boolean(),
           "a command with a sufficient timeout completes normally");
-    check(hasAudit(logger, "result=denied") && hasAudit(logger, "result=resource-busy") &&
-              hasAudit(logger, "result=timeout") && hasAudit(logger, "result=success"),
+    check(audit.has("result=denied") && audit.has("result=resource-busy") &&
+              audit.has("result=timeout") && audit.has("result=success"),
           "policy decisions and command outcomes are written to the audit logger");
 
     CommandPolicySpec local;
@@ -183,16 +168,8 @@ void testExecutorTimeoutLocksAndAudit() {
         localReply);
     check(localDecision.kind == CommandDecisionKind::Allowed && executions == 1 &&
               localReply.response["returnValue"].boolean() &&
-              hasAudit(logger, "action=control.media-key result=success"),
+              audit.has("action=control.media-key result=success"),
           "bounded native commands share policy admission and success auditing");
-
-    CommandPolicyContext localDenied = context;
-    localDenied.allowControl = false;
-    const CommandDecision localDeniedDecision = executor.executeLocal(
-        local, localDenied, false, [&executions]() { ++executions; return true; },
-        localReply);
-    check(localDeniedDecision.kind == CommandDecisionKind::Denied && executions == 1,
-          "local side effects honor the same global control gate as Luna writes");
 
     CommandDecision nestedDecision;
     localReply = LunaReply();
@@ -214,7 +191,7 @@ void testExecutorTimeoutLocksAndAudit() {
         }, localReply);
     check(localTimeout.kind == CommandDecisionKind::Allowed && localReply.timedOut &&
               !localReply.response["returnValue"].boolean() &&
-              hasAudit(logger, "action=control.media-key result=timeout"),
+              audit.has("action=control.media-key result=timeout"),
           "local side effects report and audit work that exceeds its command deadline");
 }
 } // namespace

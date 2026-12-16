@@ -131,7 +131,7 @@ PY
 if commit=$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null); then
   dirty=false
   [ -n "$(git -C "$DIR" status --porcelain -- . 2>/dev/null)" ] && dirty=true
-  if [ -n "$NATIVE_BUILD" ] && [ -n "$(git -C "$DIR/.." status --porcelain -- cleantv/src/core cleantv/src/service cleantv/src/daemon cleantv/web cleantv/CMakeLists.txt cleantv/build.py cleantv/tools/runtime_payload.py cleantv/third_party/json-c hbc/app 2>/dev/null)" ]; then
+  if [ -n "$NATIVE_BUILD" ] && [ -n "$(git -C "$DIR/.." status --porcelain -- cleantv/src/core cleantv/src/service cleantv/src/daemon cleantv/web cleantv/CMakeLists.txt cleantv/build.py cleantv/tools/runtime_payload.py cleantv/third_party/json-c cleantv/third_party/civetweb hbc/app 2>/dev/null)" ]; then
     dirty=true
   fi
   version=$(tr -d '[:space:]' < "$ROOT/VERSION")

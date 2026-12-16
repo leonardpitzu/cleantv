@@ -1,8 +1,5 @@
-// The /api/stats collector against a scripted TV: what test/test-telemetry.js,
-// test-live-reads.js, test-play-state.js, test-always-on.js, test-input-keys.js,
-// test-power.js (the stats side), test-hostname.js and test-stats-early.js assert
-// of the read, plus how the collector takes invalidations. The pure field
-// projections are in stats_fields.cpp.
+// The /api/stats collector against a scripted TV: what it reads and how it takes
+// invalidations. The pure field projections are in stats_fields.cpp.
 #include "daemon/stats_collector.hpp"
 #include <algorithm>
 #include <atomic>
@@ -48,7 +45,7 @@ std::string canon(const Json &v) {
     return v.dump();
 }
 
-// An absent key and a null both read as "no value" to the dashboards, but the
+// An absent key and a null both read as "no value" to Home Assistant, but the
 // collector must leave a key out where the legacy server did (a JS undefined).
 void expectJson(const Json &actual, const std::string &expected, const std::string &what) {
     const std::string a = canon(actual), b = canon(Json::parse(expected));
@@ -63,7 +60,6 @@ const char *kAcb = "com.webos.service.acb/getForegroundAppInfo";
 const char *kMedia = "com.webos.media/getForegroundAppInfo";
 const char *kSettings = "com.webos.service.settings/getSystemSettings";
 const char *kEim = "com.webos.service.eim/getAllInputStatus";
-const char *kDesc = "com.webos.service.settings/getSystemSettingDesc";
 const char *kListApps = "com.webos.applicationManager/listApps";
 
 // A TV that answers each request from a script: the queue for that request, the
@@ -79,15 +75,13 @@ struct Tv {
     int calls = 0;
     long long now = 1000000;
     Json config = Json::parse("{}");
-    Json powerOn;
     Json liveMedia;
+    // An OLED's readings are asked with the power state, which is how a test sees it.
+    bool oled = false;
+    Json oledPower;
     Json hdmiMap = Json::object();
-    std::string address;
-    std::string host;
-    int hostAsked = 0;
     bool mediaSeen = false;
     int mediaSeenCalls = 0;
-    std::vector<Json> hdmiSeen;
     std::unique_ptr<StatsCollector> collector;
 
     static std::string key(const std::string &uri, const Json &payload) {
@@ -125,13 +119,13 @@ struct Tv {
         };
         d.config = [this]() { return config; };
         d.systemRoot = "/nonexistent-root";
-        d.version = "1.2.3";
-        d.address4 = [this]() { return address; };
-        d.hostname = [this](const std::string &) { ++hostAsked; return host; };
         d.hdmiReceiverMap = [this]() { return hdmiMap; };
         d.liveMedia = [this]() { return liveMedia; };
-        d.powerOn = [this]() { return powerOn; };
-        d.noteHdmiSeen = [this](const Json &diag) { hdmiSeen.push_back(diag); };
+        d.isOled = [this]() { return oled; };
+        d.oledStats = [this](const Json &, const Json &powerState) {
+            oledPower = powerState;
+            return Json::object();
+        };
         d.noteMediaSeen = [this]() { ++mediaSeenCalls; mediaSeen = true; };
         d.hasMediaState = [this]() { return mediaSeen; };
         d.nowMs = [this]() { return now; };
@@ -151,40 +145,6 @@ struct Tv {
     }
 };
 
-// ---- always-on --------------------------------------------------------------
-
-void alwaysOnNotOfferedWithoutDescription() {
-    Tv tv;
-    tv.say(kDesc, "{\"returnValue\":false,\"errorText\":\"no result in DB\"}");
-    tv.settings("general", "{\"returnValue\":true,\"settings\":{\"alwaysOn\":\"on\","
-                           "\"alwaysOnDisableStartHour\":\"1\",\"alwaysOnDisableEndHour\":\"6\"}}");
-    const Json s = tv.collect();
-    check(!s.has("alwaysReady"), "the leftover \"on\" must not be reported");
-    check(!s.has("alwaysReadyOff"), "nor its hours");
-    tv.later();
-    check(tv.count(kDesc) == 1, "a refusal from the TV is remembered");
-}
-
-void alwaysOnOfferedWhereDescribed() {
-    Tv tv;
-    tv.say(kDesc, "{\"returnValue\":true,\"results\":[{\"category\":\"general\","
-                  "\"ui\":{\"displayName\":\"alwaysOn\",\"visible\":true}}]}");
-    tv.settings("general", "{\"returnValue\":true,\"settings\":{\"alwaysOn\":\"on\","
-                           "\"alwaysOnDisableStartHour\":\"1\",\"alwaysOnDisableStartMinute\":\"0\","
-                           "\"alwaysOnDisableEndHour\":\"6\",\"alwaysOnDisableEndMinute\":\"30\"}}");
-    const Json s = tv.collect();
-    check(s["alwaysReady"].boolean(), "reported where the TV describes the setting");
-    expectJson(s["alwaysReadyOff"], "{\"start\":\"01:00\",\"end\":\"06:30\"}", "nightly hours");
-}
-
-void alwaysOnLostAnswerIsNotRemembered() {
-    Tv tv;  // nothing answers the description
-    tv.settings("general", "{\"returnValue\":true,\"settings\":{\"alwaysOn\":\"on\"}}");
-    check(!tv.collect().has("alwaysReady"), "an unanswered description offers nothing");
-    tv.later();
-    check(tv.count(kDesc) == 1, "it is asked once per start, as telemetry asks it at init");
-}
-
 // ---- input keys -------------------------------------------------------------
 
 void inputKeysByPortUnderUnusualAppId() {
@@ -198,8 +158,6 @@ void inputKeysByPortUnderUnusualAppId() {
            "{\"id\":\"SLING\",\"appId\":\"com.sling.channels\",\"label\":\"Sling channels\"}]}");
     tv.say(kApp, "{\"returnValue\":true,\"appId\":\"com.sling.tv\"}");
     const Json s = tv.collect();
-    expectJson(s["inputs"], "{\"hdmi1\":\"HDMI 1\",\"hdmi2\":\"Apple TV\",\"hdmi3\":\"Sling TV\",\"hdmi4\":\"HDMI 4\"}",
-               "every HDMI input is keyed by its port and named as the TV names it");
     check(s["app"].string() == "hdmi3", "the input on screen is known by its port: " + s["app"].string());
     check(s["app_id"].string() == "com.sling.tv", "the app id is kept");
     check(s["display_title"].string() == "Sling TV (HDMI3)", "named as the input it is: " + s["display_title"].string());
@@ -234,12 +192,15 @@ void liveReadsKeepShortLivesWithoutSubscription() {
 
 void liveReadsAreKeptWhileDelivering() {
     Tv polled;
+    polled.oled = true;
     seedLiveReads(polled);
     const Json down = polled.collect();
     Tv tv;
+    tv.oled = true;
     seedLiveReads(tv);
     tv.live = {"application", "audio", "power"};
     const Json up = tv.collect();
+    const Json upPower = tv.oledPower;
     tv.later();  // 11 s: inside the live 60 s and the live power 30 s
     check(tv.count(kApp) == 1 && tv.count(kSound) == 1 && tv.count(kVolume) == 1,
           "reads a delivering subscription keeps fresh are not asked again");
@@ -247,7 +208,7 @@ void liveReadsAreKeptWhileDelivering() {
     tv.later(25000);  // 36 s: past power's 30 s, inside the 60 s of the rest
     check(tv.count(kPower) == 2, "power is kept less long than the rest");
     check(tv.count(kApp) == 1, "the rest stay kept");
-    check(canon(up["powerState"]) == canon(down["powerState"]) && up["app"].string() == down["app"].string() &&
+    check(canon(upPower) == canon(polled.oledPower) && up["app"].string() == down["app"].string() &&
               canon(up["volume"]) == canon(down["volume"]),
           "the stats are the same either way");
 }
@@ -265,7 +226,6 @@ void liveReadsFallBackPerGroup() {
 // Every reply in the scripted TV a collection asks for, so each read can be cached.
 void seedWholeTv(Tv &tv) {
     seedLiveReads(tv);
-    tv.say(kDesc, "{\"returnValue\":true,\"results\":[{\"ui\":{\"visible\":true}}]}");
     tv.say("com.webos.service.tv.systemproperty/getSystemProperties",
            "{\"returnValue\":true,\"modelName\":\"OLED65C6\",\"firmwareVersion\":\"1.0\"}");
     tv.say("com.webos.service.panelcontroller/getOledCellInfo", "{\"returnValue\":true}");
@@ -276,7 +236,6 @@ void seedWholeTv(Tv &tv) {
         tv.settings(category, "{\"returnValue\":true,\"settings\":{}}");
     tv.say("com.webos.service.tvReservationAgent/timer/sleep/getRemainTime",
            "{\"returnValue\":true,\"sleepTimeSecond\":0}");
-    tv.say("com.palm.connectionmanager/getStatus", "{\"returnValue\":true,\"wifi\":{\"ssid\":\"home\"}}");
     tv.say("com.webos.service.tv.display/getDimmingStatus", "{\"returnValue\":true,\"status\":\"off\"}");
     tv.say("com.webos.service.tv.display/getLightSensorData", "{\"returnValue\":true,\"sensorData\":[]}");
     tv.say("com.webos.service.audio/tv/getAudioInputProperty", "{\"returnValue\":true,\"audioInputProperty\":[]}");
@@ -284,16 +243,17 @@ void seedWholeTv(Tv &tv) {
     tv.say("com.webos.service.settings/getSystemSettingValues#sound", "{\"returnValue\":true,\"values\":{}}");
     tv.say("com.webos.service.config/getConfigs", "{\"returnValue\":true,\"configs\":{}}");
     tv.say(kAcb, "{\"returnValue\":true,\"acbs\":[]}");
-    tv.say("com.webos.service.videooutput/getStatus", "{\"returnValue\":true}");
     tv.say(kListApps, "{\"returnValue\":true,\"launchPoints\":[{\"id\":\"netflix\",\"title\":\"Netflix\"}]}");
 }
 
 // A live group's last answer stands in for the read: no luna-send, the same stats.
 void liveRepliesStandInForReads() {
     Tv polled;
+    polled.oled = true;
     seedLiveReads(polled);
     const Json down = polled.collect();
     Tv tv;
+    tv.oled = true;
     seedLiveReads(tv);
     tv.live = {"application", "audio", "power"};
     tv.liveReplies[kApp] = Json::parse("{\"returnValue\":true,\"subscribed\":true,\"appId\":\"netflix\"}");
@@ -304,7 +264,7 @@ void liveRepliesStandInForReads() {
     const Json up = tv.collect();
     check(tv.count(kApp) == 0 && tv.count(kPower) == 0 && tv.count(kVolume) == 0,
           "what a live group delivered is not asked for");
-    check(canon(up["powerState"]) == canon(down["powerState"]) && up["app"].string() == down["app"].string() &&
+    check(canon(tv.oledPower) == canon(polled.oledPower) && up["app"].string() == down["app"].string() &&
               canon(up["volume"]) == canon(down["volume"]) &&
               up["audio_output"].string() == down["audio_output"].string(),
           "the stats are the same either way");
@@ -314,7 +274,7 @@ void liveRepliesStandInForReads() {
     check(tv.count(kPower) == 1, "a group that stopped is asked again");
 }
 
-// The luna-sends of a dashboard polling every 10 s for a minute, as on a C6 with the
+// The luna-sends of a reader every 10 s for a minute, as on a C6 with the
 // subscriptions delivering. Printed for docs/development/performance-baseline.md.
 void lunaCallsWhilePolling() {
     for (const bool delivering : {false, true}) {
@@ -366,49 +326,42 @@ void sleepTimerReadsTheCountdown() {
           "without the countdown the setting is shown");
 }
 
-void powerStateCarriesReasonAndTimes() {
+void powerStateIsRead() {
     Tv tv;
+    tv.oled = true;
     tv.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
-    tv.powerOn = Json::parse("{\"onReason\":\"alwaysOn\",\"onTime\":{\"uptime\":27196.63,\"ontime\":0}}");
-    const Json s = tv.collect();
-    check(s["powerState"]["raw"].string() == "Active", "the raw state");
-    check(s["powerState"]["onReason"].string() == "alwaysOn", "why the TV is on");
-    expectJson(s["powerState"]["onTime"], "{\"uptime\":27196.63,\"ontime\":0}", "the times");
-    check(s["powerState"]["systemOn"].boolean() && s["powerState"]["screenOn"].boolean(), "Active is on");
-}
-
-void powerWithoutReasonIsNull() {
-    Tv tv;
-    tv.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
-    const Json s = tv.collect();
-    check(s["powerState"].isObject() && !s["powerState"]["onReason"].valid() && !s["powerState"]["onTime"].valid(),
-          "a TV that gives no reason gets nulls");
+    tv.collect();
+    check(tv.oledPower["raw"].string() == "Active", "the raw state");
+    check(tv.oledPower["systemOn"].boolean() && tv.oledPower["screenOn"].boolean(), "Active is on");
 }
 
 void noPowerAnswerIsNotOff() {
     Tv tv;  // the bus does not answer
+    tv.oled = true;
     const Json s = tv.collect();
-    check(!s["powerState"].valid(), "no answer leaves the state out, not off");
+    check(!tv.oledPower.valid(), "no answer leaves the state out, not off");
     check(!s["screenSaver"].boolean(), "and no screen saver");
 }
 
 void powerFallsBackToProcessing() {
     Tv tv;
+    tv.oled = true;
     tv.say(kPower, "{\"returnValue\":true,\"processing\":\"Active Standby\"}");
-    check(tv.collect()["powerState"]["raw"].string() == "Active Standby", "a reply with only `processing`");
+    tv.collect();
+    check(tv.oledPower["raw"].string() == "Active Standby", "a reply with only `processing`");
 }
 
 void alwaysReadyDisplayIsItsOwnPowerState() {
     Tv tv;
+    tv.oled = true;
     tv.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
     tv.say("com.webos.service.tvpower/power2/getPowerState",
            "{\"returnValue\":true,\"state\":\"ACTIVE\",\"sub state\":\"always on display\"}");
     tv.settings("general", "{\"returnValue\":true,\"settings\":{\"lifeOnScreenMode\":\"allEnabled\"}}");
-    const Json first = tv.collect();
-    check(first["alwaysReadyScreen"].boolean(), "the screen mode is reported");
-    check(first["powerState"]["raw"].string() == "Active", "known only once the mode was read");
-    const Json second = tv.later(11000);
-    check(second["powerState"]["raw"].string() == "Always Ready", "then the display reads as its own state");
+    tv.collect();
+    check(tv.oledPower["raw"].string() == "Active", "known only once the mode was read");
+    tv.later(11000);
+    check(tv.oledPower["raw"].string() == "Always Ready", "then the display reads as its own state");
 }
 
 void screenSaverFromPowerState() {
@@ -431,7 +384,7 @@ void playStateRemembersAndReadsIdle() {
     tv.replies[kAcb].clear();
     tv.say(kAcb, "{\"returnValue\":true,\"acbs\":[{\"playStateNow\":\"playing\",\"playerType\":\"MSE\"}]}");
     const Json playing = tv.later(5000);
-    expectJson(playing["media"], "{\"state\":\"playing\",\"playerType\":\"MSE\",\"fullScreen\":true}", "published");
+    expectJson(playing["media"], "{\"state\":\"playing\"}", "published");
     check(tv.mediaSeenCalls == 1, "and remembered");
 
     tv.replies[kAcb].clear();
@@ -457,7 +410,7 @@ void playStateFromMediaServiceWithoutAcb() {
     tv.say(kMedia, "{\"returnValue\":true,\"foregroundAppInfo\":[{\"appId\":\"youtube.leanback.v4\","
                    "\"playState\":\"playing\",\"type\":\"media\",\"mediaId\":\"x\"}]}");
     const Json playing = tv.later(5000);
-    check(playing["media"]["state"].string() == "playing" && playing["media"]["playerType"].string() == "media",
+    check(playing["media"]["state"].string() == "playing",
           "a TV without acb gets com.webos.media's state");
     tv.replies[kMedia].clear();
     tv.say(kMedia, "{\"returnValue\":true,\"foregroundAppInfo\":[]}");
@@ -472,20 +425,6 @@ void livePlayStateSuppressesReads() {
     check(s["media"]["state"].string() == "playing", "the live state flows into the stats");
     check(tv.count(kAcb) == 0 && tv.count(kMedia) == 0, "a live source suppresses the duplicate reads");
     check(tv.mediaSeenCalls == 0, "and the marker is the daemon's to write, not the collector's");
-}
-
-// ---- hostname ---------------------------------------------------------------
-
-void hostnameIsAskedOnlyWithAnAddress() {
-    Tv tv;
-    const Json none = tv.collect();
-    check(!none["address"].valid() && !none["hostname"].valid() && tv.hostAsked == 0, "no address, no lookup");
-    tv.address = "192.0.2.17";
-    const Json first = tv.later();
-    check(first["address"].string() == "192.0.2.17", "the address");
-    check(!first["hostname"].valid(), "collected before the lookup answered");
-    tv.host = "office-tv.example.net";
-    check(tv.later()["hostname"].string() == "office-tv.example.net", "then the name");
 }
 
 // ---- sound, volume and the picture ------------------------------------------
@@ -596,9 +535,8 @@ void pictureShapes() {
     tv.settings("picture", "{\"returnValue\":true,\"dimension\":{\"dynamicRange\":\"sdr\"},"
                            "\"settings\":{\"pictureMode\":\"cinema\",\"backlight\":\"57\"}}");
     const Json s = tv.collect();
-    check(s["picture"]["backlight"].number() == 57 && s["picture"]["backlight_raw"].number() == 57, "backlight read from a string");
-    check(s["picture"]["mode_raw"].string() == "cinema" && s["picture"]["energySaving"].string() == "off",
-          "mode and defaults");
+    check(s["picture"]["backlight"].number() == 57, "backlight read from a string");
+    check(s["picture"]["mode_raw"].string() == "cinema", "the mode");
 
     Tv gallery;
     gallery.settings("picture", "{\"returnValue\":true,\"dimension\":{\"input\":\"gallery\",\"dynamicRange\":\"sdr\"},"
@@ -606,7 +544,6 @@ void pictureShapes() {
     const Json g = gallery.collect();
     check(g["picture"]["mode"].string() == "Gallery" && g["picture"]["mode_raw"].string() == "gallery", "Gallery mode");
     check(g["picture"]["dynamicRange"].string() == "SDR", "dynamic range");
-    check(g["picture"]["modes"].isArray() && g["picture"]["modes"].size() == 0, "and no preset list");
 }
 
 // ---- HDMI -------------------------------------------------------------------
@@ -628,31 +565,18 @@ void hdmiSignalFollowsTheInputOnScreen() {
     tv.hdmiMap = Json::parse("{\"1\":2,\"2\":3}");  // input -> receiver
     tv.say(kApp, "{\"returnValue\":true,\"appId\":\"org.jellyfin.webos\"}");
     Json s = tv.collect(systemWithFacts());
-    check(!s["signal"].valid() && !s["hdmi_diag"].valid() && tv.hdmiSeen.empty(), "an app yields no signal");
+    check(!s["signal"].valid() && !s["hdmi_diag"].valid(), "an app yields no signal");
 
     tv.replies[kApp].clear();
     tv.say(kApp, "{\"returnValue\":true,\"appId\":\"com.webos.app.hdmi1\"}");
     s = tv.later(11000, systemWithFacts());
     check(s["signal"].string() == "3840x2160 @ 60Hz", "HDMI 1 yields its receiver's signal: " + s["signal"].string());
-    check(s["hdmi_diag"]["port"].number() == 2, "and its diagnostics");
-    check(tv.hdmiSeen.size() == 1, "which are noted as seen");
+    check(s["hdmi_diag"]["phy_mode"].string() == "frl", "and its diagnostics");
 
     tv.replies[kApp].clear();
     tv.say(kApp, "{\"returnValue\":true,\"appId\":\"com.webos.app.hdmi2\"}");
     s = tv.later(11000, systemWithFacts());
     check(!s["signal"].valid() && !s["hdmi_diag"].valid(), "an idle receiver is not another's signal");
-}
-
-void hdmiLinksAndSources() {
-    Tv tv;
-    tv.hdmiMap = Json::parse("{\"1\":2,\"2\":3}");
-    const Json s = tv.collect(systemWithFacts());
-    check(s["hdmi_links"].size() == 1 && s["hdmi_links"][0]["input"].number() == 1 &&
-              s["hdmi_links"][0]["receiver"].number() == 2,
-          "a locked link is told by the input map");
-    check(s["hdmi_sources"].size() == 2 && s["hdmi_sources"][0]["powered"].boolean() &&
-              !s["hdmi_sources"][1]["powered"].boolean(),
-          "so is a powered source");
 }
 
 void screenOffClearsTheSignal() {
@@ -676,12 +600,11 @@ void installedAppsFromLaunchPoints() {
            "{\"id\":\"com.webos.app.discovery\",\"title\":\"Apps\",\"iconColor\":\"red\"},"
            "{\"id\":\"com.webos.app.container\",\"title\":\"Container\"},"
            "{\"id\":\"hidden.app\",\"title\":\"Hidden\",\"visible\":false}]}");
-    const Json s = tv.collect();
-    check(s["apps"].size() == 2 && s["apps"][0]["id"].string() == "com.webos.app.discovery" &&
-              s["apps"][1]["id"].string() == "netflix",
-          "hidden and container apps are left out: " + canon(s["apps"]));
-    check(s["apps"][1]["iconColor"].string() == "#e50914" && !s["apps"][0].has("iconColor"),
-          "a valid iconColor is kept and anything else dropped");
+    tv.collect();
+    const Json apps = tv.collector->discoveryInputs()["apps"];
+    check(apps.size() == 2 && apps[0]["id"].string() == "com.webos.app.discovery" &&
+              apps[1]["id"].string() == "netflix",
+          "hidden and container apps are left out: " + canon(apps));
 }
 
 void installedAppsFallBackToLaunchPoints() {
@@ -689,8 +612,9 @@ void installedAppsFallBackToLaunchPoints() {
     tv.say(kListApps, "{\"returnValue\":false}");
     tv.say("com.webos.applicationManager/listLaunchPoints",
            "{\"returnValue\":true,\"launchPoints\":[{\"id\":\"amazon\",\"title\":\"Prime Video\"}]}");
-    const Json s = tv.collect();
-    check(s["apps"].size() == 1 && s["apps"][0]["id"].string() == "amazon", "listLaunchPoints answers when listApps fails");
+    tv.collect();
+    const Json apps = tv.collector->discoveryInputs()["apps"];
+    check(apps.size() == 1 && apps[0]["id"].string() == "amazon", "listLaunchPoints answers when listApps fails");
 }
 
 void installedAppsRescanRules() {
@@ -700,22 +624,27 @@ void installedAppsRescanRules() {
     tv.replies[kListApps].clear();
     tv.say(kListApps, "{\"returnValue\":true,\"launchPoints\":[{\"id\":\"other\",\"title\":\"Other\"}]}");
     tv.collector->expire();
-    Json s = tv.later(2000);
-    check(s["apps"][0]["id"].string() == "netflix", "a live event expires the stats but keeps the app list");
-    s = tv.later(61000);
-    check(s["apps"][0]["id"].string() == "netflix", "a minute later the list is still kept");
-    s = tv.later(540000);
-    check(s["apps"].size() == 1 && s["apps"][0]["id"].string() == "other", "the list is read again after ten minutes");
+    tv.later(2000);
+    Json apps = tv.collector->discoveryInputs()["apps"];
+    check(apps[0]["id"].string() == "netflix", "a live event expires the stats but keeps the app list");
+    tv.later(61000);
+    apps = tv.collector->discoveryInputs()["apps"];
+    check(apps[0]["id"].string() == "netflix", "a minute later the list is still kept");
+    tv.later(540000);
+    apps = tv.collector->discoveryInputs()["apps"];
+    check(apps.size() == 1 && apps[0]["id"].string() == "other", "the list is read again after ten minutes");
     tv.replies[kListApps].clear();
     tv.say(kListApps, "{\"returnValue\":true,\"launchPoints\":[{\"id\":\"third\",\"title\":\"Third\"}]}");
     tv.collector->clearCache();
-    s = tv.later(2000);
-    check(s["apps"][0]["id"].string() == "third", "a control write reads the list again");
+    tv.later(2000);
+    apps = tv.collector->discoveryInputs()["apps"];
+    check(apps[0]["id"].string() == "third", "a control write reads the list again");
     tv.replies[kListApps].clear();
     tv.say(kListApps, "{\"returnValue\":true,\"launchPoints\":[{\"id\":\"fourth\",\"title\":\"Fourth\"}]}");
     tv.collector->forgetInstalledApps();
-    s = tv.later(2000);
-    check(s["apps"][0]["id"].string() == "fourth", "an install or removal reads the list again");
+    tv.later(2000);
+    apps = tv.collector->discoveryInputs()["apps"];
+    check(apps[0]["id"].string() == "fourth", "an install or removal reads the list again");
 }
 
 // ---- reuse and invalidation -------------------------------------------------
@@ -737,7 +666,8 @@ void clockSteppedBackDoesNotServeTheLastStats() {
     Tv tv;
     tv.collect(Tv::system(1000));
     tv.now -= 600000;
-    check(tv.collect(Tv::system(99999))["uptime"].number() == 99999, "a clock moved back is not a hit");
+    check(tv.collect(Tv::system(99999))["bootTime"].string() == std::to_string(tv.now - 99999000),
+          "a clock moved back is not a hit");
 }
 
 void bootTimeHoldsWithinThirtySeconds() {
@@ -838,73 +768,22 @@ void invalidationsNeverWaitOnARunningCollection() {
     check(took < std::chrono::milliseconds(500), "a control write or live event must not wait on a read in progress");
 }
 
-// ---- early read -------------------------------------------------------------
-
-void earlyReadHasTheLocalPartMarkedLoading() {
-    Tv tv;
-    std::mutex gate;
-    std::condition_variable opened;
-    bool open = false;
-    std::atomic<int> entered(0);
-    // The receiver map is read after the local part is complete and before
-    // any power or sound read: holding it there stands for a TV still answering.
-    StatsDeps held;
-    held.luna = [](const std::string &, const Json &, Json &) { return false; };
-    held.config = []() { return Json::parse("{}"); };
-    held.nowMs = [&tv]() { return tv.now; };
-    held.isoTime = [](long long ms) { return std::to_string(ms); };
-    held.hdmiReceiverMap = [&]() {
-        ++entered;
-        std::unique_lock<std::mutex> lock(gate);
-        opened.wait(lock, [&]() { return open; });
-        return Json::object();
-    };
-    StatsCollector collector(held);
-    const Json sys = Tv::system();
-
-    Json early;
-    for (int i = 0; i < 400 && !early.valid(); ++i) {
-        early = collector.early(sys);
-        if (!early.valid()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-    check(early.valid(), "an early read is given while none has completed");
-    check(early["loading"].boolean() && early["ok"].boolean(), "marked loading");
-    check(early.has("device") && early.has("mem") && early["uptime"].isNumber(), "what the TV itself knows is in it");
-    check(!early.has("powerState"), "what the TV's services say is not");
-    const int started = entered;
-    check(collector.early(sys)["loading"].boolean(), "asking again is answered the same way");
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    check(entered == started && started == 1, "and starts no second read");
-
-    {
-        std::lock_guard<std::mutex> lock(gate);
-        open = true;
-    }
-    opened.notify_all();
-    const Json full = collector.collect(sys);
-    check(!full.has("loading"), "the full read is not marked loading");
-    check(full.has("powerState"), "and carries what the services say");
-    check(!collector.collect(sys).has("loading"), "nor is the one reused after it");
-    check(!collector.early(sys).valid(), "after the first full read there is no early read");
-}
 
 void failedSnapshotIsReturnedAndNeverCollected() {
     Tv tv;
     const Json failure = Json::parse("{\"ok\":false,\"error\":\"native worker unavailable\"}");
     check(canon(tv.collect(failure)) == canon(failure), "worker failures propagate");
     check(tv.count("com.webos.service.tv.systemproperty/getSystemProperties") == 0, "and nothing is asked of the TV");
-    check(!tv.collector->early(failure).valid(), "there is no local part to show");
     const Json ok = tv.collect();
-    check(ok["ok"].boolean() && ok.has("device"), "the next good snapshot is collected");
+    check(ok["ok"].boolean() && ok.has("bootTime"), "the next good snapshot is collected");
 }
 
 void deviceDefaultsAndDetectionRetries() {
     Tv tv;
     const Json s = tv.collect();
-    check(s["device"]["model"].string() == "webOS TV" && s["device"]["name"].string() == "LG webOS TV", "defaults");
-    check(tv.count("com.webos.service.tv.systemproperty/getSystemProperties") == 4,
-          "a lost answer at start is asked three times, and the logo light once");
-    check(s["tvwebVersion"].string() == "1.2.3", "the version");
+    check(tv.collector->deviceIdentity()["name"].string() == "LG webOS TV", "the default name");
+    check(tv.count("com.webos.service.tv.systemproperty/getSystemProperties") == 3,
+          "a lost answer at start is asked three times");
     check(!s["capabilities"]["oled"].boolean(), "not OLED without a detector");
 }
 
@@ -912,16 +791,18 @@ void deviceModelFromTheTv() {
     Tv tv;
     tv.say("com.webos.service.tv.systemproperty/getSystemProperties",
            "{\"returnValue\":true,\"modelName\":\"OLED65C2PUA\",\"firmwareVersion\":\"03.31.50\",\"sdkVersion\":\"9.2.0\"}");
-    const Json s = tv.collect();
-    check(s["device"]["model"].string() == "OLED65C2PUA" && s["device"]["name"].string() == "LG OLED65C2PUA",
+    tv.collect();
+    const Json device = tv.collector->discoveryInputs()["device"];
+    check(device["model"].string() == "OLED65C2PUA" && device["name"].string() == "LG OLED65C2PUA",
           "the TV's own name for the model fills in the placeholder");
-    check(s["system"]["firmware"].string() == "03.31.50", "firmware");
+    check(device["sw_version"].string() == "03.31.50", "firmware");
     tv.config = Json::parse("{\"device\":{\"model\":\"My TV\",\"name\":\"Living room\"}}");
     Tv owned;
     owned.config = tv.config;
     owned.say("com.webos.service.tv.systemproperty/getSystemProperties",
               "{\"returnValue\":true,\"modelName\":\"OLED65C2PUA\"}");
-    const Json o = owned.collect();
+    owned.collect();
+    const Json o = owned.collector->discoveryInputs();
     check(o["device"]["model"].string() == "My TV" && o["device"]["name"].string() == "Living room",
           "what the owner configured is kept");
 }
@@ -955,8 +836,7 @@ void discoveryInputsFollowTheStatsRead() {
     // alone published on a B3.
     check(inputs["device"]["model"].string() == "OLED65B3PUA", "the model the TV reports");
     check(inputs["device"]["sw_version"].string() == "33.31.75", "the firmware the TV reports");
-    expectJson(inputs["pictureModes"],
-               "[{\"value\":\"cinema\",\"label\":\"Cinema\"},{\"value\":\"game\",\"label\":\"Game\"}]",
+    expectJson(inputs["pictureModes"], "[{\"value\":\"cinema\"},{\"value\":\"game\"}]",
                "the modes the TV offers now: visible and active ones");
     bool tvSpeaker = false, headphone = false;
     for (const Json &id : inputs["soundOutputs"].items()) {
@@ -999,7 +879,6 @@ void offReadsOnlyPower() {
     check(tv.calls == before + 1, "only the power state is asked while off: " +
                                   std::to_string(tv.calls - before) + " calls");
     check(off["app"].string() == "netflix", "the reading from while it was on stands in");
-    check(!off["powerState"]["systemOn"].boolean(), "the power state is the new one");
     check(!off["media"].isObject() && !off["signal"].isString(), "nothing plays while off");
     tv.replies[kPower].clear();
     tv.say(kPower, "{\"returnValue\":true,\"state\":\"Active\"}");
@@ -1012,18 +891,14 @@ int main() {
         const char *name;
         void (*run)();
     } cases[] = {
-        {"always-on: a leftover value is not offered", alwaysOnNotOfferedWithoutDescription},
-        {"always-on: offered where the TV describes it", alwaysOnOfferedWhereDescribed},
-        {"always-on: a lost answer offers nothing", alwaysOnLostAnswerIsNotRemembered},
         {"input keys: by port under an unusual app id", inputKeysByPortUnderUnusualAppId},
         {"live reads: short lives without a subscription", liveReadsKeepShortLivesWithoutSubscription},
         {"live reads: kept while delivering", liveReadsAreKeptWhileDelivering},
         {"live reads: polled again per group", liveReadsFallBackPerGroup},
         {"live reads: a live group's answer stands in", liveRepliesStandInForReads},
         {"live reads: luna calls while polling", lunaCallsWhilePolling},
-        {"power: reason and times under powerState", powerStateCarriesReasonAndTimes},
+        {"power: the state is read", powerStateIsRead},
         {"timers: the sleep timer reads the countdown", sleepTimerReadsTheCountdown},
-        {"power: no reason is null", powerWithoutReasonIsNull},
         {"power: no answer is not off", noPowerAnswerIsNotOff},
         {"power: processing stands in for state", powerFallsBackToProcessing},
         {"power: Always Ready is its own state", alwaysReadyDisplayIsItsOwnPowerState},
@@ -1032,7 +907,6 @@ int main() {
         {"play state: stays after a restart", playStateStaysAfterRestart},
         {"play state: com.webos.media without acb", playStateFromMediaServiceWithoutAcb},
         {"play state: a live source suppresses reads", livePlayStateSuppressesReads},
-        {"hostname: only with an address, never waited on", hostnameIsAskedOnlyWithAnAddress},
         {"sound: no level leaves the key out", soundVolumeKeyFollowsTheReply},
         {"sound: an eARC soundbar's level", earcSoundbarLevelWinsOverZero},
         {"sound: optical has no volume", volumeNullWhereThereIsNoLevelControl},
@@ -1041,7 +915,6 @@ int main() {
         {"sound: a refusal is not served from reuse", refusedVolumeIsAppliedToTheNextReadAlreadyInReuse},
         {"picture: shapes and Gallery", pictureShapes},
         {"hdmi: the signal follows the input on screen", hdmiSignalFollowsTheInputOnScreen},
-        {"hdmi: links and sources", hdmiLinksAndSources},
         {"hdmi: screen off clears the signal", screenOffClearsTheSignal},
         {"apps: from launch points", installedAppsFromLaunchPoints},
         {"apps: listLaunchPoints fallback", installedAppsFallBackToLaunchPoints},
@@ -1054,8 +927,7 @@ int main() {
         {"invalidate: forget by settings category", settingsReadsAreForgottenByCategory},
         {"invalidate: during a run is not kept", invalidationDuringARunIsNotKept},
         {"invalidate: never waits on a run", invalidationsNeverWaitOnARunningCollection},
-        {"early: the local part, marked loading", earlyReadHasTheLocalPartMarkedLoading},
-        {"early: a failed snapshot", failedSnapshotIsReturnedAndNeverCollected},
+        {"a failed snapshot", failedSnapshotIsReturnedAndNeverCollected},
         {"device: defaults and retries", deviceDefaultsAndDetectionRetries},
         {"device: the TV's model", deviceModelFromTheTv},
         {"discovery inputs: device, picture modes, sound outputs", discoveryInputsFollowTheStatsRead},

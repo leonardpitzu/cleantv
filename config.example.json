@@ -1,7 +1,5 @@
 {
   "port": 8080,
-  "allowControl": true,
-  "allowPower": true,
   "mqtt": {
     "enabled": false,
     "host": "",
@@ -29,13 +27,6 @@
     "enabled": false,
     "server": "",
     "port": 123
-  },
-  "syslog": {
-    "server": "",
-    "port": 514,
-    "hostname": "",
-    "sources": ["system", "cleantv"],
-    "redact": true
   },
   "allowNetworkDebugger": false,
   "device": {

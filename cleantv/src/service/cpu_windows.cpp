@@ -5,46 +5,33 @@
 namespace cleantv {
 namespace service {
 
-Json SystemCpuWindows::sample(unsigned totalCores, int64_t atMs,
-                              const std::string &reader, int64_t minimumWindowMs,
-                              const std::vector<CpuCoreTicks> &cpus) {
+Json SystemCpuWindows::sample(unsigned totalCores, const std::vector<CpuCoreTicks> &cpus) {
     std::lock_guard<std::mutex> lock(mutex_);
-    Window &window = windows_[reader];
-    if (window.hasPrevious && atMs - window.previous.atMs < minimumWindowMs) {
+    const auto last = [this]() {
         Json result = Json::object();
-        result.set("cores", window.last.cores);
-        result.set("overall", window.last.overall);
+        result.set("cores", lastCores_);
+        result.set("overall", lastOverall_);
         return result;
-    }
-
+    };
     std::map<std::string, CpuCoreTicks> current;
     for (const CpuCoreTicks &cpu : cpus)
         current[cpu.id] = cpu;
-    if (current.empty()) {
-        Json result = Json::object();
-        result.set("cores", window.last.cores);
-        result.set("overall", window.last.overall);
-        return result;
-    }
+    if (current.empty())
+        return last();
 
-    const bool hadPrevious = window.hasPrevious;
-    const Previous previous = window.previous;
-    window.previous.atMs = atMs;
-    window.previous.cpus = std::move(current);
-    window.hasPrevious = true;
-    if (!hadPrevious) {
-        Json result = Json::object();
-        result.set("cores", window.last.cores);
-        result.set("overall", window.last.overall);
-        return result;
-    }
+    const bool hadPrevious = hasPrevious_;
+    const std::map<std::string, CpuCoreTicks> previous = std::move(previous_);
+    previous_ = std::move(current);
+    hasPrevious_ = true;
+    if (!hadPrevious)
+        return last();
 
     Json cores = Json::object();
     double busy = 0;
     uint64_t elapsed = 0;
-    for (const auto &entry : window.previous.cpus) {
-        const auto old = previous.cpus.find(entry.first);
-        if (old == previous.cpus.end())
+    for (const auto &entry : previous_) {
+        const auto old = previous.find(entry.first);
+        if (old == previous.end())
             continue;
         const CpuCoreTicks &now = entry.second;
         const CpuCoreTicks &before = old->second;
@@ -64,21 +51,15 @@ Json SystemCpuWindows::sample(unsigned totalCores, int64_t atMs,
     }
 
     Json overall;
-    const unsigned online = std::max(totalCores,
-                                     static_cast<unsigned>(window.previous.cpus.size()));
-    if (elapsed > 0 && online > 0) {
-        const double percent = std::max(
+    // Offline cores still count in the denominator.
+    const unsigned online = std::max(totalCores, static_cast<unsigned>(previous_.size()));
+    if (elapsed > 0 && online > 0)
+        overall = Json::numeric(std::max(
             0.0, std::min(100.0, std::round(100.0 * busy /
-                                            (static_cast<double>(elapsed) * online))));
-        overall = Json::numeric(percent);
-    }
-    window.last.cores = cores;
-    window.last.overall = overall;
-
-    Json result = Json::object();
-    result.set("cores", window.last.cores);
-    result.set("overall", window.last.overall);
-    return result;
+                                            (static_cast<double>(elapsed) * online)))));
+    lastCores_ = cores;
+    lastOverall_ = overall;
+    return last();
 }
 
 } // namespace service

@@ -16,7 +16,6 @@ class DevtoolsFirewall {
                      std::string procRoot, Logger *logger = nullptr);
 
     Json setNetworkAllowed(bool allowed);
-    std::string status() const;
 
   private:
     ChildProcessRunner &children_;

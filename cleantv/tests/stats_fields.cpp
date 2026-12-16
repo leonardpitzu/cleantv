@@ -55,9 +55,6 @@ int main(int argc, char **argv) {
         check(cases.isObject(), "fixture is not an object");
 
         size_t n = 0;
-        for (const Json &c : cases["signalFormat"].items())
-            same(statsSignalFormat(c["input"]), c["expected"], "signalFormat #" + std::to_string(n++));
-        n = 0;
         for (const Json &c : cases["volumeControl"].items())
             check(statsVolumeControl(c["vs"], c["sound"]) == c["expected"].string(),
                   "volumeControl #" + std::to_string(n++));
@@ -71,12 +68,6 @@ int main(int argc, char **argv) {
         n = 0;
         for (const Json &c : cases["timers"].items())
             same(statsTimersFromSettings(c["settings"]), c["expected"], "timers #" + std::to_string(n++));
-        n = 0;
-        for (const Json &c : cases["appList"].items()) {
-            Json titles = Json::object();
-            same(statsAppList(c["raw"], titles), c["expected"], "appList #" + std::to_string(n));
-            same(titles, c["titles"], "appList titles #" + std::to_string(n++));
-        }
         // What the Input select is built from: Live TV kept though LG hides it,
         // other hidden apps and containers dropped, once each, by title.
         same(inputSourceApps(Json::parse(
@@ -97,8 +88,6 @@ int main(int argc, char **argv) {
              Json::parse("[{\"appId\":\"com.webos.app.hdmi1\",\"label\":\"Console\",\"connected\":true},"
                          "{\"appId\":\"com.webos.app.hdmi2\",\"label\":\"HDMI 2\",\"connected\":false}]"),
              "input source ports");
-        check(statsClockTime(Json::text("1"), Json::text("0")) == "01:00", "clock time pads");
-        check(statsClockTime(Json::text("x"), Json()) == "00:00", "clock time falls back");
 
         // Where the sound goes, from the two services.
         const Json vs = Json::parse("{\"soundOutput\":\"external_arc\"}");

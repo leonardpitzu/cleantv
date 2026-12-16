@@ -50,32 +50,17 @@ int main() {
         check(range["display"].string() == "HDR10 Plus" &&
                   range["label"].string() == "hdr10_plus" && !range["lowLatency"].boolean(),
               "Unknown dynamic range remains readable");
-        named(signalHdrType("DOLBY_LL"), "Dolby Vision (low latency)",
-              "dolby_vision_low_latency", "Dolby low latency HDR compatibility label");
-        named(signalHdrType("HDR10_PLUS"), "HDR10 Plus", "hdr10_plus", "Unknown HDR type");
-        check(signalEotf(3)["label"].string() == "hlg" && !signalEotf(4).valid(),
-              "EOTF reserved values have no mapping");
-        check(signalColorimetry("BT2020_RGBORYCbCr")["label"].string() ==
-                  "bt2020_rgb_or_ycbcr" && signalEncoding("YCbCr440")["label"].string() ==
-                  "ycb_cr440",
-              "Colorimetry and pixel encoding labels");
-        check(powerOnReason("wakeOnWiFi")["label"].string() == "wake_on_wifi" &&
-                  powerOnReason("rebootByOnRegular")["label"].string() ==
-                      "reboot_by_on_regular",
-              "Power-on reason labels");
 
         check(inputs()["livetv"].string() == "Live TV", "Input name table");
         check(hdmiKeyForPortId("HDMI_3").string() == "hdmi3" &&
                   hdmiKeyForPortId("HDMI4").string() == "hdmi4" &&
                   !hdmiKeyForPortId("HDMI_5").valid(),
               "HDMI port IDs");
-        check(hdmiPort("hdmi2").number() == 2 && !hdmiPort("hdmi5").valid() &&
-                  isHdmiKey("hdmi1") && !isHdmiKey("livetv"),
+        check(hdmiPort("hdmi2").number() == 2 && !hdmiPort("hdmi5").valid(),
               "HDMI keys and port numbers");
         check(shortAppId("com.webos.app.hdmi3") == "hdmi3" &&
                   shortAppId("com.sling.tv", Json::parse("{\"com.sling.tv\":\"hdmi3\"}")) ==
-                      "hdmi3" &&
-                  inputAppId("hdmi2") == "com.webos.app.hdmi2",
+                      "hdmi3",
               "Input app IDs and aliases");
         named(input("av1"), "av1", "av1", "Unknown input fallback");
         check(inputTitle("hdmi2", Json::text("Apple TV")) == "Apple TV (HDMI2)" &&
@@ -131,17 +116,13 @@ int main() {
                   audioImmersive(Json::text("dtsx"))["label"].string() == "dts_x",
               "Immersive audio aliases and empty values");
 
-        check(logoDimming()["strong"].string() == "High" && energySavingSteps().size() == 6,
+        check(logoDimming()["strong"].string() == "High",
               "Picture setting names");
         check(refresherStatus("cancel_schedule") == "Scheduled" &&
                   refresherStatus("unknown") == "Idle" &&
                   compensationStatus(true)["display"].string() == "Running" &&
                   compensationStatus(false)["detail"].string() == "Idle",
               "Panel maintenance status names");
-        check(emmcEol(1)["label"].string() == "normal" && !emmcEol(0).valid() &&
-                  vrrType(Json::text("freeSync"))["label"].string() == "free_sync" &&
-                  vrrType(Json())["label"].string() == "off",
-              "eMMC and VRR labels");
 
         std::printf("%u native names checks passed\n", checks);
         return 0;

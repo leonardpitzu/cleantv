@@ -35,7 +35,7 @@ APPINFO = root / 'hbc' / 'app' / 'appinfo.json'
 
 
 def published():
-    """Discovery configs published on a fully-capable set with allowPower on."""
+    """Discovery configs published on a fully-capable set."""
     entities = set()
     for entry in json.loads(GOLDEN.read_text(encoding='utf-8'))['discoveryBaseline']:
         m = re.match(r'homeassistant/(\w+)/lg_tv/(\w+)/config$', entry['topic'])

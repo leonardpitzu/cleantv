@@ -1,5 +1,5 @@
 #include "daemon/mqtt_publish_payload.hpp"
-#include "service/js_values.hpp"
+#include "core/js_values.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -195,24 +195,11 @@ Json audio(const Json &stats) {
 Json playState(const Json &copy) {
     Json attributes = Json::object();
     Json app = copy["display_title"];
-    if (!service::javascriptTruthy(app)) app = copy["app_name"];
-    if (!service::javascriptTruthy(app)) app = copy["app"];
+    if (!javascriptTruthy(app)) app = copy["app_name"];
+    if (!javascriptTruthy(app)) app = copy["app"];
     put(attributes, "app", app);
     put(attributes, "app_id", copy["app_id"]);
     Json out = Json::object();
-    out.set("attributes", attributes);
-    return out;
-}
-
-Json watchTime(const Json &watch) {
-    if (!watch.isObject())
-        return Json();
-    Json attributes = Json::object();
-    put(attributes, "week_minutes", watch["week_min"]);
-    put(attributes, "top_app_today", watch["top_today"]);
-    put(attributes, "apps_today", watch["apps_today"]);
-    Json out = Json::object();
-    out.set("state", watch["today_min"]);
     out.set("attributes", attributes);
     return out;
 }
@@ -228,16 +215,10 @@ Json mqttPublishPayload(const Json &stats, const MqttPublishOptions &options) {
     }
     copy.set("lgs", lgs);
     copy.set("tvOff", Json::flag(options.tvOff));
-    copy.set("watch", options.watch.valid() ? options.watch : Json());
-    if (options.piccapState.isObject()) {
-        Json piccap = Json::object();
-        piccap.set("power", options.piccapState["isRunning"]);
-        copy.set("piccap", piccap);
-    }
     if (options.tvOff) {
-        if (!service::javascriptTruthy(copy["app"]) && !options.lastApp.empty())
+        if (!javascriptTruthy(copy["app"]) && !options.lastApp.empty())
             copy.set("app", Json::text(options.lastApp));
-        if (!service::javascriptTruthy(copy["app_id"]) && !options.lastAppId.empty())
+        if (!javascriptTruthy(copy["app_id"]) && !options.lastAppId.empty())
             copy.set("app_id", Json::text(options.lastAppId));
     }
     // The headline entities: a state each, with the details as attributes.
@@ -246,12 +227,7 @@ Json mqttPublishPayload(const Json &stats, const MqttPublishOptions &options) {
     copy.set("video_signal", videoSignal(copy, options.tvOff));
     copy.set("audio", audio(copy));
     copy.set("play_state", playState(copy));
-    copy.set("watch_time", watchTime(options.watch));
-    Json published = Json::object();
-    for (const std::string &key : copy.keys())
-        if (key != "apps" && key != "temps" && key != "cpuTimes")
-            published.set(key, copy[key]);
-    return published;
+    return copy;
 }
 
 } // namespace daemon

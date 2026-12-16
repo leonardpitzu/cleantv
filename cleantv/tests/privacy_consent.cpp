@@ -32,7 +32,7 @@ void testMappingAndSettableRules() {
           "locked, hidden and unknown flags stay unwritable");
 }
 
-void testReadProjectionMatchesConsentDashboardContract() {
+void testReadProjectionGroups() {
     const Json mapping = Json::parse(
         R"({"eulaMappingList":{"eulaInfo":[{"settingKey":"acrAllowed","mandatory":["s_acr"]},{"settingKey":"acrAdAllowed","mandatory":["s_acr"]},{"settingKey":"additional1Allowed","mandatory":["S_DPA"]},{"settingKey":"generalTermsAllowed","mandatory":["terms"]}]}})"
     );
@@ -64,8 +64,6 @@ void testReadProjectionMatchesConsentDashboardContract() {
               projection["known"][1]["key"].string() == "acrAdAllowed" &&
               projection["known"][2]["key"].string() == "voiceAllowed",
           "known flags are ordered by the documented catalog");
-    check(projection["known"][0]["agreements"][0].string() == "Screen recognition terms",
-          "read projection includes agreement titles");
     check(projection["known"][0]["sharesWith"].size() == 1 &&
               projection["known"][0]["sharesWith"][0].string() == "Ads based on what you watch",
           "read projection includes shared-consent effects");
@@ -82,12 +80,12 @@ void testReadProjectionMatchesConsentDashboardContract() {
           "locked flags keep their labels, order and groups");
     check(projection["groups"].size() == 6 &&
               projection["groups"][5][0].string() == "platform",
-          "the projection includes the six consent groups used by the dashboard");
+          "the projection includes the six consent groups the TV app shows");
 }
 
 void testSimpleSummaryMatchesPrivacyActions() {
     const Json projection = Json::parse(
-        R"({"consentWritable":true,"consent":{"known":[{"key":"acrAllowed","label":"Screen recognition","enabled":true,"settable":true,"group":"watching"},{"key":"voiceAllowed","label":"Voice","enabled":true,"settable":true,"group":"watching"},{"key":"additionalDataAllowed","enabled":true,"settable":true,"group":"analytics"}],"other":[{"key":"networkAllowed","label":"Network use","enabled":true,"settable":false,"group":"platform"},{"key":"familyAllowed","label":"Family service","enabled":true,"settable":false,"group":"services"}]},"acr":{"active":false,"livePlus":true},"advertisingId":{"available":true,"lmtKnown":true,"limitTracking":false},"adblock":{"mode":"off"},"daemons":[{"name":"uploadd","label":"Diagnostics uploader","onDemand":false,"stoppable":true,"running":true},{"name":"admanager","label":"Advertising service","onDemand":true,"stoppable":false,"running":true}],"lgSettings":[{"section":"promotions","id":"screenSaverAd","title":"Screen saver ads","on":true},{"section":"uploads","id":"dbgLogUpload","title":"Debug log upload","on":true},{"section":"uploads","id":"faultLogUpload","title":"Fault log upload","on":false}]})"
+        R"({"consent":{"known":[{"key":"acrAllowed","label":"Screen recognition","enabled":true,"settable":true,"group":"watching"},{"key":"voiceAllowed","label":"Voice","enabled":true,"settable":true,"group":"watching"},{"key":"additionalDataAllowed","enabled":true,"settable":true,"group":"analytics"}],"other":[{"key":"networkAllowed","label":"Network use","enabled":true,"settable":false,"group":"platform"},{"key":"familyAllowed","label":"Family service","enabled":true,"settable":false,"group":"services"}]},"acr":{"active":false,"livePlus":true},"advertisingId":{"available":true,"lmtKnown":true,"limitTracking":false},"adblock":{"mode":"off"},"daemons":[{"name":"uploadd","label":"Diagnostics uploader","onDemand":false,"stoppable":true,"running":true},{"name":"admanager","label":"Advertising service","onDemand":true,"stoppable":false,"running":true}],"lgSettings":[{"section":"promotions","id":"screenSaverAd","title":"Screen saver ads","on":true},{"section":"uploads","id":"dbgLogUpload","title":"Debug log upload","on":true},{"section":"uploads","id":"faultLogUpload","title":"Fault log upload","on":false}]})"
     );
     const Json summary = privacySimpleSummary(projection);
     check(summary["total"].number() == 8 && summary["areas"].size() == 4,
@@ -181,7 +179,7 @@ void testNoOpAndInvalidRequests() {
 
 int main() {
     testMappingAndSettableRules();
-    testReadProjectionMatchesConsentDashboardContract();
+    testReadProjectionGroups();
     testSimpleSummaryMatchesPrivacyActions();
     testWithdrawalUpdatesSharedFlagsAndDocuments();
     testLockedAgreementProtectionAndEnable();

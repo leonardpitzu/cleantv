@@ -18,6 +18,8 @@ jobs:
       CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Native build dependencies
         run: |
           sudo apt-get update

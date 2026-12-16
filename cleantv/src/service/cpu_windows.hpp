@@ -16,28 +16,18 @@ struct CpuCoreTicks {
     uint64_t idle = 0;
 };
 
+// CPU use since the previous sample: {cores: {id: percent}, overall}. The first
+// sample, and one with no cores, give the last result.
 class SystemCpuWindows {
   public:
-    Json sample(unsigned totalCores, int64_t atMs, const std::string &reader,
-                int64_t minimumWindowMs, const std::vector<CpuCoreTicks> &cpus);
+    Json sample(unsigned totalCores, const std::vector<CpuCoreTicks> &cpus);
 
   private:
-    struct Sample {
-        Json cores = Json::object();
-        Json overall;
-    };
-    struct Previous {
-        int64_t atMs = 0;
-        std::map<std::string, CpuCoreTicks> cpus;
-    };
-    struct Window {
-        bool hasPrevious = false;
-        Previous previous;
-        Sample last;
-    };
-
     std::mutex mutex_;
-    std::map<std::string, Window> windows_;
+    bool hasPrevious_ = false;
+    std::map<std::string, CpuCoreTicks> previous_;
+    Json lastCores_ = Json::object();
+    Json lastOverall_;
 };
 
 } // namespace service

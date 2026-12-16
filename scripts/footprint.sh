@@ -2,8 +2,8 @@
 # What the server costs the TV: its CPU share, its resident memory, the
 # luna-send children it keeps open, and how many processes the TV starts a
 # minute, which is mostly luna-send calls. Sampled on the TV over the time
-# given, so a run with every dashboard closed and one with a dashboard open
-# put a number on what a viewer adds.
+# given, so a run with the TV app closed and one with it open put a number on
+# what a viewer adds.
 #
 #   ./scripts/footprint.sh <tv-ip> [--seconds 60] [--telnet]
 #

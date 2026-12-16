@@ -568,7 +568,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((self.install / "native/cleantv-daemon").read_text(), "previous daemon")
         self.assertFalse((self.install / "commands").exists(), "nothing was restarted")
         self.assertEqual((self.install / ".update-failed").read_text(), failed)
-        # The dashboard's Install passes `update`, and tries again, and a newer package is not held back.
+        # A run with `update` (over SSH) tries again, and a newer package is not held back.
         self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         answer, _ = self.run_script("update")
         self.assertEqual(answer["action"], "upgraded")
@@ -655,7 +655,7 @@ class InstallerTests(unittest.TestCase):
             return ""
 
     def test_a_second_run_does_not_touch_an_install_that_is_being_made(self):
-        # The launch page's run starts while the dashboard's is still waiting for its server.
+        # A second run starts while the first is still waiting for its server.
         self.existing("9.0.0")
         self.environment["CLEANTV_TEST_RESTART_DELAY"] = "2"
         first = subprocess.Popen(["sh", str(self.script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,

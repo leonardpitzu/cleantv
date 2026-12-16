@@ -1,4 +1,5 @@
 #include "daemon/remote_buttons.hpp"
+#include "core/text.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <array>
@@ -52,10 +53,7 @@ int readI32(const unsigned char *bytes) {
 
 bool isRcuName(const std::string &name) {
     std::string lowered(name);
-    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                   [](unsigned char value) {
-                       return static_cast<char>(std::tolower(value));
-                   });
+    lowered = lower(lowered);
     for (const char *candidate : {"lge rcu", "lge m-rcu", "smart remote rcu input",
                                   "lge simple premium"}) {
         if (lowered.find(candidate) != std::string::npos)
@@ -340,70 +338,6 @@ void RemoteButtonsReader::run() {
     if (logFd >= 0)
         close(logFd);
     running_.store(false, std::memory_order_release);
-}
-
-RemoteHomeHoldTimer::RemoteHomeHoldTimer(
-    EventLoop &loop, Handler handler, EventLoop::Milliseconds holdDuration,
-    ShortPressHandler shortPressHandler)
-    : loop_(loop), handler_(std::move(handler)),
-      shortPressHandler_(std::move(shortPressHandler)),
-      holdDuration_(holdDuration) {
-    if (!handler_ || holdDuration_.count() <= 0)
-        throw std::invalid_argument("Home hold timer needs a handler and positive duration");
-}
-
-RemoteHomeHoldTimer::~RemoteHomeHoldTimer() { stop(); }
-
-void RemoteHomeHoldTimer::onKeyEvent(bool pressed) {
-    ShortPressHandler shortPressHandler;
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (stopped_ || pressed_ == pressed)
-            return;
-        pressed_ = pressed;
-        ++generation_;
-        if (!pressed) {
-            const bool shortPress = timer_ != 0 && !holdFired_;
-            if (timer_)
-                (void)loop_.cancelTimer(timer_);
-            timer_ = 0;
-            if (shortPress) shortPressHandler = shortPressHandler_;
-        } else {
-            holdFired_ = false;
-            const unsigned long long generation = generation_;
-            timer_ = loop_.scheduleAfter(holdDuration_, [this, generation]() {
-                Handler handler;
-                {
-                    std::lock_guard<std::mutex> callbackLock(mutex_);
-                    if (stopped_ || !pressed_ || generation_ != generation)
-                        return;
-                    timer_ = 0;
-                    holdFired_ = true;
-                    handler = handler_;
-                }
-                // Keep lifecycle work outside the timer lock; the handler
-                // only submits it to the bounded worker pool.
-                handler();
-            });
-            if (!timer_)
-                pressed_ = false;
-        }
-    }
-    if (shortPressHandler)
-        shortPressHandler();
-}
-
-void RemoteHomeHoldTimer::stop() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (stopped_)
-        return;
-    stopped_ = true;
-    pressed_ = false;
-    holdFired_ = false;
-    ++generation_;
-    if (timer_)
-        (void)loop_.cancelTimer(timer_);
-    timer_ = 0;
 }
 
 } // namespace daemon

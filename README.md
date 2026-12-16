@@ -66,7 +66,7 @@ runs once over SSH; the app shows the command.
 (macOS or arm64 Linux):
 
 ```bash
-git clone https://github.com/leonardpitzu/cleantv.git && cd cleantv
+git clone --recurse-submodules https://github.com/leonardpitzu/cleantv.git && cd cleantv
 python3 cleantv/build.py --sdk ~/webos-sdk/arm-webos-linux-gnueabi_sdk-buildroot
 cleantv/lifecycle/deploy.sh <tv-ip>
 ```

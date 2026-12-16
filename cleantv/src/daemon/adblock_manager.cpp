@@ -1,4 +1,6 @@
 #include "daemon/adblock_manager.hpp"
+#include "core/text.hpp"
+#include "core/js_values.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
 #include <algorithm>
@@ -32,18 +34,6 @@ bool timeIsValid(const Json &response) {
     return end && end != value.c_str() && *end == '\0' && seconds > 1577836800.0;
 }
 
-bool javascriptTruthy(const Json &value) {
-    if (!value.valid())
-        return false;
-    if (value.isBoolean())
-        return value.boolean();
-    if (value.isNumber())
-        return value.number() != 0.0;
-    if (value.isString())
-        return !value.string().empty();
-    return true;
-}
-
 bool timeIsSdpSource(const Json &response) {
     const char *keys[] = {"systemTimeSource", "source", "timeSource"};
     for (const char *key : keys) {
@@ -52,11 +42,7 @@ bool timeIsSdpSource(const Json &response) {
             continue;
         if (!value.isString())
             return false;
-        std::string source = value.string();
-        std::transform(source.begin(), source.end(), source.begin(),
-                       [](unsigned char c) {
-                           return static_cast<char>(std::tolower(c));
-                       });
+        std::string source = lower(value.string());
         return source == "sdp";
     }
     return false;

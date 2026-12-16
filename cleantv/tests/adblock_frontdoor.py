@@ -36,7 +36,6 @@ class AdBlockFrontDoorTests(unittest.TestCase):
     def test_custom_list_and_control_routes_share_native_store(self):
         binary = Path(sys.argv[1]).resolve()
         fake_luna = binary.parent / "native-fake-luna-send"
-        token = "adblock-route-test-token"
         public_port = unused_port_pair()
 
         with tempfile.TemporaryDirectory(prefix="cleantv-adblock-route-") as folder:
@@ -53,16 +52,15 @@ class AdBlockFrontDoorTests(unittest.TestCase):
             assets.mkdir()
             details = root / "luna-details.jsonl"
             config.write_text(json.dumps({
-                "host": "127.0.0.1", "port": public_port, "token": token,
-                "allowControl": True,
+                "port": public_port,
             }))
 
             environment = os.environ.copy()
             environment["CLEANTV_LUNA_SEND"] = str(fake_luna)
             environment["CLEANTV_DATA_DIR"] = str(data)
             # The modules' own Luna and iptables calls are not this test's subject.
-            for switch in ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_SYSLOG", "CLEANTV_NTP",
-                           "CLEANTV_HISTORY", "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK"):
+            for switch in ("CLEANTV_STATE", "CLEANTV_MQTT", "CLEANTV_NTP",
+                           "CLEANTV_SERVICES", "CLEANTV_UPDATE_BLOCK"):
                 environment[switch] = "0"
             environment["CLEANTV_FAKE_LUNA_MODE"] = "adblock"
             environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
@@ -77,12 +75,10 @@ class AdBlockFrontDoorTests(unittest.TestCase):
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env=environment)
 
-            def request(path, payload=None, token_value=token, content_type="application/json"):
+            def request(path, payload=None, content_type="application/json"):
                 body = None if payload is None else payload.encode("utf-8") if isinstance(payload, str) else json.dumps(payload).encode("utf-8")
                 connection = http.client.HTTPConnection("127.0.0.1", public_port, timeout=4)
                 headers = {}
-                if token_value:
-                    headers["Authorization"] = "Bearer " + token_value
                 if content_type:
                     headers["Content-Type"] = content_type
                 if body is not None:
@@ -131,12 +127,7 @@ class AdBlockFrontDoorTests(unittest.TestCase):
                 self.assertEqual(result["mode"], "off")
                 self.assertFalse((data / "adblock_enabled").exists())
 
-                status, result = request("/api/control", {"action": "blockTvUpdates", "value": False})
-                self.assertEqual(status, 200)
-                self.assertTrue(result["ok"])
-                self.assertFalse(result["tvUpdatesBlocked"])
-
-                # "Answer device scans on the TV" is gone: an old dashboard tab's request is refused.
+                # "Answer device scans on the TV" is gone: an old request for it is refused.
                 status, result = request("/api/control", {"action": "localLookups", "value": "on"})
                 self.assertEqual(status, 200)
                 self.assertEqual(result, {"ok": False, "error": "unknown action"})

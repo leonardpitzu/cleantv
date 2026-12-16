@@ -32,154 +32,10 @@
   },
   "temp": 56,
   "tempMillidegrees": 56000,
-  "temps": [
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    44,
-    47,
-    49,
-    50,
-    50,
-    51,
-    51,
-    52,
-    52,
-    52,
-    53,
-    53,
-    53,
-    53,
-    54,
-    55,
-    55,
-    55,
-    55,
-    56,
-    56,
-    56,
-    55,
-    56,
-    56
-  ],
   "load": 3,
   "loadPeak": 8,
   "mhz": 1400,
   "cpuHz": 1400000000,
-  "cpuTimes": {
-    "0": {
-      "user": 160170,
-      "nice": 0,
-      "system": 72404,
-      "idle": 3476199,
-      "iowait": 764,
-      "irq": 0,
-      "softirq": 5904,
-      "steal": 0
-    },
-    "1": {
-      "user": 143838,
-      "nice": 0,
-      "system": 72173,
-      "idle": 3503938,
-      "iowait": 517,
-      "irq": 0,
-      "softirq": 366,
-      "steal": 0
-    }
-  },
   "cores": [
     8,
     5
@@ -225,11 +81,6 @@
     "life_est_b": 1
   },
   "signal": "3840x2160 @ 60Hz",
-  "signal_timing": {
-    "width": 3840,
-    "height": 2160,
-    "refresh_hz": 60
-  },
   "hdmi_diag": {
     "port": 3,
     "phy_mode": "TMDS (6G)",
@@ -244,52 +95,6 @@
     "vrr_type": "off",
     "port": "HDMI1"
   },
-  "signal_format": {
-    "type": "hdr10",
-    "type_display": "HDR10",
-    "eotf": "pq",
-    "colorimetry": "BT2020_RGBORYCbCr",
-    "encoding": "YCbCr422",
-    "max_luminance": 1000,
-    "min_luminance": 0.0001,
-    "max_cll": 1004,
-    "max_fall": 751,
-    "game_mode": false,
-    "freesync": false
-  },
-  "hdmi_links": [
-    {
-      "phy_mode": "6G",
-      "chroma": "Y422",
-      "hdcp": "HDCP23",
-      "tmds_clock_khz": 594000,
-      "qms": true,
-      "input": 1,
-      "receiver": 3
-    }
-  ],
-  "hdmi_sources": [
-    {
-      "input": 1,
-      "receiver": 3,
-      "powered": true
-    },
-    {
-      "input": 2,
-      "receiver": 2,
-      "powered": false
-    },
-    {
-      "input": 3,
-      "receiver": 1,
-      "powered": false
-    },
-    {
-      "input": 4,
-      "receiver": 0,
-      "powered": false
-    }
-  ],
   "picture_engine": {
     "colorimetry": "BT.2020",
     "hdr_mode": "hdr10"
@@ -330,19 +135,8 @@
     "powerOn": false,
     "hasLogo": false
   },
-  "quickBoot": true,
   "gpuMhz": null,
   "gpuHz": null,
-  "wakeOnLan": true,
-  "lgLogo": false,
-  "deviceDetection": true,
-  "alwaysReady": true,
-  "alwaysReadyOff": {
-    "start": "02:00",
-    "end": "07:00"
-  },
-  "alwaysReadyScreen": false,
-  "ssid": "Home-5G",
   "dimming": null,
   "lightSensor": null,
   "backlight": null,
@@ -413,68 +207,6 @@
       }
     ]
   },
-  "apps": [
-    {
-      "id": "com.webos.app.lifeonscreen",
-      "title": "Always Ready"
-    },
-    {
-      "id": "amazon.alexa.view",
-      "title": "Amazon Alexa"
-    },
-    {
-      "id": "com.webos.app.discovery",
-      "title": "Apps"
-    },
-    {
-      "id": "com.webos.app.camera",
-      "title": "Camera"
-    },
-    {
-      "id": "io.github.leonardpitzu.cleantv.dashboard",
-      "title": "cleanTV"
-    },
-    {
-      "id": "com.webos.app.homeconnect",
-      "title": "Home Hub"
-    },
-    {
-      "id": "org.webosbrew.hbchannel",
-      "title": "Homebrew Channel"
-    },
-    {
-      "id": "org.webosbrew.safeupdate",
-      "title": "Homebrew Channel Updater"
-    },
-    {
-      "id": "com.webos.app.lgchannels",
-      "title": "LG Channels"
-    },
-    {
-      "id": "com.webos.app.mediadiscovery",
-      "title": "Media Player"
-    },
-    {
-      "id": "com.webos.app.roomconnect",
-      "title": "Room to Room Share"
-    },
-    {
-      "id": "com.webos.app.sportsteamsettings",
-      "title": "Sports"
-    },
-    {
-      "id": "com.webos.app.browser",
-      "title": "Web Browser"
-    },
-    {
-      "id": "com.github.gprot42.webosterminal",
-      "title": "webOS Terminal"
-    },
-    {
-      "id": "com.webos.app.livepick-full",
-      "title": "Who.Where.What?"
-    }
-  ],
   "privacy": {
     "adblock": {
       "enabled": true,

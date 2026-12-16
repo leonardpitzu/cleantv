@@ -48,11 +48,6 @@ class HttpExchange {
     bool responseStarted() const;
     int responseStatus() const;
     const std::string &responseBody() const;
-    // Made by this process for itself, never read from a socket.
-    bool inProcess() const { return buffered_; }
-    // Answer JSON bodies sent with respond() in this language, where there is a
-    // dictionary for it (say::translateJson); "" is English.
-    void setResponseLanguage(std::string language) { responseLanguage_ = std::move(language); }
     // Runs once with the status, just before the response goes out: what a
     // client may read straight after the answer has to be settled by then.
     void beforeResponse(std::function<void(int)> hook) { beforeResponse_ = std::move(hook); }
@@ -71,7 +66,6 @@ class HttpExchange {
     std::string bufferedRequestBody_;
     size_t bufferedRequestOffset_ = 0;
     std::string bufferedResponseBody_;
-    std::string responseLanguage_;
     std::function<void(int)> beforeResponse_;
     int responseStatus_ = 0;
     bool responseStarted_ = false;
@@ -83,7 +77,6 @@ class HttpExchange {
 };
 
 struct HttpServerOptions {
-    std::string host = "::";
     unsigned short port = 8080;
     size_t workerCount = 32;
     size_t connectionQueue = 32;
@@ -107,7 +100,6 @@ class HttpServer {
     void stop();
     bool running() const;
     unsigned short boundPort() const;
-    bool usingIpv4Fallback() const;
     static std::string libraryVersion();
 
   private:
@@ -117,7 +109,6 @@ class HttpServer {
     mg_context *context_ = nullptr;
     Handler handler_;
     unsigned short boundPort_ = 0;
-    bool ipv4Fallback_ = false;
     size_t maximumBodyBytes_ = 536870912;
 };
 } // namespace daemon

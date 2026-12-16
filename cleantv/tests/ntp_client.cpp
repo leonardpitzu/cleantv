@@ -3,6 +3,7 @@
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
 #include "daemon/ntp_client.hpp"
+#include "log_capture.hpp"
 #include <arpa/inet.h>
 #include <atomic>
 #include <chrono>
@@ -109,7 +110,7 @@ bool waitFor(const std::function<bool()> &condition) {
     return true;
 }
 
-// The time service accepts the time and the clock stays out: reported, not counted as set, and
+// The time service accepts the time and the clock stays out: logged, not counted as set, and
 // set once the clock takes it. luna-send is a script that answers getSystemTime from a file.
 void checkClockNotTaken() {
     int server = -1;
@@ -143,13 +144,11 @@ void checkClockNotTaken() {
     childOptions.regularGap = std::chrono::milliseconds(0);
     childOptions.startupWindow = std::chrono::milliseconds(0);
     ChildProcessRunner children(childOptions);
-    LoggerOptions loggerOptions;
-    loggerOptions.sink = [](LogLevel, const std::string &, bool) {};
-    Logger logger(loggerOptions);
+    LogCapture capture;
     LunaClientOptions lunaOptions;
     lunaOptions.executable = script;
-    LunaClient luna(loop, children, &logger, lunaOptions);
-    NtpClient client(loop, luna, &logger);
+    LunaClient luna(loop, children, &capture.logger, lunaOptions);
+    NtpClient client(loop, luna, &capture.logger);
     std::thread loopThread([&loop] { loop.run(); });
 
     Json config = Json::object();
@@ -161,30 +160,19 @@ void checkClockNotTaken() {
     std::string failure;
     try {
         check(client.start(config), "configured native NTP client should start");
-        check(waitFor([&client] { return client.status()["notTakenS"].isNumber(); }),
-              "a clock that stays out is reported");
-        Json status = client.status();
-        check(status["sets"].number() == 0 && status["errors"].number() == 1 &&
-                  !status["setAgoS"].valid(),
-              "a clock that stayed out is not counted as set");
-        check(std::abs(status["notTakenS"].number() - 7000.0) < 5.0,
-              "how far out the clock stayed is reported");
-        check(status["error"].isString() &&
-                  // The size is asserted from notTakenS above: the printed offset grows with the seconds
-                  // the test has run (7001.092 was seen), so only its sign and form are checked here.
-                  status["error"].string().find("stayed +70") != std::string::npos &&
-                  status["error"].string().find("on its broadcast time") != std::string::npos,
-              "the error names how far out the clock stayed and the source it follows");
+        // The printed offset grows with the seconds the test has run (+7001.092 was seen), so
+        // only its sign and leading digits are checked.
+        check(waitFor([&capture] { return capture.has("clock stayed +70"); }),
+              "a clock that stays out is logged");
+        check(capture.has("on its broadcast time"), "the log names the source the clock follows");
+        check(!capture.has("ntp: set the clock"), "a clock that stayed out is not counted as set");
 
-        // The clock now takes the time: the next sync sets it and clears the report.
+        // The clock now takes the time: the next sync sets it and logs the recovery.
         writeTime(static_cast<long>(std::time(nullptr)), "sdp");
         client.sync();
-        check(waitFor([&client] { return client.status()["sets"].number() == 1; }),
-              "a clock that takes the time is counted as set");
-        status = client.status();
-        check(status["errors"].number() == 1 && !status["error"].valid() &&
-                  !status["notTakenS"].valid() && status["setAgoS"].isNumber(),
-              "the report is cleared once the clock takes the time");
+        check(waitFor([&capture] { return capture.has("ntp: set the clock from 127.0.0.1"); }),
+              "a clock that takes the time is logged as set");
+        check(capture.has("ntp: syncing with 127.0.0.1 again"), "the error is cleared");
     } catch (const std::exception &error) {
         failure = error.what();
     }
@@ -236,65 +224,32 @@ int main() {
         childOptions.regularGap = std::chrono::milliseconds(0);
         childOptions.startupWindow = std::chrono::milliseconds(0);
         ChildProcessRunner children(childOptions);
-        LoggerOptions loggerOptions;
-        loggerOptions.environmentLevel = "debug";
-        loggerOptions.sink = [](LogLevel, const std::string &, bool) {};
-        Logger logger(loggerOptions);
+        LogCapture capture("debug");
         LunaClientOptions lunaOptions;
         lunaOptions.executable = CLEANTV_FAKE_LUNA_SEND;
-        LunaClient luna(loop, children, &logger, lunaOptions);
-        NtpClient client(loop, luna, &logger);
+        LunaClient luna(loop, children, &capture.logger, lunaOptions);
+        NtpClient client(loop, luna, &capture.logger);
 
         Json config = Json::object();
         Json ntp = Json::object();
         ntp.set("server", Json::text("127.0.0.1"));
         ntp.set("port", Json::numeric(port));
         config.set("ntp", ntp);
-        char configDirectory[] = "/tmp/cleantv-ntp-client-XXXXXX";
-        const char *created = mkdtemp(configDirectory);
-        if (!created)
-            throw std::runtime_error("could not create NTP config fixture");
-        const std::string configPath = std::string(created) + "/config.json";
-        {
-            std::ofstream output(configPath.c_str());
-            output << config.dump();
-        }
-        check(client.watchConfig(configPath, config), "configured native NTP watcher should start");
+        check(client.start(config), "configured native NTP client should start");
 
         std::thread loopThread([&loop] { loop.run(); });
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        Json status;
-        do {
-            status = client.status();
-            if (status["sets"].number() == 1)
-                break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        } while (std::chrono::steady_clock::now() < deadline);
-
-        check(status["sets"].number() == 1 && status["errors"].number() == 0 &&
-                  status["server"].string() == "127.0.0.1" &&
-                  status["port"].number() == port && status["last"]["stratum"].number() == 2 &&
-                  status["error"].isObject() == false && !status["error"].valid(),
-              "native client sets the clock through Luna and exposes status");
-        ntp.set("enabled", Json::flag(false));
-        config.set("ntp", ntp);
-        {
-            std::ofstream output(configPath.c_str(), std::ios::trunc);
-            output << config.dump();
-        }
-        const auto disabledDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-        while (client.status().valid() && std::chrono::steady_clock::now() < disabledDeadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        check(!client.status().valid(), "saved NTP disable setting should stop the native client");
+        const bool set = waitFor(
+            [&capture] { return capture.has("ntp: set the clock from 127.0.0.1 (stratum 2)"); });
         client.stop();
         loop.stop();
         loopThread.join();
         responder.join();
         close(server);
+        check(set, "native client sets the clock through Luna");
 
-        check(!client.status().valid(), "stopped NTP client has no status");
-        unlink(configPath.c_str());
-        rmdir(created);
+        ntp.set("enabled", Json::flag(false));
+        config.set("ntp", ntp);
+        check(!client.start(config), "a disabled NTP client does not start");
         checkClockNotTaken();
         std::printf("native NTP client runtime check passed\n");
         return 0;

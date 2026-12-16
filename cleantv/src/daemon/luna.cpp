@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <exception>
 #include <atomic>
+#include <condition_variable>
 #include <sstream>
 #include <stdexcept>
 
@@ -652,6 +653,42 @@ void LunaSubscription::reportError(const std::string &error) {
 std::shared_ptr<ChildCancellation> LunaSubscription::cancellationToken() const {
     std::lock_guard<std::mutex> lock(cancellationMutex_);
     return cancellation_;
+}
+
+bool awaitReply(const std::function<bool(LunaClient::Callback)> &start,
+                std::chrono::milliseconds wait, LunaReply &reply) {
+    // Shared, as the callback may still run after a caller that gave up has returned.
+    struct Pending {
+        std::mutex mutex;
+        std::condition_variable done;
+        bool complete = false;
+        LunaReply reply;
+    };
+    const std::shared_ptr<Pending> pending = std::make_shared<Pending>();
+    if (!start([pending](const LunaReply &value) {
+            std::lock_guard<std::mutex> lock(pending->mutex);
+            pending->reply = value;
+            pending->complete = true;
+            pending->done.notify_one();
+        }))
+        return false;
+    std::unique_lock<std::mutex> lock(pending->mutex);
+    if (!pending->done.wait_for(lock, wait, [&pending] { return pending->complete; })) {
+        reply = LunaReply{};
+        reply.error = "no reply in time";
+        return false;
+    }
+    reply = pending->reply;
+    return true;
+}
+
+bool callAndWait(LunaClient &luna, const std::string &uri, const Json &payload,
+                 LunaReply &reply, std::chrono::milliseconds wait,
+                 std::chrono::milliseconds timeout) {
+    return awaitReply([&](LunaClient::Callback done) {
+               return luna.call(uri, payload, std::move(done), "", false, timeout);
+           }, wait, reply) &&
+           reply.error.empty() && reply.response.isObject();
 }
 } // namespace daemon
 } // namespace cleantv
