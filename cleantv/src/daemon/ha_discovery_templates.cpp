@@ -4,10 +4,11 @@ namespace cleantv {
 namespace daemon {
 namespace {
 
-// Each entity's own discovery config. complete() adds what every entity shares after these
+// Each entity's own discovery config, under the category mqtt.entities can switch off
+// (controls, oled, video, system, diagnostics). complete() adds what every entity shares after these
 // keys, in the order Home Assistant has them retained.
 const char *const kEntities = R"GHJSON([
-  {"type": "sensor", "id": "system_health", "conf": {
+  {"type": "sensor", "id": "system_health", "cat": "system", "conf": {
     "name": "System Health",
     "state_topic": "tv/telemetry",
     "value_template": "{{ (value_json.get('system_health') or {}).get('state') if value_json.get('system_health') else none }}",
@@ -16,7 +17,7 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_topic": "tv/telemetry",
     "json_attributes_template": "{{ ((value_json.get('system_health') or {}).get('attributes') or {}) | tojson }}",
     "icon": "mdi:chip"}},
-  {"type": "sensor", "id": "play_state", "conf": {
+  {"type": "sensor", "id": "play_state", "cat": "controls", "conf": {
     "name": "Player State",
     "state_topic": "tv/telemetry",
     "value_template": "{{ \"Off\" if value_json.get('tvOff') else ((value_json.get('media') or {}).get('state') if value_json.get('media') else None) }}",
@@ -24,7 +25,7 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_template": "{{ ((value_json.get('play_state') or {}).get('attributes') or {}) | tojson }}",
     "icon": "mdi:play-pause",
     "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}"}},
-  {"type": "number", "id": "oled_light", "conf": {
+  {"type": "number", "id": "oled_light", "cat": "video", "conf": {
     "name": "OLED Light",
     "command_topic": "tv/command/backlight",
     "state_topic": "tv/state/picture/backlight",
@@ -34,7 +35,7 @@ const char *const kEntities = R"GHJSON([
     "mode": "slider",
     "unit_of_measurement": "%",
     "icon": "mdi:brightness-6"}},
-  {"type": "sensor", "id": "video_signal", "conf": {
+  {"type": "sensor", "id": "video_signal", "cat": "video", "conf": {
     "name": "Video Signal",
     "state_topic": "tv/telemetry",
     "value_template": "{{ \"Off\" if value_json.get('tvOff') else (value_json.get('signal') or \"Internal / Standby\") }}",
@@ -42,7 +43,7 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_template": "{{ ((value_json.get('video_signal') or {}).get('attributes') or {}) | tojson }}",
     "icon": "mdi:video-input-hdmi",
     "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}"}},
-  {"type": "sensor", "id": "audio", "conf": {
+  {"type": "sensor", "id": "audio", "cat": "controls", "conf": {
     "name": "Audio",
     "state_topic": "tv/telemetry",
     "value_template": "{{ (value_json.get('audio') or {}).get('state') if value_json.get('audio') else none }}",
@@ -50,14 +51,14 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_template": "{{ ((value_json.get('audio') or {}).get('attributes') or {}) | tojson }}",
     "icon": "mdi:speaker",
     "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}"}},
-  {"type": "switch", "id": "display_panel", "conf": {
+  {"type": "switch", "id": "display_panel", "cat": "controls", "conf": {
     "name": "OLED Display Panel",
     "command_topic": "tv/command/screen",
     "state_topic": "tv/state/screen",
     "payload_on": "ON",
     "payload_off": "OFF",
     "icon": "mdi:television-ambient-light"}},
-  {"type": "switch", "id": "mute", "conf": {
+  {"type": "switch", "id": "mute", "cat": "controls", "conf": {
     "name": "Mute",
     "command_topic": "tv/command/mute",
     "state_topic": "tv/telemetry",
@@ -66,7 +67,7 @@ const char *const kEntities = R"GHJSON([
     "payload_off": "OFF",
     "icon": "mdi:volume-mute",
     "availability": [{"topic": "tv/status", "value_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}"}, {"topic": "tv/telemetry", "value_template": "{{ \"offline\" if value_json.get('volume_control') == \"none\" else \"online\" }}"}]}},
-  {"type": "number", "id": "volume", "conf": {
+  {"type": "number", "id": "volume", "cat": "controls", "conf": {
     "name": "Volume",
     "command_topic": "tv/command/volume",
     "state_topic": "tv/telemetry",
@@ -76,7 +77,7 @@ const char *const kEntities = R"GHJSON([
     "step": 1,
     "icon": "mdi:volume-high",
     "availability": [{"topic": "tv/status", "value_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}"}, {"topic": "tv/telemetry", "value_template": "{{ \"online\" if (value_json.get('volume_control') or \"level\") == \"level\" else \"offline\" }}"}]}},
-  {"type": "select", "id": "input", "conf": {
+  {"type": "select", "id": "input", "cat": "controls", "conf": {
     "name": "Input",
     "command_topic": "tv/command/launch_app",
     "command_template": "{{ {\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}.get(value, value) }}",
@@ -86,12 +87,12 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_template": "{{ {\"app_ids\":{\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}} | tojson }}",
     "options": ["YouTube", "Settings"],
     "icon": "mdi:video-input-hdmi"}},
-  {"type": "text", "id": "screen_notification", "conf": {
+  {"type": "text", "id": "screen_notification", "cat": "controls", "conf": {
     "name": "Screen Notification",
     "command_topic": "tv/command/toast",
     "icon": "mdi:message-text-outline",
     "mode": "text"}},
-  {"type": "sensor", "id": "display_health", "conf": {
+  {"type": "sensor", "id": "display_health", "cat": "oled", "conf": {
     "name": "Display Health",
     "state_topic": "tv/telemetry",
     "value_template": "{{ (value_json.get('display_health') or {}).get('state') if value_json.get('display_health') else none }}",
@@ -100,7 +101,7 @@ const char *const kEntities = R"GHJSON([
     "json_attributes_topic": "tv/telemetry",
     "json_attributes_template": "{{ ((value_json.get('display_health') or {}).get('attributes') or {}) | tojson }}",
     "icon": "mdi:television-shimmer"}},
-  {"type": "switch", "id": "oled_screen_shift", "conf": {
+  {"type": "switch", "id": "oled_screen_shift", "cat": "oled", "conf": {
     "name": "OLED Screen Shift",
     "command_topic": "tv/command/screenShift",
     "state_topic": "tv/telemetry",
@@ -110,7 +111,7 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:arrow-all"}},
-  {"type": "select", "id": "oled_logo_dimming", "conf": {
+  {"type": "select", "id": "oled_logo_dimming", "cat": "oled", "conf": {
     "name": "OLED Logo Dimming",
     "command_topic": "tv/command/logoDimming",
     "state_topic": "tv/telemetry",
@@ -118,7 +119,7 @@ const char *const kEntities = R"GHJSON([
     "command_template": "{{ {\"Off\":\"off\",\"Light\":\"light\",\"High\":\"strong\"}[value] }}",
     "value_template": "{{ {\"off\":\"Off\",\"light\":\"Light\",\"strong\":\"High\"}.get((value_json.get('oled') or {}).get('logo_dimming'), \"Off\") if value_json.get('oled') and (value_json.get('oled') or {}).get('logo_dimming') else none }}",
     "icon": "mdi:television-guide"}},
-  {"type": "switch", "id": "pixel_refresher_schedule", "conf": {
+  {"type": "switch", "id": "pixel_refresher_schedule", "cat": "oled", "conf": {
     "name": "Schedule Pixel Refresher",
     "command_topic": "tv/command/refresher",
     "state_topic": "tv/telemetry",
@@ -126,7 +127,7 @@ const char *const kEntities = R"GHJSON([
     "payload_on": "schedule",
     "payload_off": "cancel",
     "icon": "mdi:television-shimmer"}},
-  {"type": "select", "id": "picture_mode", "conf": {
+  {"type": "select", "id": "picture_mode", "cat": "controls", "conf": {
     "name": "Picture Mode",
     "command_topic": "tv/command/picture_mode",
     "state_topic": "tv/telemetry",
@@ -134,13 +135,13 @@ const char *const kEntities = R"GHJSON([
     "options": ["HDR Game", "HDR Vivid"],
     "command_template": "{{ {\"HDR Game\":\"hdrGame\",\"HDR Vivid\":\"hdrVivid\"}.get(value, value) }}",
     "value_template": "{{ {\"hdrGame\":\"HDR Game\",\"hdrVivid\":\"HDR Vivid\"}.get(((value_json.get('picture') or {}).get('mode_raw') if value_json.get('picture') else \"standard\"), \"None\") }}"}},
-  {"type": "select", "id": "energy_saving", "conf": {
+  {"type": "select", "id": "energy_saving", "cat": "controls", "conf": {
     "name": "Energy Saving Step",
     "command_topic": "tv/command/energySaving",
     "state_topic": "tv/state/picture/energySaving",
     "options": ["auto", "off", "min", "med", "max", "screen_off"],
     "icon": "mdi:brightness-auto"}},
-  {"type": "select", "id": "sound_output", "conf": {
+  {"type": "select", "id": "sound_output", "cat": "controls", "conf": {
     "name": "Sound Output",
     "command_topic": "tv/command/sound_output",
     "state_topic": "tv/telemetry",
@@ -148,7 +149,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["TV Speaker", "HDMI ARC", "Optical", "Headphone / AUX", "Bluetooth", "TV Speaker + Optical", "TV Speaker + Bluetooth", "TV Speaker + HDMI ARC", "LG WOWCAST", "Mobile Phone", "WiSA Speakers", "External Speaker", "Line Out", "LG Sound Sync", "TV Speaker + Headphone"],
     "command_template": "{{ {\"TV Speaker\":\"tv_speaker\",\"HDMI ARC\":\"external_arc\",\"Optical\":\"optical\",\"Headphone / AUX\":\"headphone\",\"Bluetooth\":\"bt_soundbar\",\"TV Speaker + Optical\":\"tv_external_speaker\",\"TV Speaker + Bluetooth\":\"tv_speaker_bluetooth\",\"TV Speaker + HDMI ARC\":\"tv_speaker_external_arc\",\"LG WOWCAST\":\"wow_cast\",\"Mobile Phone\":\"mobile_phone\",\"WiSA Speakers\":\"wisa_speaker\",\"External Speaker\":\"external_speaker\",\"Line Out\":\"lineout\",\"LG Sound Sync\":\"soundbar\",\"TV Speaker + Headphone\":\"tv_speaker_headphone\"}.get(value, value) }}",
     "value_template": "{{ {\"tv_speaker\":\"TV Speaker\",\"external_arc\":\"HDMI ARC\",\"optical\":\"Optical\",\"external_optical\":\"Optical\",\"ext_speaker_optical\":\"Optical\",\"ext_speaker_builtin_lg_optical\":\"Optical\",\"ext_speaker_arc\":\"HDMI ARC\",\"headphone\":\"Headphone / AUX\",\"bt_soundbar\":\"Bluetooth\",\"tv_external_speaker\":\"TV Speaker + Optical\",\"tv_speaker_bluetooth\":\"TV Speaker + Bluetooth\",\"tv_speaker_bt_surround\":\"TV Speaker + Bluetooth\",\"tv_speaker_external_arc\":\"TV Speaker + HDMI ARC\",\"wow_cast\":\"LG WOWCAST\",\"mobile_phone\":\"Mobile Phone\",\"wisa_speaker\":\"WiSA Speakers\",\"external_speaker\":\"External Speaker\",\"lineout\":\"Line Out\",\"soundbar\":\"LG Sound Sync\",\"tv_speaker_headphone\":\"TV Speaker + Headphone\",\"internal\":\"TV Speaker\"}.get(((value_json.get('sound') or {}).get('output_raw') if value_json.get('sound') else \"tv_speaker\"), \"None\") }}"}},
-  {"type": "select", "id": "sleep_timer", "conf": {
+  {"type": "select", "id": "sleep_timer", "cat": "diagnostics", "conf": {
     "name": "Sleep Timer",
     "command_topic": "tv/command/sleepTimer",
     "state_topic": "tv/telemetry",
@@ -156,7 +157,7 @@ const char *const kEntities = R"GHJSON([
     "command_template": "{{ {\"Off\":\"off\",\"10 min\":\"10\",\"30 min\":\"30\",\"60 min\":\"60\",\"90 min\":\"90\",\"120 min\":\"120\"}[value] }}",
     "value_template": "{{ {\"off\":\"Off\",\"10\":\"10 min\",\"30\":\"30 min\",\"60\":\"60 min\",\"90\":\"90 min\",\"120\":\"120 min\"}.get(value_json.get('sleepTimer'), \"Off\") }}",
     "icon": "mdi:timer-outline"}},
-  {"type": "switch", "id": "on_timer", "conf": {
+  {"type": "switch", "id": "on_timer", "cat": "diagnostics", "conf": {
     "name": "On Timer",
     "command_topic": "tv/command/powerTimer/on",
     "state_topic": "tv/telemetry",
@@ -168,7 +169,7 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:alarm"}},
-  {"type": "switch", "id": "off_timer", "conf": {
+  {"type": "switch", "id": "off_timer", "cat": "diagnostics", "conf": {
     "name": "Off Timer",
     "command_topic": "tv/command/powerTimer/off",
     "state_topic": "tv/telemetry",
@@ -180,7 +181,7 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:alarm-off"}},
-  {"type": "switch", "id": "standby_light", "conf": {
+  {"type": "switch", "id": "standby_light", "cat": "diagnostics", "conf": {
     "name": "Standby LED",
     "command_topic": "tv/command/standbyLight",
     "state_topic": "tv/telemetry",
@@ -190,7 +191,7 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:led-on"}},
-  {"type": "switch", "id": "logo_light", "conf": {
+  {"type": "switch", "id": "logo_light", "cat": "diagnostics", "conf": {
     "name": "Logo Light",
     "command_topic": "tv/command/logoLight",
     "state_topic": "tv/telemetry",
@@ -200,18 +201,18 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:television-ambient-light"}},
-  {"type": "button", "id": "screensaver", "conf": {
+  {"type": "button", "id": "screensaver", "cat": "controls", "conf": {
     "name": "Start Screensaver",
     "command_topic": "tv/command/screensaver",
     "payload_press": "press",
     "icon": "mdi:television-shimmer"}},
-  {"type": "binary_sensor", "id": "screen_saver_active", "conf": {
+  {"type": "binary_sensor", "id": "screen_saver_active", "cat": "controls", "conf": {
     "name": "Screen Saver",
     "state_topic": "tv/telemetry",
     "value_template": "{{ \"OFF\" if value_json.get('tvOff') else (\"ON\" if value_json.get('screenSaver') else \"OFF\") }}",
     "icon": "mdi:television-shimmer",
     "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}"}},
-  {"type": "switch", "id": "ad_blocker", "conf": {
+  {"type": "switch", "id": "ad_blocker", "cat": "diagnostics", "conf": {
     "name": "Ad & Telemetry Blocker",
     "command_topic": "tv/command/adblock",
     "state_topic": "tv/telemetry",
@@ -221,103 +222,103 @@ const char *const kEntities = R"GHJSON([
     "state_on": "ON",
     "state_off": "OFF",
     "icon": "mdi:shield-check"}},
-  {"type": "button", "id": "volume_up", "conf": {
+  {"type": "button", "id": "volume_up", "cat": "controls", "conf": {
     "name": "Volume Up",
     "command_topic": "tv/command/volumeStep",
     "payload_press": "1",
     "icon": "mdi:volume-plus",
     "availability": [{"topic": "tv/status", "value_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}"}, {"topic": "tv/telemetry", "value_template": "{{ \"offline\" if value_json.get('volume_control') == \"none\" else \"online\" }}"}],
     "enabled_by_default": false}},
-  {"type": "button", "id": "volume_down", "conf": {
+  {"type": "button", "id": "volume_down", "cat": "controls", "conf": {
     "name": "Volume Down",
     "command_topic": "tv/command/volumeStep",
     "payload_press": "-1",
     "icon": "mdi:volume-minus",
     "availability": [{"topic": "tv/status", "value_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}"}, {"topic": "tv/telemetry", "value_template": "{{ \"offline\" if value_json.get('volume_control') == \"none\" else \"online\" }}"}],
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_up", "conf": {
+  {"type": "button", "id": "remote_up", "cat": "controls", "conf": {
     "name": "Remote Up",
     "command_topic": "tv/command/rcu",
     "payload_press": "up",
     "icon": "mdi:chevron-up",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_down", "conf": {
+  {"type": "button", "id": "remote_down", "cat": "controls", "conf": {
     "name": "Remote Down",
     "command_topic": "tv/command/rcu",
     "payload_press": "down",
     "icon": "mdi:chevron-down",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_left", "conf": {
+  {"type": "button", "id": "remote_left", "cat": "controls", "conf": {
     "name": "Remote Left",
     "command_topic": "tv/command/rcu",
     "payload_press": "left",
     "icon": "mdi:chevron-left",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_right", "conf": {
+  {"type": "button", "id": "remote_right", "cat": "controls", "conf": {
     "name": "Remote Right",
     "command_topic": "tv/command/rcu",
     "payload_press": "right",
     "icon": "mdi:chevron-right",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_ok", "conf": {
+  {"type": "button", "id": "remote_ok", "cat": "controls", "conf": {
     "name": "Remote OK",
     "command_topic": "tv/command/rcu",
     "payload_press": "ok",
     "icon": "mdi:circle-medium",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_back", "conf": {
+  {"type": "button", "id": "remote_back", "cat": "controls", "conf": {
     "name": "Remote Back",
     "command_topic": "tv/command/rcu",
     "payload_press": "back",
     "icon": "mdi:keyboard-return",
     "enabled_by_default": false}},
-  {"type": "button", "id": "remote_home", "conf": {
+  {"type": "button", "id": "remote_home", "cat": "controls", "conf": {
     "name": "Remote Home",
     "command_topic": "tv/command/rcu",
     "payload_press": "home",
     "icon": "mdi:home",
     "enabled_by_default": false}},
-  {"type": "event", "id": "remote_button", "conf": {
+  {"type": "event", "id": "remote_button", "cat": "controls", "conf": {
     "name": "Remote Button",
     "state_topic": "tv/events/button",
     "event_types": ["red", "green", "yellow", "blue", "netflix", "amazon", "disneyplus", "lgchannels", "rakutentv", "movies", "alexa", "googleassistant", "voice"],
     "icon": "mdi:remote"}},
-  {"type": "button", "id": "play", "conf": {
+  {"type": "button", "id": "play", "cat": "controls", "conf": {
     "name": "Play",
     "command_topic": "tv/command/playback",
     "payload_press": "play",
     "icon": "mdi:play"}},
-  {"type": "button", "id": "pause", "conf": {
+  {"type": "button", "id": "pause", "cat": "controls", "conf": {
     "name": "Pause",
     "command_topic": "tv/command/playback",
     "payload_press": "pause",
     "icon": "mdi:pause"}},
-  {"type": "button", "id": "play_pause", "conf": {
+  {"type": "button", "id": "play_pause", "cat": "controls", "conf": {
     "name": "Play / Pause",
     "command_topic": "tv/command/playback",
     "payload_press": "playPause",
     "icon": "mdi:play-pause"}},
-  {"type": "button", "id": "stop", "conf": {
+  {"type": "button", "id": "stop", "cat": "controls", "conf": {
     "name": "Stop",
     "command_topic": "tv/command/playback",
     "payload_press": "stop",
     "icon": "mdi:stop"}},
-  {"type": "button", "id": "rewind", "conf": {
+  {"type": "button", "id": "rewind", "cat": "controls", "conf": {
     "name": "Rewind",
     "command_topic": "tv/command/playback",
     "payload_press": "rewind",
     "icon": "mdi:rewind"}},
-  {"type": "button", "id": "fast_forward", "conf": {
+  {"type": "button", "id": "fast_forward", "cat": "controls", "conf": {
     "name": "Fast Forward",
     "command_topic": "tv/command/playback",
     "payload_press": "fastForward",
     "icon": "mdi:fast-forward"}},
-  {"type": "button", "id": "restart", "conf": {
+  {"type": "button", "id": "restart", "cat": "controls", "conf": {
     "name": "Restart TV",
     "command_topic": "tv/command/reboot",
     "device_class": "restart",
     "icon": "mdi:restart"}},
-  {"type": "switch", "id": "power_switch", "conf": {
+  {"type": "switch", "id": "power_switch", "cat": "controls", "conf": {
     "name": "TV Power",
     "command_topic": "tv/command/power_switch",
     "state_topic": "tv/telemetry",
@@ -325,13 +326,13 @@ const char *const kEntities = R"GHJSON([
     "payload_on": "ON",
     "payload_off": "OFF",
     "icon": "mdi:power"}},
-  {"type": "binary_sensor", "id": "power", "conf": {
+  {"type": "binary_sensor", "id": "power", "cat": "controls", "conf": {
     "name": "Power",
     "state_topic": "tv/telemetry",
     "value_template": "{{ \"OFF\" if value_json.get('tvOff') else \"ON\" }}",
     "device_class": "power",
     "availability_template": "{{ 'offline' if value == 'offline' else 'online' }}"}},
-  {"type": "select", "id": "sound_mode", "conf": {
+  {"type": "select", "id": "sound_mode", "cat": "controls", "conf": {
     "name": "Sound Mode",
     "command_topic": "tv/command/lgs/soundMode",
     "state_topic": "tv/telemetry",
@@ -339,7 +340,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["AI Sound Pro", "AI Sound", "Standard", "Clear Voice", "Cinema", "Sports", "Music", "Game Optimizer"],
     "command_template": "{{ {\"AI Sound Pro\":\"aiSoundPlus\",\"AI Sound\":\"aiSound\",\"Standard\":\"standard\",\"Clear Voice\":\"news\",\"Cinema\":\"movie\",\"Sports\":\"sports\",\"Music\":\"music\",\"Game Optimizer\":\"game\"}.get(value, value) }}",
     "value_template": "{{ {\"aiSoundPlus\":\"AI Sound Pro\",\"aiSound\":\"AI Sound\",\"standard\":\"Standard\",\"news\":\"Clear Voice\",\"movie\":\"Cinema\",\"sports\":\"Sports\",\"music\":\"Music\",\"game\":\"Game Optimizer\"}.get((value_json.get('lgs') or {}).get(\"soundMode\"), \"None\") }}"}},
-  {"type": "switch", "id": "bluetooth_speaker_mode", "conf": {
+  {"type": "switch", "id": "bluetooth_speaker_mode", "cat": "controls", "conf": {
     "name": "Bluetooth Speaker Mode",
     "command_topic": "tv/command/lgs/btSpeakerMode",
     "state_topic": "tv/telemetry",
@@ -347,7 +348,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"btSpeakerMode\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "simplink", "conf": {
+  {"type": "switch", "id": "simplink", "cat": "controls", "conf": {
     "name": "SIMPLINK (HDMI-CEC)",
     "command_topic": "tv/command/lgs/simplinkEnable",
     "state_topic": "tv/telemetry",
@@ -355,7 +356,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"simplinkEnable\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "auto_power_sync", "conf": {
+  {"type": "switch", "id": "auto_power_sync", "cat": "controls", "conf": {
     "name": "Auto Power Sync",
     "command_topic": "tv/command/lgs/simplinkAutoPowerOn",
     "state_topic": "tv/telemetry",
@@ -363,7 +364,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"simplinkAutoPowerOn\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "select", "id": "game_genre", "conf": {
+  {"type": "select", "id": "game_genre", "cat": "video", "conf": {
     "name": "Game Genre",
     "command_topic": "tv/command/lgs/gameGenre",
     "state_topic": "tv/telemetry",
@@ -371,7 +372,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["Standard", "First-person shooter", "Role-playing", "Real-time strategy", "Sports", "User"],
     "command_template": "{{ {\"Standard\":\"Standard\",\"First-person shooter\":\"FPS\",\"Role-playing\":\"RPG\",\"Real-time strategy\":\"RTS\",\"Sports\":\"Sports\",\"User\":\"USER\"}.get(value, value) }}",
     "value_template": "{{ {\"Standard\":\"Standard\",\"FPS\":\"First-person shooter\",\"RPG\":\"Role-playing\",\"RTS\":\"Real-time strategy\",\"Sports\":\"Sports\",\"USER\":\"User\"}.get((value_json.get('lgs') or {}).get(\"gameGenre\"), \"None\") }}"}},
-  {"type": "select", "id": "prevent_input_delay", "conf": {
+  {"type": "select", "id": "prevent_input_delay", "cat": "video", "conf": {
     "name": "Prevent Input Delay",
     "command_topic": "tv/command/lgs/inputOptimization",
     "state_topic": "tv/telemetry",
@@ -379,7 +380,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["Standard", "Boost"],
     "command_template": "{{ {\"Standard\":\"auto\",\"Boost\":\"on\"}.get(value, value) }}",
     "value_template": "{{ {\"auto\":\"Standard\",\"on\":\"Boost\"}.get((value_json.get('lgs') or {}).get(\"inputOptimization\"), \"None\") }}"}},
-  {"type": "switch", "id": "allm_setting", "conf": {
+  {"type": "switch", "id": "allm_setting", "cat": "video", "conf": {
     "name": "ALLM",
     "command_topic": "tv/command/lgs/enableALLM",
     "state_topic": "tv/telemetry",
@@ -387,7 +388,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"enableALLM\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "select", "id": "digital_sound_output", "conf": {
+  {"type": "select", "id": "digital_sound_output", "cat": "controls", "conf": {
     "name": "Digital Sound Output",
     "command_topic": "tv/command/lgs/soundOutputDigital",
     "state_topic": "tv/telemetry",
@@ -397,7 +398,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["Auto", "PCM", "Pass Through"],
     "command_template": "{{ {\"Auto\":\"auto\",\"PCM\":\"pcm\",\"Pass Through\":\"passThrough\"}.get(value, value) }}",
     "value_template": "{{ {\"auto\":\"Auto\",\"pcm\":\"PCM\",\"passThrough\":\"Pass Through\"}.get((value_json.get('lgs') or {}).get(\"soundOutputDigital\"), \"None\") }}"}},
-  {"type": "number", "id": "balance", "conf": {
+  {"type": "number", "id": "balance", "cat": "controls", "conf": {
     "name": "Balance",
     "command_topic": "tv/command/lgs/audioBalance",
     "state_topic": "tv/telemetry",
@@ -409,7 +410,7 @@ const char *const kEntities = R"GHJSON([
     "max": 50,
     "step": 1,
     "mode": "slider"}},
-  {"type": "switch", "id": "automatic_volume", "conf": {
+  {"type": "switch", "id": "automatic_volume", "cat": "controls", "conf": {
     "name": "Automatic Volume",
     "command_topic": "tv/command/lgs/autoVolume",
     "state_topic": "tv/telemetry",
@@ -419,7 +420,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"autoVolume\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "earc", "conf": {
+  {"type": "switch", "id": "earc", "cat": "controls", "conf": {
     "name": "eARC",
     "command_topic": "tv/command/lgs/eArcSupport",
     "state_topic": "tv/telemetry",
@@ -429,7 +430,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"eArcSupport\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "ip_control", "conf": {
+  {"type": "switch", "id": "ip_control", "cat": "controls", "conf": {
     "name": "IP Control",
     "command_topic": "tv/command/lgs/ipControl",
     "state_topic": "tv/telemetry",
@@ -439,7 +440,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"ipControl\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "vrr_gsync", "conf": {
+  {"type": "switch", "id": "vrr_gsync", "cat": "video", "conf": {
     "name": "VRR & G-Sync",
     "command_topic": "tv/command/lgs/gameOptimization",
     "state_topic": "tv/telemetry",
@@ -449,7 +450,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"gameOptimization\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "freesync_premium", "conf": {
+  {"type": "switch", "id": "freesync_premium", "cat": "video", "conf": {
     "name": "AMD FreeSync Premium",
     "command_topic": "tv/command/lgs/freesync",
     "state_topic": "tv/telemetry",
@@ -459,7 +460,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"freesync\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "select", "id": "dark_room_mode", "conf": {
+  {"type": "select", "id": "dark_room_mode", "cat": "video", "conf": {
     "name": "Dark Room Mode",
     "command_topic": "tv/command/lgs/darkMode",
     "state_topic": "tv/telemetry",
@@ -469,7 +470,7 @@ const char *const kEntities = R"GHJSON([
     "options": ["Off", "Level 1", "Level 2"],
     "command_template": "{{ {\"Off\":\"off\",\"Level 1\":\"level1\",\"Level 2\":\"level2\"}.get(value, value) }}",
     "value_template": "{{ {\"off\":\"Off\",\"level1\":\"Level 1\",\"level2\":\"Level 2\"}.get((value_json.get('lgs') or {}).get(\"darkMode\"), \"None\") }}"}},
-  {"type": "number", "id": "black_stabilizer", "conf": {
+  {"type": "number", "id": "black_stabilizer", "cat": "video", "conf": {
     "name": "Black Stabilizer",
     "command_topic": "tv/command/lgs/blackStabilizer",
     "state_topic": "tv/telemetry",
@@ -481,7 +482,7 @@ const char *const kEntities = R"GHJSON([
     "max": 20,
     "step": 1,
     "mode": "slider"}},
-  {"type": "number", "id": "white_stabilizer", "conf": {
+  {"type": "number", "id": "white_stabilizer", "cat": "video", "conf": {
     "name": "White Stabilizer",
     "command_topic": "tv/command/lgs/whiteStabilizer",
     "state_topic": "tv/telemetry",
@@ -493,7 +494,7 @@ const char *const kEntities = R"GHJSON([
     "max": 20,
     "step": 1,
     "mode": "slider"}},
-  {"type": "switch", "id": "ai_game_sound", "conf": {
+  {"type": "switch", "id": "ai_game_sound", "cat": "video", "conf": {
     "name": "AI Game Sound",
     "command_topic": "tv/command/lgs/aigamesound",
     "state_topic": "tv/telemetry",
@@ -503,7 +504,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"aigamesound\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "screen_saver_ads", "conf": {
+  {"type": "switch", "id": "screen_saver_ads", "cat": "diagnostics", "conf": {
     "name": "Screen Saver Ads",
     "command_topic": "tv/command/lgs/screenSaverAd",
     "state_topic": "tv/telemetry",
@@ -513,7 +514,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"screenSaverAd\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "home_sponsored_tiles", "conf": {
+  {"type": "switch", "id": "home_sponsored_tiles", "cat": "diagnostics", "conf": {
     "name": "Sponsored Tiles on Home",
     "command_topic": "tv/command/lgs/homePromotion",
     "state_topic": "tv/telemetry",
@@ -523,7 +524,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"homePromotion\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "home_recommendations", "conf": {
+  {"type": "switch", "id": "home_recommendations", "cat": "diagnostics", "conf": {
     "name": "Recommendations on Home",
     "command_topic": "tv/command/lgs/contentRecommendation",
     "state_topic": "tv/telemetry",
@@ -533,7 +534,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"contentRecommendation\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "ads_while_watching", "conf": {
+  {"type": "switch", "id": "ads_while_watching", "cat": "diagnostics", "conf": {
     "name": "Ads While Watching",
     "command_topic": "tv/command/lgs/livePromotion",
     "state_topic": "tv/telemetry",
@@ -543,7 +544,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"livePromotion\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "smart_tips", "conf": {
+  {"type": "switch", "id": "smart_tips", "cat": "diagnostics", "conf": {
     "name": "Smart Tips",
     "command_topic": "tv/command/lgs/aiNudge",
     "state_topic": "tv/telemetry",
@@ -553,7 +554,7 @@ const char *const kEntities = R"GHJSON([
     "value_template": "{{ \"ON\" if (value_json.get('lgs') or {}).get(\"aiNudge\") else \"OFF\" }}",
     "payload_on": "ON",
     "payload_off": "OFF"}},
-  {"type": "switch", "id": "smart_tips_in_settings", "conf": {
+  {"type": "switch", "id": "smart_tips_in_settings", "cat": "diagnostics", "conf": {
     "name": "Smart Tips in Settings",
     "command_topic": "tv/command/lgs/aiSettingsNudge",
     "state_topic": "tv/telemetry",
@@ -607,6 +608,7 @@ Json complete(const Json &entity) {
     Json result = Json::object();
     result.set("type", Json::text(type));
     result.set("id", Json::text(id));
+    result.set("cat", entity["cat"]);
     result.set("conf", conf);
     return result;
 }

@@ -1,5 +1,4 @@
 #include "domain/live_state.hpp"
-#include "core/js_values.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <cmath>
@@ -37,14 +36,10 @@ bool validLevel(const Json &value) {
     return value.isNumber() && value.number() >= 0 && std::isfinite(value.number());
 }
 
-std::string scalarString(const Json &value) {
-    return value.isString() ? value.string() : value.dump();
-}
-
 Json mediaValue(const std::string &state, const Json &playerType, bool fullScreen) {
     Json media = Json::object();
     media.set("state", Json::text(state));
-    if (javascriptTruthy(playerType) && playerType.isString())
+    if (hasText(playerType))
         media.set("playerType", playerType);
     else
         media.set("playerType", Json());
@@ -61,8 +56,8 @@ Json mapMedia(const Json &response) {
     if (acbs.isArray()) {
         const Json pipe = acbs.size() ? acbs[0] : Json();
         const Json playState = pipe["playStateNow"];
-        if (javascriptTruthy(playState)) {
-            return mediaValue(scalarString(playState), pipe["playerType"],
+        if (hasText(playState)) {
+            return mediaValue(playState.string(), pipe["playerType"],
                               !pipe["isFullScreen"].isBoolean() ||
                                   pipe["isFullScreen"].boolean());
         }
@@ -74,8 +69,8 @@ Json mapMedia(const Json &response) {
         return Json();
     for (const Json &app : windows.items()) {
         const Json playState = app["playState"];
-        if (javascriptTruthy(playState))
-            return mediaValue(scalarString(playState), app["type"], true);
+        if (hasText(playState))
+            return mediaValue(playState.string(), app["type"], true);
     }
     return mediaValue("idle", Json(), false);
 }
@@ -86,10 +81,10 @@ void addAudioValues(Json &values, const Json &response, bool nested) {
     if (validLevel(volume))
         values.set("volume", volume);
     if ((nested && muted.isBoolean()) || (!nested && hasField(response, "muted")))
-        values.set("muted", Json::flag(javascriptTruthy(muted)));
+        values.set("muted", Json::flag(isTrue(muted)));
 
     const Json outputValue = nested ? response["soundOutput"] : response["scenario"];
-    std::string output = javascriptTruthy(outputValue) ? outputValue.string() : "";
+    std::string output = hasText(outputValue) ? outputValue.string() : "";
     if (!nested) {
         const std::string prefix = "mastervolume_";
         if (output.compare(0, prefix.size(), prefix) == 0)
@@ -177,9 +172,9 @@ Json mapSubscription(const std::string &group, const Json &response,
     }
     if (group == "power") {
         Json raw = response["state"];
-        if (!javascriptTruthy(raw))
+        if (!hasText(raw))
             raw = response["processing"];
-        if (!javascriptTruthy(raw))
+        if (!hasText(raw))
             return Json();
         const Json mapped = names::powerState(raw);
         Json values = Json::object();

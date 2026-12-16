@@ -9,12 +9,11 @@ namespace cleantv {
 struct JsonFileResult {
     Json value;
     bool found = false;
-    bool recovered = false;
     std::string error;
 };
 
 // A small crash-safe JSON file store for daemon-owned state. Writes replace
-// the file atomically and keep the previous valid value as a recovery copy.
+// the file atomically, so a crash leaves the old value or the new one.
 class JsonFile {
   public:
     explicit JsonFile(std::string path, size_t maxBytes = 8 * 1024 * 1024);

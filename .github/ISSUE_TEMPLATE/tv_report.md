@@ -14,4 +14,4 @@ labels: tv-report
 
 **Worked**: the TV app's tabs (Updates, Privacy, Services, MQTT), Home Assistant, others
 
-**Did not work, or looked wrong**: with `/var/lib/cleantv/cleantv.log` around it, addresses and passwords removed
+**Did not work, or looked wrong**: with `/tmp/cleantv/cleantv.log` around it (a reboot clears it), addresses and passwords removed

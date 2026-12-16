@@ -68,7 +68,6 @@ int main() {
     require(!saved.value["app"].valid(), "nullable app title changed");
     require(saved.value["app_id"].string() == "youtube", "nullable snapshot app id changed");
 
-    unlink((path + ".last-good").c_str());
     unlink(path.c_str());
     rmdir(root);
     return 0;

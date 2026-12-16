@@ -85,19 +85,6 @@
       </div>
     </div>
 
-    <h2>Block list for a router or DNS server</h2>
-    <div class="card">
-      <div class="detail">The names cleanTV blocks, for a router, Pi-hole or AdGuard Home, so they stay blocked
-        in the moments before cleanTV starts. The server answers on the TV only:
-        <code>curl -s 'http://127.0.0.1:8080/api/adblock/export?format=hosts'</code> over SSH.</div>
-      <div class="segments" id="abx-formats">
-        <button class="seg" data-format="hosts">hosts</button>
-        <button class="seg" data-format="pihole">Pi-hole</button>
-        <button class="seg" data-format="adguard">AdGuard</button>
-      </div>
-      <textarea id="abx-text" rows="6" readonly hidden></textarea>
-    </div>
-
     <h2>LG ads and promotions</h2>
     <div class="card" id="pv-promo"></div>
 

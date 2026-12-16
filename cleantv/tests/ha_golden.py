@@ -1,11 +1,11 @@
-"""The native Home Assistant catalogue, capability filter and discovery payloads
-against the answers recorded from the legacy server's ha.js."""
+"""The Home Assistant capability filter and discovery payloads against the
+recorded answers."""
 import json
 from pathlib import Path
 import subprocess
 import sys
 
-CATALOGUE, DISCOVERY = sys.argv[1], sys.argv[2]
+DISCOVERY = sys.argv[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 golden = json.loads((FIXTURES / "ha-golden.json").read_text())
 
@@ -23,13 +23,12 @@ def first_difference(actual, expected, label):
             json.dumps(b, ensure_ascii=False)[:300])
 
 
-first_difference(run(CATALOGUE, "--dump"), golden["catalogue"], "catalogue")
 for name, case in golden["filters"].items():
-    first_difference(run(CATALOGUE, "--filter", json.dumps(case["capabilities"], separators=(",", ":"))),
+    first_difference(run(DISCOVERY, "--filter", json.dumps(case["capabilities"], separators=(",", ":"))),
                      case["expected"], "filter " + name)
 first_difference(run(DISCOVERY, "--dump"), golden["discoveryBaseline"], "discovery baseline")
 first_difference(run(DISCOVERY, "--dump-dynamic", str(FIXTURES / "ha-discovery-dynamic.json")),
                  golden["discoveryDynamic"], "discovery dynamic")
-print("HA: %d catalogue entries, %d filters, %d + %d discovery payloads match the recording" % (
-    len(golden["catalogue"]), len(golden["filters"]), len(golden["discoveryBaseline"]),
+print("HA: %d filters, %d + %d discovery payloads match the recording" % (
+    len(golden["filters"]), len(golden["discoveryBaseline"]),
     len(golden["discoveryDynamic"])))

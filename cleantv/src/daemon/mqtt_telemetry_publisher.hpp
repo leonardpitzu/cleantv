@@ -18,7 +18,7 @@ namespace daemon {
 
 struct MqttTelemetryOptions {
     std::string systemRoot;
-    std::string dataRoot;
+    std::string runtimeRoot;
     unsigned intervalMs = 30000;
     std::function<Json()> collectExtra;
     std::function<void()> onPublished;

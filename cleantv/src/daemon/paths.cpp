@@ -10,6 +10,16 @@ std::string dataDirectory() {
     return "/var/lib/cleantv";
 }
 
+std::string runtimeDirectory() {
+    const char *configured = std::getenv("CLEANTV_RUN_DIR");
+    if (configured && *configured)
+        return configured;
+    const char *data = std::getenv("CLEANTV_DATA_DIR");
+    if (data && *data)
+        return std::string(data) + "/run";
+    return "/tmp/cleantv";
+}
+
 long environmentNumber(const char *name, long fallback) {
     const char *text = std::getenv(name);
     if (!text || !*text)

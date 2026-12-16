@@ -106,5 +106,5 @@ the app's MQTT tab; the rest are set in the file, followed by
 | `ntp` | off | A time server for the TV's clock ([Network time](../administration/ntp.md)) |
 | `allowNetworkDebugger` | `false` | Leaves Developer Mode's DevTools port 9998 open to the network |
 
-The server's log is `/var/lib/cleantv/cleantv.log`; the boot hook's is
-`/var/lib/webosbrew/cleantv-boot.log`.
+The server's log is `/tmp/cleantv/cleantv.log`; the boot hook's is
+`/tmp/cleantv/boot.log`. Both are in RAM and start again at each reboot.

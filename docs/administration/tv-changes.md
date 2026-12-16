@@ -12,10 +12,10 @@ bind mounts over it, firewall rules, LG's own settings, and files under
 
 | Change | Where | Undone by |
 | :----- | :---- | :-------- |
-| The server, its config and state | `/var/lib/cleantv` | Uninstalling |
+| The server, its config and the state of what it changed | `/var/lib/cleantv`. A file is written only when a setting or a rule changes | Uninstalling |
 | Boot hook that starts the server | `/var/lib/webosbrew/init.d/50-cleantv`, a link into the app when installed from the Homebrew Channel. When the app carries another version than `/var/lib/cleantv/VERSION`, it runs the app's setup before starting the server | Uninstalling |
 | Boot hook that holds switched-off services down | `/var/lib/webosbrew/init.d/20-cleantv-services`, only once a service is switched off | Switching the services back on, or uninstalling |
-| Boot log | `/var/lib/webosbrew/cleantv-boot.log`, kept under 32 KB | Uninstalling |
+| Logs and readings | `/tmp/cleantv`, in RAM: the server's log, its restarts, the boot hook's log, and the readings it keeps between starts (the last app, the OLED counters, the remote's battery) | A reboot |
 | The server's own bus role | At each start, `cleantvctl` writes a role, a client permission and a manifest named `io.github.leonardpitzu.cleantv.daemon` under `/var/luna-service2-dev/`, which let `/var/lib/cleantv/native/cleantv-daemon` call LG's services itself rather than through `luna-send`, and has the bus hub reread them when they change | Uninstalling |
 | Homebrew Channel's service granted to the app | On a Homebrew Channel install, `install.sh` writes a client permission for `io.github.leonardpitzu.cleantv` under `/var/luna-service2-dev/` | Uninstalling |
 | The cleanTV app | `io.github.leonardpitzu.cleantv`: the Homebrew Channel package, or a developer app that `deploy.sh` installs from `/var/lib/cleantv/app` | Removing the package, or `install-app.sh remove` |

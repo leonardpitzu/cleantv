@@ -110,8 +110,6 @@ def main():
                         help="Maximum concurrent build jobs (default: available CPUs, capped at 8)")
     parser.add_argument("--no-ccache", action="store_true",
                         help="Do not use ccache even when it is installed")
-    # Every build is the daemon and the worker; the flag is accepted so older commands still run.
-    parser.add_argument("--service-only", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.test_jobs < 1 or args.test_jobs > 32:
         parser.error("--test-jobs must be between 1 and 32")

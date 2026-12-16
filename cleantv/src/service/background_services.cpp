@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -403,10 +404,6 @@ bool setBackgroundServiceDisabled(const std::string &dataRoot, const std::string
                                   std::vector<std::string> &disabledServices,
                                   std::string *error) {
     if (!readDisabledBackgroundServices(dataRoot, disabledServices, error)) return false;
-    disabledServices.erase(std::remove_if(disabledServices.begin(), disabledServices.end(),
-        [](const std::string &entry) {
-            return entry == "tvdataexchanger" || entry == "alwaysready";
-        }), disabledServices.end());
     const std::vector<std::string>::iterator found =
         std::find(disabledServices.begin(), disabledServices.end(), id);
     if (disabled && found == disabledServices.end()) disabledServices.push_back(id);
@@ -435,12 +432,12 @@ bool syncBackgroundServiceBootScript(const std::string &systemRoot,
     const std::string jsStub = backgroundServiceStubPath(dataRoot, true);
     std::vector<std::string> lines = {
         "#!/bin/sh", "# cleantv managed disabled services",
-        "BOOTLOG=/var/lib/webosbrew/cleantv-boot.log",
+        "mkdir -p /tmp/cleantv; BOOTLOG=/tmp/cleantv/boot.log",
         "bootlog() { echo \"$(date): [up $(cut -d\" \" -f1 /proc/uptime)s] $*\" >>\"$BOOTLOG\"; }",
         "mkdir /tmp/cleantv-services-ran 2>/dev/null || { bootlog \"services: already run this boot\"; exit 0; }",
         "bootlog \"services: start\"", "if which systemctl >/dev/null 2>&1; then",
-        "  printf '#!/bin/sh\\nexit 0\\n' >" + shellStub + "; chmod 755 " + shellStub,
-        "  printf 'process.exit(0);\\n' >" + jsStub,
+        "  [ -x " + shellStub + " ] || { printf '#!/bin/sh\\nexit 0\\n' >" + shellStub + "; chmod 755 " + shellStub + "; }",
+        "  [ -f " + jsStub + " ] || printf 'process.exit(0);\\n' >" + jsStub,
         "  off() { case \"$1\" in *.js) s=" + jsStub + " ;; *) s=" + shellStub + " ;; esac",
         "    grep -q \" $1 \" /proc/mounts || mount --bind \"$s\" \"$1\"; }",
         "  jail() { j=/var/palm/jail/$2; [ -e \"$3\" ] || return",
@@ -532,6 +529,141 @@ Json backgroundServicesStatus(const std::string &systemRoot,
     response.set("supported", Json::flag(true));
     response.set("services", rows);
     return response;
+}
+
+namespace {
+std::string findSystemExecutable(const std::string &root,
+                                 const std::vector<std::string> &paths) {
+    for (const std::string &path : paths) {
+        const std::string candidate = rooted(root, path);
+        if (access(candidate.c_str(), X_OK) == 0) return candidate;
+    }
+    return std::string();
+}
+
+// The stubs live in flash, so one that is already in place is left alone.
+bool writeServiceStub(const std::string &path, bool javascript) {
+    const std::string contents = javascript ? "process.exit(0);\n" : "#!/bin/sh\nexit 0\n";
+    const mode_t mode = javascript ? 0644 : 0755;
+    struct stat existing;
+    if (lstat(path.c_str(), &existing) == 0 && S_ISREG(existing.st_mode) &&
+        (existing.st_mode & 07777) == mode && readText(path) == contents)
+        return true;
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, mode);
+    if (fd < 0) return false;
+    size_t offset = 0;
+    bool ok = fchmod(fd, mode) == 0;
+    while (ok && offset < contents.size()) {
+        const ssize_t count = write(fd, contents.data() + offset, contents.size() - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) {
+            ok = false;
+            break;
+        }
+        offset += static_cast<size_t>(count);
+    }
+    if (close(fd) != 0) ok = false;
+    return ok;
+}
+
+bool endsWithJs(const std::string &path) {
+    return path.size() >= 3 && path.compare(path.size() - 3, 3, ".js") == 0;
+}
+
+// Binds stub over target, or removes the bind, unless it is already that way.
+bool setStub(const std::string &stub, const std::string &target, bool stubbed,
+             const BackgroundServiceRoots &roots, const BackgroundServiceRunner &run) {
+    const bool mounted = backgroundServiceStubbed(roots.procRoot, target);
+    if (stubbed == mounted) return true;
+    const std::string program = stubbed
+        ? findSystemExecutable(roots.systemRoot, {"/bin/mount", "/usr/bin/mount"})
+        : findSystemExecutable(roots.systemRoot, {"/bin/umount", "/usr/bin/umount"});
+    if (program.empty()) return false;
+    return stubbed ? run(program, {"--bind", stub, target}, std::chrono::milliseconds(8000))
+                   : run(program, {target}, std::chrono::milliseconds(8000));
+}
+} // namespace
+
+bool setBackgroundServiceStubs(const BackgroundServiceInfo &info, bool stubbed,
+                               const BackgroundServiceRoots &roots,
+                               const BackgroundServiceRunner &run, std::string &error) {
+    const std::vector<std::string> programs =
+        backgroundServicePrograms(info.id, roots.systemRoot);
+    const std::string shellStub = backgroundServiceStubPath(roots.dataRoot, false);
+    const std::string jsStub = backgroundServiceStubPath(roots.dataRoot, true);
+    if (stubbed && (!programs.empty() || (!info.jail.empty() && !info.exe.empty())) &&
+        (!writeServiceStub(shellStub, false) || !writeServiceStub(jsStub, true))) {
+        error = "could not prepare service stubs";
+        return false;
+    }
+    for (const std::string &program : programs) {
+        if (!setStub(endsWithJs(program) ? jsStub : shellStub,
+                     rooted(roots.systemRoot, program), stubbed, roots, run)) {
+            error = (stubbed ? "could not bind service stub over "
+                             : "could not remove service stub from ") + program;
+            return false;
+        }
+    }
+    if (info.jail.empty() || info.exe.empty()) return true;
+
+    const std::string jailRoot = rooted(roots.systemRoot, "/var/palm/jail/" + info.bin);
+    if (stubbed && !backgroundServiceStubbed(roots.procRoot, jailRoot + "/usr")) {
+        const std::string jailer = findSystemExecutable(roots.systemRoot, {"/usr/bin/jailer"});
+        if (jailer.empty() ||
+            !run(jailer, {"-t", info.jail, "-i", info.bin, "-p", "/usr", "/bin/true"},
+                 std::chrono::milliseconds(30000))) {
+            error = "could not prepare ThinQ AI service jail";
+            return false;
+        }
+    }
+    if (!setStub(shellStub, jailRoot + info.exe, stubbed, roots, run)) {
+        error = stubbed ? "could not bind the ThinQ AI jail stub"
+                        : "could not remove the ThinQ AI jail stub";
+        return false;
+    }
+    return true;
+}
+
+bool applyBackgroundServiceState(const BackgroundServiceInfo &info, bool disabled,
+                                 const BackgroundServiceRoots &roots,
+                                 const BackgroundServiceRunner &run, Json &result,
+                                 std::string &error) {
+    std::vector<std::string> disabledServices;
+    if (!readDisabledBackgroundServices(roots.dataRoot, disabledServices, &error) ||
+        !setBackgroundServiceDisabled(roots.dataRoot, info.id, disabled, disabledServices,
+                                      &error) ||
+        !syncBackgroundServiceBootScript(roots.systemRoot, roots.dataRoot, disabledServices,
+                                         &error) ||
+        !setBackgroundServiceStubs(info, disabled, roots, run, error))
+        return false;
+
+    bool unitFile = false;
+    if (!info.unit.empty()) {
+        for (const char *directory :
+             {"/etc/systemd/system/", "/lib/systemd/system/", "/usr/lib/systemd/system/"})
+            if (exists(rooted(roots.systemRoot, directory + info.unit)))
+                unitFile = true;
+    }
+    const std::string systemctl = backgroundSystemctlExecutable(roots.systemRoot);
+    const std::string initctl = backgroundInitctlExecutable(roots.systemRoot);
+    const std::chrono::milliseconds timeout(12000);
+    if (!systemctl.empty() && unitFile) {
+        (void)run(systemctl, {disabled ? "stop" : "start", info.unit}, timeout);
+        result.set("running", Json::flag(!disabled));
+    } else if (!initctl.empty() && !info.upstart.empty()) {
+        (void)run(initctl, {disabled ? "stop" : "start", info.upstart}, timeout);
+        result.set("running", Json::flag(!disabled));
+    } else {
+        if (disabled) {
+            for (const int pid : backgroundServiceProcessIds(info.id, roots.procRoot))
+                (void)kill(pid, SIGTERM);
+        }
+        result.set("running", Json::flag(false));
+    }
+    result.set("ok", Json::flag(true));
+    result.set("id", Json::text(info.id));
+    result.set("disabled", Json::flag(disabled));
+    return true;
 }
 
 } // namespace service

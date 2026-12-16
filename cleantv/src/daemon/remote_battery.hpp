@@ -24,7 +24,7 @@ struct RemoteBatteryTimings {
 // All state transitions and Luna callbacks run on the daemon event loop.
 class RemoteBattery {
   public:
-    RemoteBattery(EventLoop &loop, LunaClient &luna, std::string dataRoot,
+    RemoteBattery(EventLoop &loop, LunaClient &luna, std::string runtimeRoot,
                   std::string systemRoot, Logger *logger = nullptr,
                   RemoteBatteryTimings timings = RemoteBatteryTimings());
     ~RemoteBattery();
@@ -49,7 +49,7 @@ class RemoteBattery {
 
     EventLoop &loop_;
     LunaClient &luna_;
-    std::string dataRoot_;
+    std::string runtimeRoot_;
     std::string systemRoot_;
     Logger *logger_;
     RemoteBatteryTimings timings_;

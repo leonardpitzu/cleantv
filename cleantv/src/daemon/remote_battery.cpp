@@ -69,12 +69,12 @@ std::string remoteAddress(const Json &devices) {
 
 } // namespace
 
-RemoteBattery::RemoteBattery(EventLoop &loop, LunaClient &luna, std::string dataRoot,
+RemoteBattery::RemoteBattery(EventLoop &loop, LunaClient &luna, std::string runtimeRoot,
                              std::string systemRoot, Logger *logger,
                              RemoteBatteryTimings timings)
-    : loop_(loop), luna_(luna), dataRoot_(std::move(dataRoot)),
+    : loop_(loop), luna_(luna), runtimeRoot_(std::move(runtimeRoot)),
       systemRoot_(std::move(systemRoot)), logger_(logger), timings_(timings),
-      file_(new JsonFile(dataRoot_ + "/remote-battery.json")) {
+      file_(new JsonFile(runtimeRoot_ + "/remote-battery.json")) {
     const std::string version = webosVersion(systemRoot_);
     gattSupported_ = std::regex_search(version, std::regex("^(9|10)\\."));
     const JsonFileResult saved = file_->load();

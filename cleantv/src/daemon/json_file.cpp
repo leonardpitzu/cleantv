@@ -31,48 +31,25 @@ JsonFile::JsonFile(std::string path, size_t maxBytes)
 JsonFileResult JsonFile::load() const {
     JsonFileResult result;
     std::string contents, error;
-    Json value;
-    ReadStatus current = readOwnFile(path_, contents, &error, maxBytes_);
-    if (current == ReadStatus::Ok) {
-        value = Json::parse(contents);
-        if (value.valid()) {
-            result.value = value;
-            result.found = true;
-            return result;
-        }
-        error = path_ + " contains invalid JSON";
-        if (!quarantine(path_, &result.error))
-            return result;
-        result.error = error;
-    } else if (current == ReadStatus::Error) {
+    const ReadStatus current = readOwnFile(path_, contents, &error, maxBytes_);
+    if (current == ReadStatus::Error) {
         result.error = error;
         return result;
     }
-
-    const std::string backup = path_ + ".last-good";
-    std::string backupContents, backupError;
-    ReadStatus previous = readOwnFile(backup, backupContents, &backupError, maxBytes_);
-    if (previous == ReadStatus::Ok) {
-        value = Json::parse(backupContents);
-        if (value.valid()) {
-            result.value = value;
-            result.found = true;
-            result.recovered = true;
-            result.error.clear();
-            std::string restoreError;
-            if (!writeAtomic(path_, backupContents, &restoreError))
-                result.error = restoreError;
-            return result;
-        }
-        backupError = backup + " contains invalid JSON";
-        if (!quarantine(backup, &result.error))
-            return result;
-    } else if (previous == ReadStatus::Error) {
-        result.error = backupError;
+    if (current != ReadStatus::Ok)
+        return result;
+    const Json value = Json::parse(contents);
+    if (value.valid()) {
+        result.value = value;
+        result.found = true;
         return result;
     }
-    if (result.error.empty() && !backupError.empty())
-        result.error = backupError;
+    // Set aside rather than overwritten by the next save, so a hand-edited file
+    // with a typo is not lost.
+    result.error = path_ + " contains invalid JSON";
+    std::string quarantineError;
+    if (!quarantine(path_, &quarantineError))
+        result.error = quarantineError;
     return result;
 }
 
@@ -89,22 +66,11 @@ bool JsonFile::save(const Json &value, std::string *error,
             *error = "JSON value exceeds the file size limit";
         return false;
     }
-
-    std::string previousContents, readError;
-    ReadStatus previous = readOwnFile(path_, previousContents, &readError, maxBytes_);
-    if (previous == ReadStatus::Error) {
-        if (error)
-            *error = readError;
-        return false;
-    }
-    if (previous == ReadStatus::Ok) {
-        if (Json::parse(previousContents).valid()) {
-            if (!writeAtomic(path_ + ".last-good", previousContents, error))
-                return false;
-        } else if (!quarantine(path_, error)) {
-            return false;
-        }
-    }
+    // The files live in flash: an unchanged value is not written again.
+    std::string previousContents;
+    if (readOwnFile(path_, previousContents, nullptr, maxBytes_) == ReadStatus::Ok &&
+        previousContents == contents)
+        return true;
     WriteOptions options;
     options.beforeCommit = beforeCommit;
     return writeAtomic(path_, contents, error, options);

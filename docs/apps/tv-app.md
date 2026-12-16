@@ -31,9 +31,6 @@ An update the TV is already installing is never stopped.
   **Everything**, applied as a hosts table on the TV.
 * **Your own list**: names to block, one per line, either **Added to
   cleanTV's list** or **In place of cleanTV's list**.
-* **Block list for a router or DNS server**: the same names as a hosts file,
-  for Pi-hole or for AdGuard, to block them on the network as well, including
-  in the seconds before cleanTV starts.
 * **LG ads and promotions**, **Data the TV sends to LG**, **Content
   recognition** and **User agreements**: LG's own settings, switched in LG's
   settings service ([Screen recognition](../administration/acr.md)).

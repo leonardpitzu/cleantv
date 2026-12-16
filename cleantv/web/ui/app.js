@@ -36,8 +36,8 @@
     element.className = kept.join(' ');
   }
 
-  // done(error, reply): reply is the parsed JSON, or the text when raw is set.
-  function request(method, path, body, done, raw) {
+  // done(error, reply): reply is the parsed JSON.
+  function request(method, path, body, done) {
     var xhr = new XMLHttpRequest();
     var finished = false;
     function end(error, reply) {
@@ -52,7 +52,6 @@
       xhr.onreadystatechange = function () {
         if (xhr.readyState !== 4) return;
         if (!xhr.status) return end('the server did not answer');
-        if (raw) return xhr.status < 400 ? end(null, xhr.responseText) : end('HTTP ' + xhr.status);
         var reply = null;
         try { reply = JSON.parse(xhr.responseText); } catch (e) { reply = null; }
         if (!reply) return end('HTTP ' + xhr.status);
@@ -498,17 +497,6 @@
       customMode = 'add';
       postCustom({ clear: true });
     });
-  };
-  q('abx-formats').onclick = function (event) {
-    var button = withAttribute(event.target, 'data-format');
-    if (!button) return;
-    var format = button.getAttribute('data-format');
-    markSegments(q('abx-formats'), 'data-format', format);
-    request('GET', '/api/adblock/export?format=' + format, null, function (error, text) {
-      if (error) return showError('Could not read the block list: ' + error);
-      q('abx-text').value = text;
-      q('abx-text').hidden = false;
-    }, true);
   };
 
   function adAction(action, question, yesLabel, button) {

@@ -27,8 +27,8 @@ int main() {
         check(value["rx"].number() == 1000 && value["tx"].number() == -250,
               "A TX counter that went back gives a negative rate");
         value = rates.sample(6000, {"eth0", 6000, 3499});
-        check(value["rx"].number() == 500 && value["tx"].number() == 0,
-              "Negative half rates use JavaScript-compatible rounding");
+        check(value["rx"].number() == 500 && value["tx"].number() == -1,
+              "Half rates round away from zero");
 
         value = rates.sample(8000, {"wlan0", 100, 100});
         check(!value.valid(), "Changing interfaces resets the rate");

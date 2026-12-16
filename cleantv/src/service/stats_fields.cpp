@@ -1,6 +1,5 @@
 #include "service/stats_fields.hpp"
 #include "core/text.hpp"
-#include "core/js_values.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <cctype>
@@ -108,31 +107,28 @@ Json timerFrom(const Json &s, const std::string &prefix) {
 
 std::string statsVolumeControl(const Json &vs, const Json &sound) {
     if (vs.isObject() && vs["adjustVolume"].isBoolean()) {
-        if (vs["adjustVolume"].boolean() ||
-            (vs["volumeSyncable"].isBoolean() ? vs["volumeSyncable"].boolean()
-                                              : javascriptTruthy(vs["volumeSyncable"])))
+        if (vs["adjustVolume"].boolean() || isTrue(vs["volumeSyncable"]))
             return "level";
-        return javascriptTruthy(vs["externalDeviceControl"]) ? "steps" : "none";
+        return isTrue(vs["externalDeviceControl"]) ? "steps" : "none";
     }
     if (sound.isObject() && isNumber(sound["volume"]) && sound["volume"].number() < 0) {
-        const std::string scenario = javascriptTruthy(sound["scenario"])
-            ? javascriptString(sound["scenario"]) : std::string();
+        const std::string scenario = sound["scenario"].isString() ? sound["scenario"].string() : "";
         return scenario.find("arc") != std::string::npos ? "steps" : "none";
     }
     return "level";
 }
 
 std::string statsSoundRoute(const Json &vs, const Json &sound) {
-    if (vs.isObject() && javascriptTruthy(vs["soundOutput"])) return javascriptString(vs["soundOutput"]);
-    if (sound.isObject() && javascriptTruthy(sound["scenario"])) return javascriptString(sound["scenario"]);
+    if (hasText(vs["soundOutput"])) return vs["soundOutput"].string();
+    if (hasText(sound["scenario"])) return sound["scenario"].string();
     return std::string();
 }
 
 std::string statsAudioOutput(const Json &vs, const Json &sound) {
-    if (vs.isObject() && javascriptTruthy(vs["soundOutput"]))
-        return formatSoundOutput(javascriptString(vs["soundOutput"]));
-    if (sound.isObject() && javascriptTruthy(sound["scenario"])) {
-        std::string scenario = javascriptString(sound["scenario"]);
+    if (hasText(vs["soundOutput"]))
+        return formatSoundOutput(vs["soundOutput"].string());
+    if (hasText(sound["scenario"])) {
+        std::string scenario = sound["scenario"].string();
         if (scenario.compare(0, 13, "mastervolume_") == 0) scenario = scenario.substr(13);
         return formatSoundOutput(scenario);
     }
@@ -146,7 +142,7 @@ std::vector<std::string> statsOfferedSoundOutputs(const Json &values, const Json
     if (values.isArray())
         for (const Json &value : values.items()) {
             if (!value.isObject() || !value["value"].isString() ||
-                !javascriptTruthy(value["visible"]) || !javascriptTruthy(value["active"]))
+                !isTrue(value["visible"]) || !isTrue(value["active"]))
                 continue;
             const std::string id = value["value"].string();
             if (contains(offered, id)) continue;

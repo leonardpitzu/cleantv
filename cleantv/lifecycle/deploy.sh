@@ -194,8 +194,13 @@ if [ ! -f "\$D/config.json" ] && [ -f config.seed.json ]; then
 fi
 chmod 600 "\$D/config.json" 2>/dev/null
 chmod +x "\$D/cleantvctl"
-if [ -f "\$D/native/cleantv-service" ] && [ -f "\$D/native/cleantv-daemon" ]; then
-  chmod 755 "\$D/native/cleantv-daemon" "\$D/native/cleantv-service" || fail "could not make native runtimes executable"
+# The worker 1.5.0 shipped, which the watchdog's own scan replaced, and what
+# it kept in flash that now lives in /tmp/cleantv or nowhere.
+rm -f "\$D/native/cleantv-service" "\$D"/cleantv.log "\$D"/cleantv.log.1 "\$D"/cleantv.restarts \\
+  "\$D"/discovery.json "\$D"/oled.json "\$D"/last_app.json "\$D"/remote-battery.json \\
+  "\$D"/*.last-good /var/lib/webosbrew/cleantv-boot.log /var/lib/webosbrew/cleantv-boot.log.old
+if [ -f "\$D/native/cleantv-daemon" ]; then
+  chmod 755 "\$D/native/cleantv-daemon" || fail "could not make native runtimes executable"
 fi
 if [ -n "$PERSIST" ]; then
   mkdir -p /var/lib/webosbrew/init.d
@@ -210,7 +215,7 @@ cd / && rm -rf "\$S"
 "\$D/cleantvctl" restart
 sleep 4
 "\$D/cleantvctl" status
-tail -6 "\$D/cleantv.log"
+tail -6 /tmp/cleantv/cleantv.log
 # The server answers on 127.0.0.1 only, so it is checked on the TV: it writes
 # its heartbeat once it is up. A start takes a few seconds; it has a minute.
 n=0
@@ -338,7 +343,7 @@ if ! grep -q '^CLEANTV_UP' "$WORK/out"; then
   cat >&2 <<EOF
 
 The files were installed, but the server did not start within a minute.
-Its log is /var/lib/cleantv/cleantv.log on the TV.
+Its log is /tmp/cleantv/cleantv.log on the TV.
 EOF
   exit 1
 fi

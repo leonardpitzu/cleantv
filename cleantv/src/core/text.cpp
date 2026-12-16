@@ -37,4 +37,14 @@ bool contains(const std::vector<std::string> &values, const std::string &value) 
     return std::find(values.begin(), values.end(), value) != values.end();
 }
 
+std::string firstCharacters(const std::string &text, size_t count) {
+    size_t offset = 0;
+    for (size_t characters = 0; offset < text.size() && characters < count; ++characters) {
+        ++offset;
+        while (offset < text.size() && (static_cast<unsigned char>(text[offset]) & 0xc0) == 0x80)
+            ++offset;
+    }
+    return text.substr(0, offset);
+}
+
 } // namespace cleantv

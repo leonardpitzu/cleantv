@@ -76,4 +76,4 @@ LG names webOS versions two ways. The TV itself, and this project, use the versi
 
 LG's updates have moved some TVs to a later version than they shipped with, so a TV's model year does not give its webOS: a 2022 C2 updated to webOS 24 reports 9.2.
 
-A [TV report](https://github.com/leonardpitzu/cleantv/issues/new?template=tv_report.md) with the model, the webOS version and `/var/lib/cleantv/cleantv.log`, whether everything worked or something broke, adds a row.
+A [TV report](https://github.com/leonardpitzu/cleantv/issues/new?template=tv_report.md) with the model, the webOS version and `/tmp/cleantv/cleantv.log` (read before a reboot, which clears it), whether everything worked or something broke, adds a row.

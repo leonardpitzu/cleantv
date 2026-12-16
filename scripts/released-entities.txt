@@ -1,7 +1,7 @@
 # Home Assistant entities the last release published, as <domain>.<id>.
 # check-entity-stability.py compares the daemon's discovery golden with this
 # list; --record rewrites it from the golden when a release is cut.
-# release: v1.2.0
+# release: v1.5.0
 binary_sensor.power
 binary_sensor.screen_saver_active
 button.fast_forward
@@ -43,7 +43,6 @@ sensor.display_health
 sensor.play_state
 sensor.system_health
 sensor.video_signal
-sensor.watch_time
 switch.ad_blocker
 switch.ads_while_watching
 switch.ai_game_sound
@@ -62,7 +61,6 @@ switch.mute
 switch.off_timer
 switch.oled_screen_shift
 switch.on_timer
-switch.piccap
 switch.pixel_refresher_schedule
 switch.power_switch
 switch.screen_saver_ads

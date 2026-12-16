@@ -18,10 +18,10 @@ DAEMON_BIN=/var/lib/cleantv/native/cleantv-daemon
 
 export PATH="/bin:/sbin:/usr/bin:/usr/sbin:$PATH"
 
-# Nothing records a boot hook's output, so keep a short log of our own. Kept
-# under /var/lib/webosbrew so the boot that went wrong is still there after.
-BOOTLOG=/var/lib/webosbrew/cleantv-boot.log
-[ "$(wc -c < "$BOOTLOG" 2>/dev/null || echo 0)" -gt 32768 ] && mv -f "$BOOTLOG" "$BOOTLOG.old"
+# Nothing records a boot hook's output, so keep a short log of our own, in RAM
+# like the server's: it covers this boot only.
+mkdir -p /tmp/cleantv
+BOOTLOG=/tmp/cleantv/boot.log
 exec >>"$BOOTLOG" 2>&1
 # Each line carries the time since power-on, as the server's own log does, so
 # the log shows where a slow start spent it. The wall clock can still be wrong

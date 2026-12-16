@@ -1,5 +1,4 @@
 #include "service/config_settings.hpp"
-#include "core/js_values.hpp"
 #include "core/text.hpp"
 #include <cerrno>
 #include <cctype>
@@ -90,7 +89,7 @@ bool validateSettings(const Json &input, Json &patch,
     Json mqtt = Json::object();
     Json device = Json::object();
 
-    mqtt.set("enabled", Json::flag(javascriptTruthy(mqttInput["enabled"])));
+    mqtt.set("enabled", Json::flag(isTrue(mqttInput["enabled"])));
     const std::string host = trim(stringValue(mqttInput["host"]));
     mqtt.set("host", Json::text(host));
     if (mqtt["enabled"].boolean() && host.empty())
@@ -110,7 +109,7 @@ bool validateSettings(const Json &input, Json &patch,
         }
     }
 
-    mqtt.set("tls", Json::flag(javascriptTruthy(mqttInput["tls"])));
+    mqtt.set("tls", Json::flag(isTrue(mqttInput["tls"])));
     mqtt.set("tlsRejectUnauthorized",
              Json::flag(!mqttInput.has("tlsRejectUnauthorized") ||
                         !(mqttInput["tlsRejectUnauthorized"].isBoolean() &&

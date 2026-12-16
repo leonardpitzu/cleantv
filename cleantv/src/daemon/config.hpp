@@ -21,8 +21,8 @@ struct ConfigLoadOptions {
 
 struct ConfigLoadResult {
     ServerConfig config;
-    // File used for reads and writes. Defaults to the primary path when no
-    // valid file exists, matching the legacy server's first-save behavior.
+    // File used for reads and writes. The primary path when no valid file
+    // exists, so the first save creates it there.
     std::string path;
     bool loaded = false;
     std::vector<std::string> warnings;

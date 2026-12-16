@@ -3,11 +3,7 @@
 #include "core/json.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
-#include <cerrno>
-#include <cctype>
-#include <climits>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -15,109 +11,36 @@
 namespace cleantv {
 namespace service {
 namespace {
-std::string legacyString(const Json &value) {
-    if (!value.valid())
-        return "undefined";
-    if (value.isString())
-        return value.string();
+// A number, or text that is only one: MQTT payloads are text ("40", "40.0").
+bool numberFrom(const Json &value, double &number) {
     if (value.isNumber()) {
-        std::string number = value.dump();
-        const size_t exponent = number.find_first_of("eE");
-        const size_t end = exponent == std::string::npos ? number.size() : exponent;
-        const size_t decimal = number.find('.');
-        if (decimal != std::string::npos && decimal < end) {
-            size_t trimmedEnd = end;
-            while (trimmedEnd > decimal + 1 && number[trimmedEnd - 1] == '0')
-                --trimmedEnd;
-            if (trimmedEnd == decimal + 1)
-                --trimmedEnd;
-            number.erase(trimmedEnd, end - trimmedEnd);
-        }
-        return number;
+        number = value.number();
+        return std::isfinite(number);
     }
-    if (value.isBoolean())
-        return value.boolean() ? "true" : "false";
-    if (value.isArray()) {
-        std::string result;
-        const std::vector<Json> values = value.items();
-        for (size_t index = 0; index < values.size(); ++index) {
-            if (index)
-                result.push_back(',');
-            if (!values[index].valid())
-                continue;
-            result += legacyString(values[index]);
-        }
-        return result;
-    }
-    if (value.isObject())
-        return "[object Object]";
-    return "null";
-}
-
-std::string truthyString(const Json &value) {
-    if (!value.valid() || (value.isBoolean() && !value.boolean()) ||
-        (value.isNumber() && value.number() == 0) ||
-        (value.isString() && value.string().empty()))
-        return "";
-    return legacyString(value);
-}
-
-long parseIntegerOr(const Json &value, long fallback) {
-    const std::string text = legacyString(value);
-    const char *start = text.c_str();
-    while (*start && std::isspace(static_cast<unsigned char>(*start)))
-        ++start;
-    errno = 0;
+    if (!value.isString())
+        return false;
+    const std::string text = trim(value.string());
+    if (text.empty() || text.find_first_not_of("0123456789+-.eE") != std::string::npos)
+        return false;
     char *end = nullptr;
-    const long parsed = std::strtol(start, &end, 10);
-    if (end == start)
-        return fallback;
-    if (errno == ERANGE)
-        return *start == '-' ? LONG_MIN : LONG_MAX;
-    return parsed;
+    number = std::strtod(text.c_str(), &end);
+    return *end == '\0' && std::isfinite(number);
 }
 
-std::string utf16Prefix(const std::string &text, size_t maximumUnits) {
-    size_t byteOffset = 0;
-    size_t units = 0;
-    while (byteOffset < text.size()) {
-        const unsigned char first = static_cast<unsigned char>(text[byteOffset]);
-        size_t byteCount = 1;
-        uint32_t codepoint = first;
-        if ((first & 0xe0) == 0xc0 && byteOffset + 1 < text.size()) {
-            byteCount = 2;
-            codepoint = ((first & 0x1f) << 6) |
-                (static_cast<unsigned char>(text[byteOffset + 1]) & 0x3f);
-        } else if ((first & 0xf0) == 0xe0 && byteOffset + 2 < text.size()) {
-            byteCount = 3;
-            codepoint = ((first & 0x0f) << 12) |
-                ((static_cast<unsigned char>(text[byteOffset + 1]) & 0x3f) << 6) |
-                (static_cast<unsigned char>(text[byteOffset + 2]) & 0x3f);
-        } else if ((first & 0xf8) == 0xf0 && byteOffset + 3 < text.size()) {
-            byteCount = 4;
-            codepoint = ((first & 0x07) << 18) |
-                ((static_cast<unsigned char>(text[byteOffset + 1]) & 0x3f) << 12) |
-                ((static_cast<unsigned char>(text[byteOffset + 2]) & 0x3f) << 6) |
-                (static_cast<unsigned char>(text[byteOffset + 3]) & 0x3f);
-        }
-        const size_t codeUnits = codepoint > 0xffff ? 2 : 1;
-        if (units + codeUnits > maximumUnits)
-            break;
-        units += codeUnits;
-        byteOffset += byteCount;
-    }
-    return text.substr(0, byteOffset);
+long clampedInteger(const Json &value, long fallback, long minimum, long maximum) {
+    double number = 0;
+    if (!numberFrom(value, number))
+        return fallback;
+    return static_cast<long>(std::max<double>(minimum, std::min<double>(maximum, std::trunc(number))));
 }
 } // namespace
 
 int controlVolumeTarget(const Json &value) {
-    const long parsed = parseIntegerOr(value, 10);
-    return static_cast<int>(std::max(0L, std::min(100L, parsed)));
+    return static_cast<int>(clampedInteger(value, 10, 0, 100));
 }
 
 int controlVolumeStep(const Json &value) {
-    const long parsed = parseIntegerOr(value, 1);
-    return static_cast<int>(std::max(-100L, std::min(100L, parsed)));
+    return static_cast<int>(clampedInteger(value, 1, -100, 100));
 }
 
 bool controlMuteTarget(const Json &value) {
@@ -143,19 +66,12 @@ MuteRoute controlMuteRoute(const Json &volumeStatus, bool target) {
 }
 
 std::string controlToastMessage(const Json &value) {
-    const bool falsy = !value.valid() ||
-        (value.isBoolean() && !value.boolean()) ||
-        (value.isNumber() && value.number() == 0) ||
-        (value.isString() && value.string().empty());
-    return utf16Prefix(falsy ? std::string("hello") : legacyString(value), 120);
+    const std::string text = scalarText(value);
+    return firstCharacters(text.empty() ? std::string("hello") : text, 120);
 }
 
 int controlRemoteKeyCode(const Json &value) {
-    if (!value.valid() || (value.isBoolean() && !value.boolean()) ||
-        (value.isNumber() && value.number() == 0) ||
-        (value.isString() && value.string().empty()))
-        return 0;
-    const std::string key = lower(trim(legacyString(value)));
+    const std::string key = lower(trim(scalarText(value)));
     if (key == "up") return 103;
     if (key == "down") return 108;
     if (key == "left") return 105;
@@ -167,7 +83,7 @@ int controlRemoteKeyCode(const Json &value) {
 }
 
 bool controlRemoteHome(const Json &value) {
-    return lower(trim(legacyString(value))) == "home";
+    return lower(trim(scalarText(value))) == "home";
 }
 
 int controlMediaKeyCode(const Json &value, const std::string &playState,
@@ -186,57 +102,20 @@ int controlMediaKeyCode(const Json &value, const std::string &playState,
 }
 
 std::string controlPictureModeTarget(const Json &value) {
-    return trim(truthyString(value));
+    return trim(scalarText(value));
 }
 
 bool controlEnergySavingTarget(const Json &value, std::string &target) {
-    target = lower(trim(truthyString(value)));
+    target = lower(trim(scalarText(value)));
     return target == "auto" || target == "off" || target == "min" || target == "med" ||
            target == "max" || target == "screen_off";
 }
 
 bool controlBacklightTarget(const Json &value, int &target) {
-    const std::string text = legacyString(value);
-    const char *start = text.c_str();
-    while (*start && std::isspace(static_cast<unsigned char>(*start)))
-        ++start;
-    const char *numberStart = start;
-    if (*numberStart == '+' || *numberStart == '-')
-        ++numberStart;
-    if (std::string(numberStart).compare(0, 8, "Infinity") == 0)
+    double number = 0;
+    if (!numberFrom(value, number))
         return false;
-
-    const char *numberEnd = numberStart;
-    bool hasDigits = false;
-    while (*numberEnd >= '0' && *numberEnd <= '9') {
-        hasDigits = true;
-        ++numberEnd;
-    }
-    if (*numberEnd == '.') {
-        ++numberEnd;
-        while (*numberEnd >= '0' && *numberEnd <= '9') {
-            hasDigits = true;
-            ++numberEnd;
-        }
-    }
-    if (!hasDigits)
-        return false;
-    if (*numberEnd == 'e' || *numberEnd == 'E') {
-        const char *exponentEnd = numberEnd + 1;
-        if (*exponentEnd == '+' || *exponentEnd == '-')
-            ++exponentEnd;
-        const char *exponentDigits = exponentEnd;
-        while (*exponentEnd >= '0' && *exponentEnd <= '9')
-            ++exponentEnd;
-        if (exponentEnd != exponentDigits)
-            numberEnd = exponentEnd;
-    }
-    std::string prefix(start, static_cast<size_t>(numberEnd - start));
-    char *end = nullptr;
-    const double parsed = std::strtod(prefix.c_str(), &end);
-    if (end == prefix.c_str() || !std::isfinite(parsed))
-        return false;
-    const double rounded = std::floor(parsed + 0.5);
+    const double rounded = std::floor(number + 0.5);
     if (rounded < 0 || rounded > 100)
         return false;
     target = static_cast<int>(rounded);
@@ -253,12 +132,12 @@ bool controlIndicatorLightTarget(const Json &value) {
 }
 
 bool controlLogoDimmingTarget(const Json &value, std::string &target) {
-    target = lower(trim(truthyString(value)));
+    target = lower(trim(scalarText(value)));
     return names::logoDimming().has(target);
 }
 
 bool controlSleepTimerTarget(const Json &value, std::string &target) {
-    target = value.valid() ? trim(legacyString(value)) : "off";
+    target = value.valid() ? trim(scalarText(value)) : "off";
     return target == "off" || target == "10" || target == "30" ||
            target == "60" || target == "90" || target == "120";
 }
@@ -298,7 +177,7 @@ bool controlPowerTimerChange(const Json &value, PowerTimerChange &change,
     change.enableKey = prefix + "Enable";
     if (value.has("time")) {
         const Json timeValue = value["time"];
-        const std::string text = timeValue.valid() ? legacyString(timeValue) : "null";
+        const std::string text = scalarText(timeValue);
         const size_t colon = text.find(':');
         const size_t hourLength = colon;
         bool shape = colon != std::string::npos && hourLength >= 1 && hourLength <= 2 &&
@@ -348,11 +227,11 @@ bool controlPowerTimerChange(const Json &value, PowerTimerChange &change,
 }
 
 std::string controlAppId(const Json &value) {
-    return trim(truthyString(value));
+    return trim(scalarText(value));
 }
 
 std::string controlSoundOutputTarget(const Json &value) {
-    return trim(truthyString(value));
+    return trim(scalarText(value));
 }
 
 std::string controlSoundOutputAlias(const std::string &target) {

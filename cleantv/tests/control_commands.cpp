@@ -24,27 +24,28 @@ int main() {
 
     check(service::controlVolumeTarget(Json::numeric(72)) == 72,
           "numeric volume is preserved");
-    check(service::controlVolumeTarget(Json::numeric(1e30)) == 1,
-          "large numeric volume follows JavaScript exponent string coercion");
-    check(service::controlVolumeStep(Json::text(" -140steps")) == -100 &&
-              service::controlVolumeStep(Json::text("140steps")) == 100,
-          "volume steps clamp to the legacy minus/plus one hundred range");
+    check(service::controlVolumeTarget(Json::numeric(1e30)) == 100 &&
+              service::controlVolumeTarget(Json::numeric(38.9)) == 38,
+          "numeric volume is cut to a whole number and clamped");
+    check(service::controlVolumeStep(Json::text(" -140")) == -100 &&
+              service::controlVolumeStep(Json::text("140")) == 100,
+          "volume steps clamp to minus and plus one hundred");
     check(service::controlVolumeStep(Json::text("invalid")) == 1,
-          "invalid volume steps use the legacy default");
-    check(service::controlVolumeTarget(Json::text("  38percent")) == 38,
-          "string volume follows parseInt prefix semantics");
+          "invalid volume steps use the default");
+    check(service::controlVolumeTarget(Json::text("  38 ")) == 38 &&
+              service::controlVolumeTarget(Json::text("38percent")) == 10,
+          "string volume is a number or the default");
     check(service::controlVolumeTarget(Json::text("-4")) == 0,
           "volume is clamped at zero");
     check(service::controlVolumeTarget(Json::text("118")) == 100,
           "volume is clamped at one hundred");
     check(service::controlVolumeTarget(Json::text("not a number")) == 10,
-          "invalid volume uses the legacy default");
+          "invalid volume uses the default");
     check(service::controlVolumeTarget(Json::flag(true)) == 10,
-          "boolean volume uses the legacy default");
-    check(service::controlVolumeTarget(Json::parse("[47]")) == 47,
-          "single-item array uses JavaScript string coercion");
-    check(service::controlVolumeTarget(Json::parse("{}")) == 10,
-          "object volume uses the legacy default");
+          "boolean volume uses the default");
+    check(service::controlVolumeTarget(Json::parse("[47]")) == 10 &&
+              service::controlVolumeTarget(Json::parse("{}")) == 10,
+          "array and object volume use the default");
     check(service::controlMuteTarget(Json::flag(true)) &&
               service::controlMuteTarget(Json::numeric(1)) &&
               service::controlMuteTarget(Json::text("ON")) &&
@@ -86,16 +87,16 @@ int main() {
     }
     check(service::controlToastMessage(Json::text("")) == "hello" &&
               service::controlToastMessage(Json::flag(false)) == "hello" &&
-              service::controlToastMessage(Json::numeric(0)) == "hello" &&
+              service::controlToastMessage(Json::numeric(7)) == "7" &&
               service::controlToastMessage(Json::text("hello")) == "hello",
-          "toast values preserve the legacy falsy default");
+          "a toast without text says hello");
     check(service::controlToastMessage(Json::text(std::string(130, 'x'))) ==
               std::string(120, 'x'),
-          "toast text is capped at 120 UTF-16 code units");
-    const std::string unicodeToast = std::string(118, 'x') + u8"🎮" + "tail";
+          "toast text is capped at 120 characters");
+    const std::string unicodeToast = std::string(119, 'x') + u8"🎮" + "tail";
     check(service::controlToastMessage(Json::text(unicodeToast)) ==
-              std::string(118, 'x') + u8"🎮",
-          "toast limit counts supplementary characters as two UTF-16 units");
+              std::string(119, 'x') + u8"🎮",
+          "the toast cap counts characters, not bytes, and cuts none");
     check(service::controlRemoteKeyCode(Json::text(" RIGHT ")) == 106 &&
               service::controlRemoteKeyCode(Json::text("ok")) == 28 &&
               service::controlRemoteKeyCode(Json::text("BACK")) == 412 &&
@@ -141,17 +142,15 @@ int main() {
               !service::controlEnergySavingTarget(Json::text("maximum"), energySaving),
           "energy saving accepts and normalizes only the legacy setting values");
     int backlight = -1;
-    check(service::controlBacklightTarget(Json::text(" 40.6percent"), backlight) &&
+    check(service::controlBacklightTarget(Json::text(" 40.6 "), backlight) &&
               backlight == 41 &&
-              service::controlBacklightTarget(Json::text("0x10"), backlight) &&
-              backlight == 0 &&
-              service::controlBacklightTarget(Json::text("1e+"), backlight) &&
-              backlight == 1 &&
               service::controlBacklightTarget(Json::numeric(-0.5), backlight) &&
               backlight == 0 &&
+              !service::controlBacklightTarget(Json::text("40.6percent"), backlight) &&
+              !service::controlBacklightTarget(Json::text("0x10"), backlight) &&
               !service::controlBacklightTarget(Json::text("100.5"), backlight) &&
               !service::controlBacklightTarget(Json::text("off"), backlight),
-          "backlight uses JavaScript parseFloat, Math.round and zero-to-one-hundred bounds");
+          "backlight is a number from 0 to 100, rounded");
     check(service::controlIndicatorLightTarget(Json::flag(true)) &&
               service::controlIndicatorLightTarget(Json::text("on")) &&
               service::controlIndicatorLightTarget(Json::text("ON")) &&
@@ -257,10 +256,10 @@ int main() {
           "a timer without changes or an enable request is rejected");
     check(service::controlAppId(Json::text("  com.webos.app.netflix  ")) ==
               "com.webos.app.netflix" &&
-              service::controlAppId(Json::numeric(0)).empty(),
-          "app ids use the legacy falsey check and trimming");
+              service::controlAppId(Json::flag(true)).empty(),
+          "app ids are trimmed text");
     check(service::controlSoundOutputTarget(Json::text("  optical  ")) == "optical" &&
-              service::controlSoundOutputTarget(Json::numeric(0)).empty() &&
+              service::controlSoundOutputTarget(Json()).empty() &&
               service::controlSoundOutputAlias("optical") == "external_optical" &&
               service::controlSoundOutputAlias("external_optical") == "optical" &&
               service::controlSoundOutputAlias("tv_speaker") == "internal" &&

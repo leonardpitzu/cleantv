@@ -669,7 +669,7 @@ Json pictureEngine(const std::string &path) {
  * Low battery thresholds as "Battery = 52(M) 35(L)", which is not a level; a
  * plain "Battery = N" is. The mrcu path is preferred; btsvc is the fallback.
  */
-Json remoteInfo(const std::string &prefix, const std::string &dataRoot) {
+Json remoteInfo(const std::string &prefix, const std::string &runtimeRoot) {
     std::string raw = kernelText(prefix + "/mnt/lg/cmn_data/mrcu/mrcu1.info");
     if (raw.empty())
         raw = kernelText(prefix + "/mnt/lg/cmn_data/btsvc/mrcu1.info");
@@ -710,7 +710,7 @@ Json remoteInfo(const std::string &prefix, const std::string &dataRoot) {
     // The pairing file contains model thresholds on newer webOS releases.
     // Prefer the last level reported by the remote when its saved address is
     // compatible with the paired device.
-    const Json saved = Json::parse(kernelText(dataRoot + "/remote-battery.json"));
+    const Json saved = Json::parse(kernelText(runtimeRoot + "/remote-battery.json"));
     const Json savedLevel = saved["level"];
     const std::string pairedMac = mac.string();
     const std::string savedMac = saved["mac"].string();
@@ -723,7 +723,7 @@ Json remoteInfo(const std::string &prefix, const std::string &dataRoot) {
 }
 } // namespace
 
-Json collectSystem(const std::string &root, const std::string &dataRoot) {
+Json collectSystem(const std::string &root, const std::string &runtimeRoot) {
     const std::string prefix = root == "/" ? "" : root;
     Json result = Json::object();
     result.set("ok", Json::flag(true));
@@ -741,7 +741,7 @@ Json collectSystem(const std::string &root, const std::string &dataRoot) {
     result.set("wifi", wifi(prefix));
     result.set("pictureEngine", pictureEngine(prefix + "/proc/lg/pe/hdr_status"));
     result.set("hdmiPortFacts", hdmiFactsSnapshot(readHdmiStatusFiles(prefix)));
-    result.set("remote", remoteInfo(prefix, dataRoot));
+    result.set("remote", remoteInfo(prefix, runtimeRoot));
     bool lgThermal = exists(prefix + LG_THERMAL);
     bool thermal = lgThermal || exists(prefix + SYS_THERMAL);
     uint64_t temp;

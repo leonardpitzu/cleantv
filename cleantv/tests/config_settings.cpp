@@ -9,7 +9,7 @@ using namespace cleantv::service;
 
 int main() {
     Json input = Json::parse(R"json({"mqtt":{"enabled":true,"host":"  broker.local  ",
-        "port":"8883tail","tls":1,"tlsRejectUnauthorized":false,
+        "port":"8883tail","tls":true,"tlsRejectUnauthorized":false,
         "username":" user ","topicPrefix":" house ",
         "discoveryPrefix":"ha","telemetryIntervalMs":"10000.9ms",
         "entities":{"controls":false,"disabled":["cpu.temp","bad/id",5]}},

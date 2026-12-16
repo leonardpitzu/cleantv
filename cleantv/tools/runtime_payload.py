@@ -343,10 +343,10 @@ def stage(build, destination, sysroot=None):
     files = {"LICENSE-json-c.txt": (json_notice(), 0o644),
              "LICENSE-civetweb.txt": (civetweb_notice(), 0o644)}
     pendingLibraries = []
-    for name in ("cleantv-daemon", "cleantv-service"):
+    for name in ("cleantv-daemon",):
         binary = build / name
         if not binary.is_file():
-            raise ValueError("Build cleantv-service and cleantv-daemon first with "
+            raise ValueError("Build cleantv-daemon first with "
                              "cleantv/build.py --sdk SDK")
         if binary.stat().st_size > 32 * 1024 * 1024:
             raise ValueError("The " + name + " binary exceeds the runtime size limit")
@@ -376,7 +376,7 @@ def archive_runtime(directory, output):
                     content = (directory / name).read_bytes()
                     info = tarfile.TarInfo("native/" + name)
                     info.size = len(content)
-                    info.mode = 0o755 if name in ("cleantv-daemon", "cleantv-service") else 0o644
+                    info.mode = 0o755 if name == "cleantv-daemon" else 0o644
                     archive.addfile(info, io.BytesIO(content))
 
 

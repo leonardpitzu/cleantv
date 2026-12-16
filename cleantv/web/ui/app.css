@@ -68,7 +68,6 @@ h2 { font-size: 1.1rem; font-weight: 500; color: #A8C7FA; margin: 2rem 0 0.7rem;
 input[type=text], input[type=password], textarea { display: block; width: 100%; padding: 0.6rem 0.9rem;
   border-radius: 0.6rem; border: 2px solid #44474E; background: #111318; outline: 0; font-size: 1rem; }
 textarea { font-family: monospace; font-size: 0.9rem; resize: none; }
-#abx-text { margin-bottom: 0.8rem; }
 
 #ask { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.7);
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;

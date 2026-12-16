@@ -1,6 +1,5 @@
 #include "daemon/oled_reader.hpp"
 
-#include "core/js_values.hpp"
 #include "daemon/json_file.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
@@ -21,10 +20,9 @@ bool OledReader::isOled() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (panel_ >= 0)
         return panel_ == 1;
-    const Json forced = javascriptTruthy(config_["panel"]) ? config_["panel"]
-                                                           : config_["device"]["panel"];
-    if (javascriptTruthy(forced)) {
-        panel_ = service::oledModel(javascriptString(forced)) ? 1 : 0;
+    const Json forced = hasText(config_["panel"]) ? config_["panel"] : config_["device"]["panel"];
+    if (hasText(forced)) {
+        panel_ = service::oledModel(forced.string()) ? 1 : 0;
         return panel_ == 1;
     }
     if (service::hasOledPanelTypeMarker(systemRoot_)) {
@@ -35,13 +33,13 @@ bool OledReader::isOled() {
     const bool answered = callAndWait(
         luna_, "com.webos.service.tv.systemproperty/getSystemProperties",
         Json::object({{"keys", Json::array({Json::text("modelName")})}}), reply);
-    std::string model = javascriptTruthy(reply.response["modelName"])
-        ? javascriptString(reply.response["modelName"]) : std::string();
+    std::string model = hasText(reply.response["modelName"])
+        ? reply.response["modelName"].string() : std::string();
     // "webOS TV" is the placeholder telemetry sets when it could not read one.
     if (model == "webOS TV")
         model.clear();
-    if (model.empty() && javascriptTruthy(config_["device"]["model"]))
-        model = javascriptString(config_["device"]["model"]);
+    if (model.empty() && hasText(config_["device"]["model"]))
+        model = config_["device"]["model"].string();
     // A lost answer at start must not settle the panel type for good.
     if (model.empty() && (!answered || !reply.response["returnValue"].boolean()))
         return false;
@@ -105,9 +103,13 @@ Json OledReader::protectionsFromProperties() {
                      reply) ||
         !reply.response["returnValue"].boolean() || !reply.response["OledTPC"].valid())
         return Json();
+    // A boolean on some TVs and the text "true" or "false" on others.
+    const auto on = [](const Json &value) {
+        return isTrue(value) || (value.isString() && value.string() == "true");
+    };
     return Json::object({
-        {"gsr", Json::flag(javascriptString(reply.response["OledGSR"]) == "true")},
-        {"tpc", Json::flag(javascriptString(reply.response["OledTPC"]) == "true")},
+        {"gsr", Json::flag(on(reply.response["OledGSR"]))},
+        {"tpc", Json::flag(on(reply.response["OledTPC"]))},
         {"gsrStressCount", Json()},
     });
 }
@@ -146,8 +148,8 @@ Json OledReader::stats(const Json &pictureSettings, const Json &powerState) {
         service::OledCareSources sources = cached_;
         sources.systemRoot = systemRoot_;
         sources.isOled = true;
-        if (javascriptTruthy(pictureSettings["screenShift"]) ||
-            javascriptTruthy(pictureSettings["logoLuminanceAdjust"]))
+        if (hasText(pictureSettings["screenShift"]) ||
+            hasText(pictureSettings["logoLuminanceAdjust"]))
             sources.pictureSettings = pictureSettings;
         cached_.pictureSettings = sources.pictureSettings;
         return service::oledStatsObject(sources);
@@ -163,7 +165,7 @@ Json OledReader::stats(const Json &pictureSettings, const Json &powerState) {
                                                         Json::text("lastCompensationTimestamp")})}}),
                     properties))
         sources.systemProperties = properties.response;
-    if (!javascriptTruthy(sources.systemProperties["panelUsageTime"])) {
+    if (scalarText(sources.systemProperties["panelUsageTime"]).empty()) {
         // webOS 10.3.2 (B3) refuses the keys above and answers this only when
         // the request says `subscribe`.
         LunaReply panel;
@@ -172,8 +174,8 @@ Json OledReader::stats(const Json &pictureSettings, const Json &powerState) {
             sources.panelController = panel.response;
     }
     // Only an answer replaces the last: a slow TV keeps the hours it gave before.
-    if (!javascriptTruthy(sources.systemProperties["panelUsageTime"]) &&
-        !javascriptTruthy(sources.panelController["panelUsageTime"])) {
+    if (scalarText(sources.systemProperties["panelUsageTime"]).empty() &&
+        scalarText(sources.panelController["panelUsageTime"]).empty()) {
         sources.systemProperties = cached_.systemProperties;
         sources.panelController = cached_.panelController;
     }

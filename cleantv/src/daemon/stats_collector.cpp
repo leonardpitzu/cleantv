@@ -3,7 +3,6 @@
 #include "core/files.hpp"
 #include "domain/names.hpp"
 #include "service/control_commands.hpp"
-#include "core/js_values.hpp"
 #include "service/stats_fields.hpp"
 #include <algorithm>
 #include <cctype>
@@ -223,8 +222,8 @@ Json StatsCollector::deviceIdentity() {
     }
     if (!source.valid() && deps_.config) source = deps_.config()["device"];
     Json out = Json::object();
-    out.set("id", javascriptTruthy(source["id"]) ? source["id"] : Json::text("lg_tv"));
-    out.set("name", javascriptTruthy(source["name"]) ? source["name"] : Json::text("LG webOS TV"));
+    out.set("id", hasText(source["id"]) ? source["id"] : Json::text("lg_tv"));
+    out.set("name", hasText(source["name"]) ? source["name"] : Json::text("LG webOS TV"));
     return out;
 }
 
@@ -242,19 +241,19 @@ void StatsCollector::detectHardware() {
             }
         }
     }
-    if (!javascriptTruthy(hardware_["socArch"])) {
+    if (!hasText(hardware_["socArch"])) {
         const std::string chip = readTrimmed(rooted(deps_.systemRoot, "/proc/lg/base/chip_name"));
         if (!chip.empty()) hardware_.set("socArch", Json::text(socArchName(chip)));
     }
     Json cell;
     if (deps_.luna("com.webos.service.panelcontroller/getOledCellInfo", Json::object(), cell) &&
-        cell["cellInfo"].valid() && javascriptTruthy(cell["cellInfo"]))
+        hasText(cell["cellInfo"]))
         hardware_.set("cell", cell["cellInfo"]);
     Json tcon;
     if (deps_.luna("com.webos.service.panelcontroller/getOledTconInfo", Json::object(), tcon) &&
         tcon["tconParamForInstart"].isObject()) {
         const Json info = tcon["tconParamForInstart"];
-        hardware_.set("tconFirmware", javascriptTruthy(info["tconFpgaFirmwareVer"])
+        hardware_.set("tconFirmware", !scalarText(info["tconFpgaFirmwareVer"]).empty()
             ? info["tconFpgaFirmwareVer"] : Json());
     }
 }
@@ -269,28 +268,26 @@ void StatsCollector::detectDevice() {
     Json reply;
     for (int attempt = 0; attempt < 3; ++attempt) {
         if (deps_.luna("com.webos.service.tv.systemproperty/getSystemProperties", request, reply) &&
-            javascriptTruthy(reply["modelName"]))
+            hasText(reply["modelName"]))
             break;
     }
     const Json config = deps_.config()["device"];
     Json device = config.isObject() ? config : Json::object();
     // What the server filled in at start: the TV's own name for the model, unless
     // the owner gave one.
-    if (javascriptTruthy(reply["modelName"])) {
-        const std::string model = javascriptString(reply["modelName"]);
-        const std::string configuredModel = javascriptTruthy(device["model"])
-            ? javascriptString(device["model"]) : std::string();
+    if (hasText(reply["modelName"])) {
+        const std::string model = reply["modelName"].string();
+        const std::string configuredModel = device["model"].isString() ? device["model"].string() : "";
         if (configuredModel.empty() || configuredModel == "OLED65B8SLC" || configuredModel == "webOS TV")
             device.set("model", Json::text(model));
-        const std::string configuredName = javascriptTruthy(device["name"])
-            ? javascriptString(device["name"]) : std::string();
+        const std::string configuredName = device["name"].isString() ? device["name"].string() : "";
         if (configuredName.empty() || configuredName == "LG webOS TV" || configuredName == "LG OLED B8 TV")
             device.set("name", Json::text("LG " + model));
-        if (javascriptTruthy(reply["firmwareVersion"]))
+        if (!scalarText(reply["firmwareVersion"]).empty())
             device.set("sw_version", reply["firmwareVersion"]);
     }
-    if (!javascriptTruthy(device["name"])) device.set("name", Json::text("LG webOS TV"));
-    if (!javascriptTruthy(device["model"])) device.set("model", Json::text("webOS TV"));
+    if (!hasText(device["name"])) device.set("name", Json::text("LG webOS TV"));
+    if (!hasText(device["model"])) device.set("model", Json::text("webOS TV"));
     device_ = device;
     {
         std::lock_guard<std::mutex> lock(deviceMutex_);
@@ -317,9 +314,9 @@ void StatsCollector::refreshInputNames() {
     for (const Json &device : reply["devices"].items()) {
         const Json key = names::hdmiKeyForPortId(device["id"].string());
         if (!key.isString()) continue;
-        inputNames_.set(key.string(), javascriptTruthy(device["label"])
+        inputNames_.set(key.string(), hasText(device["label"])
             ? device["label"] : Json::text(names::input(key.string())["display"].string()));
-        const std::string shortId = javascriptTruthy(device["appId"])
+        const std::string shortId = hasText(device["appId"])
             ? names::shortAppId(device["appId"].string()) : key.string();
         if (shortId != key.string()) inputAliases_.set(shortId, key);
     }
@@ -345,8 +342,8 @@ void StatsCollector::readInstalledApps() {
         if (!raw.isArray()) return;
     }
     for (const Json &app : raw.items())
-        if (app.isObject() && javascriptTruthy(app["id"]) && javascriptTruthy(app["title"]))
-            appTitles_.set(javascriptString(app["id"]), Json::text(javascriptString(app["title"])));
+        if (hasText(app["id"]) && hasText(app["title"]))
+            appTitles_.set(app["id"].string(), app["title"]);
     sourceApps_ = service::inputSourceApps(raw);
     lastAppsScan_ = deps_.nowMs();
 }
@@ -408,9 +405,9 @@ bool StatsCollector::media(Json &out) {
             !good(reply) || !reply["foregroundAppInfo"].isArray())
             return false;
         for (const Json &app : reply["foregroundAppInfo"].items()) {
-            if (!javascriptTruthy(app["playState"])) continue;
+            if (!hasText(app["playState"])) continue;
             out = Json::object();
-            out.set("state", Json::text(javascriptString(app["playState"])));
+            out.set("state", app["playState"]);
             return true;
         }
         out = idle;
@@ -419,9 +416,9 @@ bool StatsCollector::media(Json &out) {
     Json acb;
     const bool answered = cached("com.webos.service.acb/getForegroundAppInfo", Json::object(), 4000, acb);
     const Json pipe = answered && acb["acbs"].isArray() ? acb["acbs"][0] : Json();
-    if (pipe.isObject() && javascriptTruthy(pipe["playStateNow"])) {
+    if (hasText(pipe["playStateNow"])) {
         out = Json::object();
-        out.set("state", Json::text(javascriptString(pipe["playStateNow"])));
+        out.set("state", pipe["playStateNow"]);
         return true;
     }
     if (answered && good(acb) && acb["acbs"].isArray()) {
@@ -482,11 +479,8 @@ Json StatsCollector::readPowerState() {
         if (deps_.liveGroup && deps_.liveGroup("power")) (void)liveOrCached(uri, kLivePowerTtlMs, power);
         else (void)deps_.luna(uri, Json::object(), power);
     }
-    std::string rawPower = power.isObject()
-        ? (javascriptTruthy(power["state"]) ? javascriptString(power["state"])
-           : javascriptTruthy(power["processing"]) ? javascriptString(power["processing"])
-                                                            : std::string())
-        : std::string();
+    std::string rawPower = hasText(power["state"]) ? power["state"].string()
+        : hasText(power["processing"]) ? power["processing"].string() : std::string();
     if (alwaysReadyShowing && rawPower == "Active") rawPower = "Always Ready";
     // No answer is not "off": left out, the live state keeps what it last knew.
     Json powerState;
@@ -549,7 +543,7 @@ Json StatsCollector::systemFacts(const Json &system) {
 
     Json out = Json::object();
     out.set("ok", Json::flag(true));
-    if (javascriptTruthy(hardware_["cell"])) {
+    if (hasText(hardware_["cell"])) {
         Json silicon = Json::object();
         silicon.set("cell", hardware_["cell"]);
         silicon.set("tcon_firmware", hardware_["tconFirmware"]);
@@ -598,8 +592,8 @@ void StatsCollector::addTimers(Json &out) {
                  Json::object(), 30000, remaining);
     std::string sleepStep = service::sleepTimerStepFromRemaining(remaining);
     if (sleepStep.empty())
-        sleepStep = javascriptTruthy(time["settings"]["sleepTimer"])
-            ? javascriptString(time["settings"]["sleepTimer"]) : "off";
+        sleepStep = hasText(time["settings"]["sleepTimer"])
+            ? time["settings"]["sleepTimer"].string() : "off";
     out.set("sleepTimer", Json::text(sleepStep));
     const Json timers = service::statsTimersFromSettings(
         time.isObject() && !returnedFalse(time) ? time["settings"] : Json());
@@ -624,13 +618,13 @@ void StatsCollector::addOwnerSettings(Json &out) {
         (void)cached(kSettings, settingsRequest("general", {"lifeOnScreenMode"}),
                      liveTtl("application", 60000, kOwnerSettingsTtlMs), life);
         const Json mode = good(life) ? life["settings"]["lifeOnScreenMode"] : Json();
-        if (javascriptTruthy(mode)) alwaysReadyScreenOn_ = javascriptString(mode) != "off";
+        if (hasText(mode)) alwaysReadyScreenOn_ = mode.string() != "off";
     }
     // Local dimming is an LCD backlight's: an OLED panel has none to report.
     if (!(deps_.isOled && deps_.isOled())) {
         Json dimming;
         (void)cached("com.webos.service.tv.display/getDimmingStatus", Json::object(), 15000, dimming);
-        out.set("dimming", javascriptTruthy(dimming["status"]) ? dimming["status"] : Json());
+        out.set("dimming", scalarText(dimming["status"]).empty() ? Json() : dimming["status"]);
     } else {
         out.set("dimming", Json());
     }
@@ -641,9 +635,9 @@ void StatsCollector::addSound(Json &out) {
     Json sound;
     (void)cached("com.webos.audio/getSoundOut", Json::object(), liveTtl("audio", 10000, kLiveReadTtlMs), sound);
     if (sound.isObject()) {
-        // A reply without a level leaves the key out, as it does in JS.
+        // A reply without a level leaves the key out.
         if (sound["volume"].valid()) out.set("volume", sound["volume"]);
-        out.set("muted", Json::flag(javascriptTruthy(sound["muted"])));
+        out.set("muted", Json::flag(isTrue(sound["muted"])));
     }
     Json vs;
     if (masterVolumeSupported_ != 0) {
@@ -681,15 +675,15 @@ void StatsCollector::addSound(Json &out) {
         (void)cached(kSettings, settingsRequest("sound", {"soundOutput", "soundMode"}),
                      liveTtl("audio", 15000, kLiveReadTtlMs), soundSettings);
         std::string rawSound = "tv_speaker";
-        if (javascriptTruthy(soundSettings["settings"]["soundOutput"]))
-            rawSound = javascriptString(soundSettings["settings"]["soundOutput"]);
-        else if (sound.isObject() && javascriptTruthy(sound["scenario"]))
-            rawSound = javascriptString(sound["scenario"]);
+        if (hasText(soundSettings["settings"]["soundOutput"]))
+            rawSound = soundSettings["settings"]["soundOutput"].string();
+        else if (hasText(sound["scenario"]))
+            rawSound = sound["scenario"].string();
         Json soundOut = Json::object();
         soundOut.set("output", Json::text(names::soundOutput(rawSound)["display"].string()));
         soundOut.set("output_raw", Json::text(rawSound));
         soundOut.set("bt_audio", btAudioKnown_ ? Json::flag(btAudio_) : Json());
-        soundOut.set("mode", javascriptTruthy(soundSettings["settings"]["soundMode"])
+        soundOut.set("mode", hasText(soundSettings["settings"]["soundMode"])
             ? soundSettings["settings"]["soundMode"] : Json::text("standard"));
         // The format of what is playing: the last answer goes out and the next is
         // asked for behind it.
@@ -703,18 +697,18 @@ void StatsCollector::addSound(Json &out) {
             if (good(property)) {
                 soundFormatSupported_ = 1;
                 const Json prop = property["audioInputProperty"].isArray() ? property["audioInputProperty"][0] : Json();
-                const Json codec = prop.isObject() && javascriptTruthy(prop["codec"])
+                const Json codec = hasText(prop["codec"])
                     ? names::audioCodec(prop["codec"]) : Json();
                 if (!codec.isObject()) {
                     lastSoundInput_ = Json();
                 } else {
                     Json input = Json::object();
                     input.set("codec", codec["display"]);
-                    input.set("codec_raw", Json::text(javascriptString(prop["codec"])));
+                    input.set("codec_raw", prop["codec"]);
                     const Json immersive = names::audioImmersive(prop["immersive"]);
                     if (immersive.isObject()) {
                         input.set("immersive", immersive["display"]);
-                        input.set("immersive_raw", Json::text(javascriptString(prop["immersive"])));
+                        input.set("immersive_raw", Json::text(prop["immersive"].string()));
                     }
                     lastSoundInput_ = input;
                 }
@@ -750,15 +744,15 @@ Json StatsCollector::addForeground(Json &out, const Json &powerState, bool scree
     const bool screenOff = screenSaver || (powerState.isObject() &&
         ((powerState["screenOn"].isBoolean() && !powerState["screenOn"].boolean()) ||
          lower(powerState["raw"].string()) == "off"));
-    if (app.isObject() && javascriptTruthy(app["appId"])) {
-        const std::string appId = javascriptString(app["appId"]);
+    if (hasText(app["appId"])) {
+        const std::string appId = app["appId"].string();
         const std::string shortApp = names::shortAppId(appId, inputAliases_);
         out.set("app", Json::text(shortApp));
         out.set("app_id", Json::text(appId));
         const Json mapped = inputNames_[shortApp];
-        const bool isInput = javascriptTruthy(mapped) && javascriptString(mapped) != shortApp;
-        std::string title = javascriptTruthy(mapped) ? javascriptString(mapped)
-            : javascriptTruthy(appTitles_[appId]) ? javascriptString(appTitles_[appId]) : shortApp;
+        const bool isInput = hasText(mapped) && mapped.string() != shortApp;
+        std::string title = hasText(mapped) ? mapped.string()
+            : hasText(appTitles_[appId]) ? appTitles_[appId].string() : shortApp;
         out.set("app_name", Json::text(title));
         out.set("display_title", Json::text(isInput ? names::inputTitle(shortApp, mapped) : title));
         const Json port = names::hdmiPort(shortApp);
@@ -781,11 +775,11 @@ Json StatsCollector::addForeground(Json &out, const Json &powerState, bool scree
                     if (fact["diagnosticConnected"].boolean()) {
                         const Json link = fact["link"].isObject() ? fact["link"] : Json::object();
                         diag = Json::object();
-                        diag.set("phy_mode", javascriptTruthy(link["phy_mode"])
+                        diag.set("phy_mode", hasText(link["phy_mode"])
                             ? names::hdmiPhyMode(link["phy_mode"].string(), link["tmds_clock_khz"])["display"] : Json());
-                        diag.set("chroma", javascriptTruthy(link["chroma"])
+                        diag.set("chroma", hasText(link["chroma"])
                             ? names::hdmiChroma(link["chroma"].string())["display"] : Json());
-                        diag.set("hdcp", javascriptTruthy(link["hdcp"])
+                        diag.set("hdcp", hasText(link["hdcp"])
                             ? names::hdmiHdcp(link["hdcp"].string())["display"] : Json());
                         diag.set("allm", fact["allm"]);
                         diag.set("vrr", fact["vrr"]);
@@ -817,10 +811,10 @@ Json StatsCollector::addPicture(Json &out, const Json &app, const Json &powerSta
         const Json settings = picture["settings"];
         const Json rawRange = picture["dimension"]["dynamicRange"];
         const std::string rawMode = isGallery ? "gallery"
-            : javascriptTruthy(settings["pictureMode"]) ? javascriptString(settings["pictureMode"]) : "standard";
+            : hasText(settings["pictureMode"]) ? settings["pictureMode"].string() : "standard";
         Json shape = Json::object();
-        shape.set("dynamicRange", names::dynamicRange(javascriptTruthy(rawRange)
-            ? javascriptString(rawRange) : std::string("sdr"))["display"]);
+        shape.set("dynamicRange",
+                  names::dynamicRange(hasText(rawRange) ? rawRange.string() : "sdr")["display"]);
         shape.set("mode", names::pictureMode(rawMode)["display"]);
         shape.set("mode_raw", Json::text(rawMode));
         shape.set("backlight", Json::numeric(toInt(settings["backlight"], 50)));
@@ -845,8 +839,8 @@ void StatsCollector::shareDiscoveryInputs() {
     Json inputs = Json::object();
     Json device = Json::object();
     for (const char *key : {"name", "model", "sw_version"})
-        if (javascriptTruthy(device_[key])) device.set(key, device_[key]);
-    if (javascriptTruthy(hardware_["socArch"]))
+        if (!scalarText(device_[key]).empty()) device.set(key, device_[key]);
+    if (hasText(hardware_["socArch"]))
         device.set("hw_version", hardware_["socArch"]);
     inputs.set("device", device);
     inputs.set("pictureModes", lastPictureModes_);

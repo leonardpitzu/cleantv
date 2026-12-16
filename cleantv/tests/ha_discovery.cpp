@@ -1,10 +1,10 @@
 #include <algorithm>
 #include "daemon/ha_discovery.hpp"
-#include "daemon/ha_entity_catalogue.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -50,6 +50,30 @@ int main(int argc, char **argv) {
         std::cout << encodedBatch(baseline).dump() << '\n';
         return 0;
     }
+    if (argc == 3 && std::string(argv[1]) == "--filter") {
+        // The entities published for these capabilities, as sorted type.id names.
+        HaDiscoveryOptions options;
+        options.applyCapabilities = true;
+        options.capabilities = Json::parse(argv[2]);
+        if (!options.capabilities.isObject())
+            return 2;
+        std::vector<std::string> names;
+        for (const HaDiscoveryMessage &message : buildHaDiscoveryBatch(options).publish) {
+            // homeassistant/<type>/lg_tv/<id>/config
+            const size_t typeStart = message.topic.find('/') + 1;
+            const size_t typeEnd = message.topic.find('/', typeStart);
+            const size_t idStart = message.topic.find('/', typeEnd + 1) + 1;
+            const size_t idEnd = message.topic.find('/', idStart);
+            names.push_back(message.topic.substr(typeStart, typeEnd - typeStart) + "." +
+                            message.topic.substr(idStart, idEnd - idStart));
+        }
+        std::sort(names.begin(), names.end());
+        Json out = Json::array();
+        for (const std::string &name : names)
+            out.add(Json::text(name));
+        std::cout << out.dump() << '\n';
+        return 0;
+    }
     if (argc == 3 && std::string(argv[1]) == "--dump-dynamic") {
         std::ifstream input(argv[2]);
         if (!input) {
@@ -69,22 +93,24 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    check(haDiscoveryTemplates().size() == 68,
-          "discovery templates do not cover all current entities");
+    const Json templates = haDiscoveryTemplates();
+    check(templates.size() == 68, "discovery templates do not cover all current entities");
+    // The categories mqtt.entities can switch off.
+    const std::set<std::string> categories = {"controls", "oled", "video", "system",
+                                              "diagnostics"};
+    std::set<std::string> seen;
+    for (const Json &entity : templates.items()) {
+        const std::string name = entity["type"].string() + "." + entity["id"].string();
+        check(categories.count(entity["cat"].string()) != 0,
+              "entity has no known category: " + name);
+        check(seen.insert(name).second, "entity listed twice: " + name);
+    }
     check(baseline.publish.size() == 68,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear.size() == 59,
-          "baseline discovery batch did not clear every retired entity");
-    check(baseline.clear[6] == "homeassistant/button/lg_tv/power_on/config" &&
-              baseline.clear[7] == "homeassistant/button/lg_tv/power_off/config",
-          "the Power On and Power Off buttons the power switch replaced were not cleared");
-    check(baseline.clear[8] == "homeassistant/select/lg_tv/screensaver_mode/config",
-          "the Screen Saver Mode select cleanTV dropped was not cleared");
-    check(std::find(baseline.clear.begin(), baseline.clear.end(),
-                    "homeassistant/sensor/lg_tv/oled_panel_hours/config") != baseline.clear.end() &&
-              std::find(baseline.clear.begin(), baseline.clear.end(),
-                        "homeassistant/binary_sensor/lg_tv/hdmi_allm/config") != baseline.clear.end(),
-          "the sensors folded into the headline entities were not cleared");
+    check(baseline.clear == std::vector<std::string>({
+              "homeassistant/switch/lg_tv/piccap/config",
+              "homeassistant/sensor/lg_tv/watch_time/config"}),
+          "the entities the last release dropped were not cleared");
     check(baseline.publish.front().topic ==
               "homeassistant/sensor/lg_tv/system_health/config",
           "baseline discovery topic changed");
@@ -112,7 +138,7 @@ int main(int argc, char **argv) {
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 59,
+    check(filtered.clear.size() == 2,
           "withheld and retired discovery topics were not scheduled for cleanup");
     // The Input select: connected inputs by the TV's names, Live TV, the apps
     // to watch with (no LG utilities, cleanTV or Homebrew Channel), Home; each once.
@@ -139,11 +165,6 @@ int main(int argc, char **argv) {
           "the Input select's options changed: " + inputSelect["options"].dump());
     check(inputSelect["command_topic"].string().find("/command/launch_app") != std::string::npos,
           "the Input select does not launch through launch_app");
-    check(std::find(baseline.clear.begin(), baseline.clear.end(),
-                    "homeassistant/select/lg_tv/app/config") != baseline.clear.end() &&
-              std::find(baseline.clear.begin(), baseline.clear.end(),
-                        "homeassistant/select/lg_tv/input_source/config") != baseline.clear.end(),
-          "the App and Input Source selects the Input select replaced were not cleared");
     check(haDefaultEntityId("sensor", " Living Room!TV ", "cpu_load") ==
               "sensor.living_room_tv_cpu_load",
           "default entity id slugging changed");

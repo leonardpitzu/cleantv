@@ -20,7 +20,6 @@ struct HttpHeader {
 struct HttpRequest {
     std::string method;
     std::string uri;
-    std::string query;
     std::string version;
     std::string remoteAddress;
     long long contentLength = -1;
@@ -39,10 +38,6 @@ class HttpExchange {
     int readBody(void *buffer, size_t capacity);
     bool setBodyLimit(size_t maximumBytes);
     bool bodyLimitExceeded() const;
-    bool beginResponse(int status, const std::vector<HttpHeader> &headers,
-                       long long contentLength);
-    bool writeBody(const void *data, size_t size);
-    bool finishResponse(const std::vector<HttpHeader> &trailers = {});
     bool respond(int status, const std::vector<HttpHeader> &headers,
                  const std::string &body);
     bool responseStarted() const;
@@ -59,8 +54,6 @@ class HttpExchange {
 
     mg_connection *connection_;
     HttpRequest request_;
-    long long responseLength_ = -1;
-    unsigned long long bytesWritten_ = 0;
     size_t bodyLimit_;
     size_t bodyBytesRead_ = 0;
     std::string bufferedRequestBody_;
@@ -70,9 +63,6 @@ class HttpExchange {
     int responseStatus_ = 0;
     bool responseStarted_ = false;
     bool buffered_ = false;
-    bool chunked_ = false;
-    bool headRequest_ = false;
-    bool bodySuppressed_ = false;
     bool bodyLimitExceeded_ = false;
 };
 

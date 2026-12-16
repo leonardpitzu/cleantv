@@ -13,5 +13,7 @@ std::string lower(std::string value);
 std::string upper(std::string value);
 bool contains(const std::string &text, const std::string &part);
 bool contains(const std::vector<std::string> &values, const std::string &value);
+// At most `count` UTF-8 characters, never cut inside one.
+std::string firstCharacters(const std::string &text, size_t count);
 
 } // namespace cleantv

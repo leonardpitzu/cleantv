@@ -77,7 +77,6 @@ class TempTree {
         ::unlink((data + "/adblock_hosts").c_str());
         ::unlink((data + "/adblock_enabled").c_str());
         ::unlink((data + "/adblock_custom.json").c_str());
-        ::unlink((data + "/local_lookups").c_str());
         ::unlink((etc + "/hosts").c_str());
         ::unlink((preferences + "/webosbrew_block_updates").c_str());
         ::rmdir(preferences.c_str());
@@ -185,79 +184,6 @@ void checkStore() {
     }
 }
 } // namespace
-
-// "Answer device scans on the TV" is gone: LG's iconnectivity sends its lookups to the DNS
-// relay and never reads the hosts table. What an earlier release left is cleared at start.
-void checkLegacyLocalLookups() {
-    using namespace cleantv::service;
-    const std::string original = "127.0.0.1 localhost\n";
-    const std::string lookupLines = "192.168.2.1\t192.168.2.1\n192.168.2.2\t192.168.2.2\n";
-    // A table an earlier release left up: its marker, another tool's line, the lookup lines.
-    const std::string leftTable = adBlockHostsTable("off", "", "", false, false, nullptr,
-                                                    {"192.168.2.5\tnas"}) + lookupLines;
-    check(adBlockIsLegacyLookupLine("192.168.2.1\t192.168.2.1") &&
-              !adBlockIsLegacyLookupLine("192.168.2.5\tnas") &&
-              !adBlockIsLegacyLookupLine("192.168.2.1 192.168.2.2") &&
-              !adBlockIsLegacyLookupLine("nas nas") &&
-              !adBlockIsLegacyLookupLine("999.1.1.1 999.1.1.1") &&
-              !adBlockIsLegacyLookupLine("192.168.2.1\t192.168.2.1\tnas"),
-          "only an address named as itself is a line the old setting wrote");
-    const std::vector<std::string> foreign = adBlockForeignHostsLines(
-        leftTable, adBlockManagedNames("", ""));
-    check(foreign.size() == 1 && foreign[0] == "192.168.2.5\tnas",
-          "the old lines are not carried over as another tool's, a real name is");
-    const auto operations = [&original]() {
-        AdBlockMountOperations result = fakeMountOperations();
-        result.unmount = [&original](const std::string &target) {
-            writeFile(target, original + "192.168.2.5\tnas\n");
-            return true;
-        };
-        return result;
-    };
-    {
-        // Updated without a reboot, the ad blocker off: nothing needs the table now.
-        TempTree tree;
-        writeFile(tree.etc + "/hosts", leftTable);
-        writeFile(tree.data + "/adblock_hosts", leftTable);
-        writeFile(tree.data + "/local_lookups", "");
-        AdBlockStore store(tree.data, tree.system, operations());
-        check(store.restoreAtBoot(true), "start succeeds with the old setting left");
-        check(::access((tree.data + "/local_lookups").c_str(), F_OK) != 0,
-              "the old setting's file is deleted");
-        const std::string hosts = readFile(tree.etc + "/hosts");
-        check(!store.tableMounted() && hosts.find("192.168.2.1\t") == std::string::npos &&
-                  hosts.find("192.168.2.5\tnas") != std::string::npos,
-              "its table comes down, keeping another tool's line");
-    }
-    {
-        // Updated without a reboot, the ad blocker on: the table is rebuilt without the lines.
-        TempTree tree;
-        writeFile(tree.etc + "/hosts", leftTable);
-        writeFile(tree.data + "/adblock_hosts", leftTable);
-        writeFile(tree.data + "/local_lookups", "");
-        writeFile(tree.data + "/adblock_enabled", "ads");
-        AdBlockStore store(tree.data, tree.system, operations());
-        check(store.restoreAtBoot(true), "start succeeds with the ad blocker on");
-        check(::access((tree.data + "/local_lookups").c_str(), F_OK) != 0,
-              "the old setting's file is deleted with the ad blocker on");
-        const std::string table = readFile(tree.data + "/adblock_hosts");
-        check(table.find("192.168.2.1\t192.168.2.1") == std::string::npos &&
-                  table.find("192.168.2.5\tnas") != std::string::npos &&
-                  sinkholed(table, "ad.lgsmartad.com"),
-              "the table is rebuilt without the lookup lines");
-    }
-    {
-        // After a reboot nothing is mounted: only the file is left.
-        TempTree tree;
-        writeFile(tree.etc + "/hosts", original);
-        writeFile(tree.data + "/local_lookups", "");
-        AdBlockStore store(tree.data, tree.system, operations());
-        check(store.restoreAtBoot(true) && !store.tableMounted() &&
-                  readFile(tree.etc + "/hosts") == original &&
-                  ::access((tree.data + "/local_lookups").c_str(), F_OK) != 0,
-              "after a reboot the file is deleted and nothing is mounted");
-    }
-}
 
 // The names refreshed from upstream Glasshouse's lists, by tier (test/test-privacy.js
 // there): each is blocked on both address families, and the Everything tier's stay
@@ -398,69 +324,6 @@ int main() {
           "custom hosts parsing keeps unique sinkhole names and normalizes case");
     check(parsed.skipped == 2,
           "custom hosts parsing counts redirects and malformed host names");
-    {
-        const std::vector<std::string> names = {"ad.example.com", "gb.ad.example.com"};
-        check(adBlockExport("hosts", names) ==
-                  "# cleanTV block list: 2 names\n0.0.0.0 ad.example.com\n"
-                  "0.0.0.0 gb.ad.example.com\n",
-              "the hosts export is 0.0.0.0 lines under a comment");
-        check(adBlockExport("pihole", names) ==
-                  "# cleanTV block list: 2 names\nad.example.com\ngb.ad.example.com\n",
-              "the Pi-hole export is one name per line");
-        check(adBlockExport("adguard", names) ==
-                  "! cleanTV block list: 2 names\n||ad.example.com^\n||gb.ad.example.com^\n",
-              "the AdGuard export is ||name^ rules under a ! comment");
-        check(adBlockExport("csv", names).empty() && adBlockExport("", names).empty(),
-              "an unknown export format gives nothing");
-        check(adBlockExport("hosts", {}) == "# cleanTV block list: 0 names\n",
-              "an empty list exports its header only");
-        const std::vector<std::string> full = adBlockList("full", "gb", "", false, nullptr);
-        check(parseAdBlockCustomHosts(adBlockExport("hosts", full)).names == full,
-              "the hosts export of the built-in list reads back as the same names");
-        // What is exported is what the TV blocks at the level.
-        const std::vector<std::string> ads = adBlockExportNames("ads", "gb", "", nullptr, false);
-        const std::vector<std::string> everything =
-            adBlockExportNames("full", "gb", "", nullptr, false);
-        check(has(ads, "ad.doubleclick.net") && has(ads, "gb.info.lgsmartad.com") &&
-                  !has(ads, "lgtviot.com") && !has(ads, "snu.lge.com"),
-              "the ads export holds the ad and tracker names, no platform or update hosts");
-        check(has(everything, "ad.doubleclick.net") && has(everything, "lgtviot.com") &&
-                  has(everything, "nextlgsdp.com") && !has(everything, "snu.lge.com") &&
-                  everything.size() > ads.size(),
-              "the full export adds the platform hosts");
-        const std::vector<std::string> withUpdates =
-            adBlockExportNames("ads", "gb", "", nullptr, true);
-        size_t updateOnly = 0;
-        std::vector<std::string> updateNames = adBlockUpdateHosts();
-        for (const std::string &name : adBlockRemoteSupportHosts()) updateNames.push_back(name);
-        for (const std::string &name : updateNames)
-            if (!has(ads, name)) ++updateOnly;
-        check(has(withUpdates, "snu.lge.com") && has(withUpdates, "nsu.lge.com") &&
-                  has(withUpdates, "snu-dev.lge.com") && has(withUpdates, "ngfts.lge.com") &&
-                  updateOnly == adBlockUpdateHosts().size() &&
-                  withUpdates.size() == ads.size() + updateOnly,
-              "the TV software update servers are exported while they are blocked");
-        const std::vector<std::string> fullWithUpdates =
-            adBlockExportNames("full", "gb", "", nullptr, true);
-        for (const std::string &name : adBlockRemoteSupportHosts())
-            check(has(fullWithUpdates, name),
-                  "the Remote Support servers are exported with the update servers: " + name);
-        check(std::set<std::string>(withUpdates.begin(), withUpdates.end()).size() ==
-                  withUpdates.size(),
-              "an exported list has no name twice");
-        AdBlockCustomList own;
-        own.mode = "add";
-        own.names = {"extra.example.com", "ad.doubleclick.net"};
-        check(has(adBlockExportNames("ads", "gb", "", &own, false), "extra.example.com") &&
-                  adBlockExportNames("ads", "gb", "", &own, false).size() == ads.size() + 1,
-              "a custom list added to the built-in names is exported once");
-        own.mode = "replace";
-        check(adBlockExportNames("ads", "gb", "", &own, false) == own.names,
-              "a custom list that replaces the built-in names is all that is exported");
-        own.enabled = false;
-        check(adBlockExportNames("ads", "gb", "", &own, false) == ads,
-              "a custom list that is switched off is not exported");
-    }
     check(parseAdBlockCustomHosts("notes\n").names.empty(),
           "a single word is not a host name");
 
@@ -541,9 +404,6 @@ int main() {
                   "0.0.0.0 tracker.example.net", ":: tracker.example.net",
                   "127.0.0.1 cloudfront.xp-assets.aiv-cdn.net"}),
           "the table's own sinkholes go, and those under its kept header stay");
-    check(adBlockForeignHostsLines(
-              "# LG Ad & Telemetry Blackhole (lg-webos-mqtt)\n0.0.0.0\tfoo.example.com\n", {}).empty(),
-          "a table written under the earlier name is told apart the same way");
     {
         // What was kept is written back under the header, and is kept again as it is.
         const std::string rewritten = adBlockHostsTable(
@@ -626,7 +486,6 @@ int main() {
           "localhost keeps its IPv6 entry");
     checkRefreshedLists();
     checkStore();
-    checkLegacyLocalLookups();
     std::cout << "native ad-block policy checks passed\n";
     return 0;
 }

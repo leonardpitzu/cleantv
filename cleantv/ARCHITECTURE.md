@@ -2,7 +2,7 @@
 
 `cleantv/` holds the server that runs on the TV, the TV app it serves (under
 `web/`), the lifecycle scripts (under `lifecycle/`) and all tests. The server
-is one C++14 daemon with a small worker beside it; no Node runs on the TV.
+is one C++14 daemon; no Node runs on the TV.
 webOS 4 is the oldest firmware it supports.
 
 ```mermaid
@@ -35,7 +35,7 @@ Paths are from the repository root.
   topics, Home Assistant discovery and telemetry), `ntp_client`.
 - `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
   `lg_settings`, `privacy_*`, `adblock*`, `background_services`,
-  `config_settings`, `system_metrics`, and the worker.
+  `config_settings`, `system_metrics`.
 - `cleantv/src/domain/` - `names` (raw TV values as display strings) and `say`
   (server-side messages); `cleantv/src/core/` - JSON and small shared helpers.
 - `cleantv/web/ui.html` and `cleantv/web/ui/app.{css,js}` - the TV app: four
@@ -61,7 +61,7 @@ Paths are from the repository root.
   messages (`say`). It contains no I/O, threads, clock reads or GPU calls.
 - `service` owns the logic the daemon calls and that tests run without a TV:
   procfs/sysfs parsing, LG settings rows, privacy and ad blocking, background
-  services, config settings and the worker.
+  services and config settings.
 - `daemon` owns persistence, scheduling and the HTTP front door.
   - The event loop keeps timers and callbacks on one thread and runs blocking
     work in a bounded pool. Each Luna subscription that luna-send carries
@@ -69,7 +69,7 @@ Paths are from the repository root.
     subscriptions plus regular blocking work.
   - The config loader reads the file-only settings and keeps unknown JSON
     fields. `JsonFile` writes private temporary files, syncs file and directory
-    metadata, keeps a last-good copy and quarantines invalid state.
+    metadata, skips a save that changes nothing and quarantines invalid state.
   - The child runner starts processes with `posix_spawn`, captures bounded
     output and spaces launches, with urgent calls first. The Luna client uses
     it for bounded one-shot calls and supervised subscriptions with reconnect
@@ -104,22 +104,17 @@ Paths are from the repository root.
     test can run the daemon without it; all are on by default. A stand-in
     `luna-send` (`CLEANTV_LUNA_SEND`) keeps the bus off too.
 
-`CLEANTV_DATA_DIR` relocates the data root; `cleantv-service` takes a procfs
-root, and the event loop accepts an injected clock, so tests run the real
+`CLEANTV_DATA_DIR` relocates the data root, `--proc-root` and `--system-root`
+move procfs and the system files, and the event loop accepts an injected clock, so tests run the real
 modules against a fixture root.
-
-## The worker
-
-`cleantv-service` has one operation. The watchdog runs `reap-stuck-children`
-to kill a direct child of the daemon that is stuck before exec.
 
 ## Runtime
 
 The runtime lives under `/var/lib/cleantv/native`. Installs replace binary
 inodes, so a running read can finish during an update. `tools/runtime_payload.py`
-stages the daemon, the worker and their recursively resolved SDK shared
-libraries, collects their licence notices and records SHA-256 hashes; the
-daemon and worker search that directory. TV executables embed json-c.
+stages the daemon and its recursively resolved SDK shared libraries, collects
+their licence notices and records SHA-256 hashes; the daemon searches that
+directory. TV executables embed json-c.
 
 ## Decisions
 

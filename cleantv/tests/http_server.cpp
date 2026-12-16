@@ -148,16 +148,8 @@ std::string readResponse(int socketFd) {
     for (;;) {
         const size_t end = response.find("\r\n\r\n");
         if (end != std::string::npos) {
-            const bool chunked =
-                response.substr(0, end).find("Transfer-Encoding: chunked") != std::string::npos;
-            if (chunked && response.find("0\r\n\r\n", end + headerEndSize) != std::string::npos)
-                return response;
             const size_t expected =
                 end + headerEndSize + contentLength(response.substr(0, end + 2));
-            if (chunked) {
-                response += receive(socketFd, 1);
-                continue;
-            }
             if (response.size() >= expected)
                 return response;
         }
@@ -220,12 +212,6 @@ void testRequestsAndPersistentConnections() {
                 } else {
                     (void)exchange.respond(200, {{"Content-Type", "text/plain"}}, "accepted");
                 }
-            } else if (request.uri == "/stream") {
-                if (exchange.beginResponse(200, {{"Content-Type", "text/plain"}}, -1)) {
-                    (void)exchange.writeBody("A", 1);
-                    (void)exchange.writeBody("BC", 2);
-                    (void)exchange.finishResponse();
-                }
             } else {
                 (void)exchange.respond(request.uri == "/health" ? 200 : 404,
                                        {{"Content-Type", "text/plain"}},
@@ -255,10 +241,6 @@ void testRequestsAndPersistentConnections() {
         response.find("HTTP/1.1 404 Not Found") == 0 &&
             response.find("not found") != std::string::npos,
         "unmapped paths should stay inside the request handler, not fall through to file serving");
-    response = get(server.boundPort(), "/stream");
-    check(response.find("Transfer-Encoding: chunked") != std::string::npos &&
-              response.find("1\r\nA\r\n2\r\nBC\r\n0\r\n\r\n") != std::string::npos,
-          "streamed response did not use valid HTTP chunks");
 
     const int post = connectTo(server.boundPort());
     sendAll(post, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 6\r\n"

@@ -14,4 +14,4 @@ labels: bug
 
 **Steps to reproduce**
 
-**Logs**: `/var/lib/cleantv/cleantv.log` around the fault, with addresses and passwords removed
+**Logs**: `/tmp/cleantv/cleantv.log` around the fault (a reboot clears it), with addresses and passwords removed

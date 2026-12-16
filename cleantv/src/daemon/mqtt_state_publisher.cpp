@@ -1,5 +1,4 @@
 #include "daemon/mqtt_state_publisher.hpp"
-#include "core/js_values.hpp"
 #include <algorithm>
 #include <utility>
 
@@ -75,7 +74,7 @@ void MqttStatePublisher::publishValue(const std::string &group,
         return;
     (void)publish_(topics_.state(group + "/" + key), scalar(value), true);
     if (group == "power" && key == "screenOn") {
-        bool screenOn = javascriptTruthy(value);
+        bool screenOn = isTrue(value);
         const Json power = cache_.snapshot()["power"];
         if (power["systemOn"].isBoolean() && !power["systemOn"].boolean())
             screenOn = false;

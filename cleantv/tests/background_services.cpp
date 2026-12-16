@@ -75,7 +75,7 @@ int main() {
     write(join(systemRoot, "/usr/lib/systemd/system/voiceconductor.service"), "[Unit]\n");
 
     write(dataRoot + "/disabled_services.json",
-          "[\"camera\",\"admanager\",\"alwaysready\"]\n");
+          "[\"camera\",\"admanager\"]\n");
     makeDirectory(procRoot + "/55");
     assert(symlink(join(systemRoot, "/usr/sbin/admanager").c_str(),
                    (procRoot + "/55/exe").c_str()) == 0);
@@ -162,7 +162,7 @@ int main() {
     write(dataRoot + "/disabled_services.json", "not json\n");
     assert(!service::readDisabledBackgroundServices(dataRoot, disabled, &error));
     write(dataRoot + "/disabled_services.json",
-          "[\"camera\",\"admanager\",\"alwaysready\"]\n");
+          "[\"camera\",\"admanager\"]\n");
 
     const std::string unsupportedRoot = root + "/unsupported";
     makeDirectory(unsupportedRoot);

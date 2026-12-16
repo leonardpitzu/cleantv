@@ -1,6 +1,5 @@
 #include "service/privacy_consent.hpp"
 #include "core/json.hpp"
-#include "core/js_values.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <map>
@@ -132,8 +131,8 @@ Json readAgreementGroups(const Json &licenseMapping, bool &foundAny) {
         const Json settingKey = entry["settingKey"];
         if (!settingKey.isString() || settingKey.string().empty()) continue;
         foundAny = true;
-        // `mandatory || generalSelectAll` with JavaScript truthiness: an empty
-        // array counts, so the fallback is used only when mandatory is absent/null.
+        // An empty mandatory list counts: generalSelectAll is used only when
+        // mandatory is missing.
         const Json mandatory = entry["mandatory"];
         const Json idsValue = mandatory.isArray() ? mandatory : entry["generalSelectAll"];
         std::vector<std::string> ids = stringItems(idsValue);
@@ -228,7 +227,7 @@ std::set<std::string> acceptedDocuments(const Json &documents) {
     const Json list = documents["eulaList"];
     if (!list.isArray()) return accepted;
     for (const Json &entry : list.items()) {
-        if (javascriptTruthy(entry["accepted"]) && entry["id"].isString())
+        if (isTrue(entry["accepted"]) && entry["id"].isString())
             accepted.insert(entry["id"].string());
     }
     return accepted;
@@ -582,7 +581,7 @@ PrivacyConsentPlan planPrivacyConsent(const std::string &key, bool enabled,
     } else {
         std::set<std::string> protectedDocuments;
         for (const std::string &candidate : groups.keys()) {
-            if (!locked(candidate) || !javascriptTruthy(flags[candidate])) continue;
+            if (!locked(candidate) || !isTrue(flags[candidate])) continue;
             const std::vector<std::string> protectedIds = stringItems(groups[candidate]);
             protectedDocuments.insert(protectedIds.begin(), protectedIds.end());
         }
@@ -596,7 +595,7 @@ PrivacyConsentPlan planPrivacyConsent(const std::string &key, bool enabled,
     for (const std::string &candidate : groups.keys()) {
         if (!nextFlags.has(candidate) || locked(candidate)) continue;
         const std::vector<std::string> candidateDocs = stringItems(groups[candidate]);
-        if (javascriptTruthy(nextFlags[candidate]) &&
+        if (isTrue(nextFlags[candidate]) &&
             !documentsSatisfied(candidateDocs, accepted)) {
             nextFlags.set(candidate, Json::flag(false));
             changed.push_back(candidate);

@@ -34,7 +34,7 @@ merged. Nothing in CI needs a TV.
 
 ## The CTest suite
 
-The C++ unit tests cover each module of the daemon and the worker. Among them,
+The C++ unit tests cover each module of the daemon. Among them,
 `native-update-blocker` runs the firmware update block on a fake root with a
 stand-in `luna-send` and a scripted iptables (every layer applied, a second
 check changing nothing, a download cancelled but not an install, the settings

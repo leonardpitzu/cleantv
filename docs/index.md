@@ -15,8 +15,7 @@ TV's home screen. It does four things:
   blocked by name and by address, and downloads are cancelled
   ([what it changes](administration/tv-changes.md#firmware-updates)).
 * **Blocks ads and tracking** with a hosts table, at two levels, with an own
-  list on top and an export for a router or DNS server, and switches LG's
-  privacy settings off.
+  list on top, and switches LG's privacy settings off.
 * **Switches off LG background services** that the TV does not need.
 * **Bridges the TV to Home Assistant** over MQTT, with discovery, controls and
   the panel's and the system's health at a glance

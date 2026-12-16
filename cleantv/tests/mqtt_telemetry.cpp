@@ -41,7 +41,7 @@ int main() {
     std::vector<Published> messages;
     MqttTelemetryOptions options;
     options.systemRoot = root;
-    options.dataRoot = root;
+    options.runtimeRoot = root;
     // The payload as the daemon's front door composes it, reduced to what the
     // checks below read: the live state at the time of the read.
     options.compose = [&cache](const Json &system, const Json &) {

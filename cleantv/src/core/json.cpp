@@ -252,4 +252,23 @@ std::string compactNumber(double number, int precision) {
     std::snprintf(text, sizeof(text), "%.*f", precision, number);
     return text;
 }
+
+bool isTrue(const Json &value) {
+    return value.isBoolean() && value.boolean();
+}
+
+bool hasText(const Json &value) {
+    return value.isString() && !value.string().empty();
+}
+
+std::string scalarText(const Json &value) {
+    if (value.isString())
+        return value.string();
+    if (!value.isNumber())
+        return std::string();
+    std::string number = value.dump();
+    if (number.size() > 2 && number.compare(number.size() - 2, 2, ".0") == 0)
+        number.erase(number.size() - 2);
+    return number;
+}
 } // namespace cleantv

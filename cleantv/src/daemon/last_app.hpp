@@ -6,7 +6,7 @@
 namespace cleantv {
 namespace daemon {
 
-// Persist the legacy {"app": ..., "app_id": ...} last-foreground-app snapshot.
+// Keep the {"app": ..., "app_id": ...} snapshot of the last app in front.
 bool validateLastAppSnapshot(const Json &snapshot, std::string *error = nullptr);
 bool recordLastApp(const std::string &path, const Json &snapshot,
                    std::string *error = nullptr);

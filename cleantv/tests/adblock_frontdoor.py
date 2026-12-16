@@ -131,7 +131,6 @@ class AdBlockFrontDoorTests(unittest.TestCase):
                 status, result = request("/api/control", {"action": "localLookups", "value": "on"})
                 self.assertEqual(status, 200)
                 self.assertEqual(result, {"ok": False, "error": "unknown action"})
-                self.assertFalse((data / "local_lookups").exists())
 
                 status, result = request("/api/adblock/custom", "{bad json")
                 self.assertEqual(status, 400)

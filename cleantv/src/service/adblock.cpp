@@ -9,8 +9,6 @@ namespace service {
 namespace {
 const char *const kMarker =
     "# LG Ad & Telemetry Blackhole (lg-webos-dashboard)";
-const char *const kLegacyMarker =
-    "# LG Ad & Telemetry Blackhole (lg-webos-mqtt)";
 // Heads the lines carried over from other tools: a sinkhole above it in the table's
 // own file is the table's, and one under it another tool's.
 const char *const kKeptHeader = "# Kept from /etc/hosts, where other tools put them";
@@ -302,35 +300,6 @@ std::vector<std::string> sdpHosts(const std::string &country) {
     return result;
 }
 
-// A dotted IPv4 address, or false.
-bool parseIp4(const std::string &text, unsigned &address) {
-    unsigned long long result = 0;
-    size_t parts = 0;
-    size_t start = 0;
-    while (start <= text.size()) {
-        const size_t dot = text.find('.', start);
-        const std::string part = text.substr(
-            start, dot == std::string::npos ? std::string::npos : dot - start);
-        if (part.empty() || part.size() > 3 ||
-            !std::all_of(part.begin(), part.end(), [](unsigned char c) {
-                return std::isdigit(c) != 0;
-            }))
-            return false;
-        const unsigned long value = std::stoul(part);
-        if (value > 255)
-            return false;
-        result = result * 256 + value;
-        ++parts;
-        if (dot == std::string::npos)
-            break;
-        start = dot + 1;
-    }
-    if (parts != 4)
-        return false;
-    address = static_cast<unsigned>(result);
-    return true;
-}
-
 void sinkhole(std::ostringstream &output, const std::string &host) {
     output << "0.0.0.0\t" << host << "\n::\t" << host << '\n';
 }
@@ -482,22 +451,13 @@ std::vector<std::string> adBlockList(const std::string &mode,
     return own;
 }
 
-bool adBlockIsLegacyLookupLine(const std::string &line) {
-    std::istringstream words(line);
-    std::string first, second, extra;
-    unsigned address = 0;
-    return (words >> first >> second) && !(words >> extra) && first == second &&
-           parseIp4(first, address);
-}
-
 std::vector<std::string> adBlockForeignHostsLines(
     const std::string &text, const std::vector<std::string> &managedNames) {
     // In the table's own file its sinkholes are its own until the header of the
     // kept lines, and another tool's after it. In any other file every sinkhole
     // is that tool's: Life's Good Without Spying and LG App Update Blocker write
     // nothing else, and they must outlive the table being rewritten.
-    const bool tableText = text.find(kMarker) != std::string::npos ||
-                           text.find(kLegacyMarker) != std::string::npos;
+    const bool tableText = text.find(kMarker) != std::string::npos;
     bool othersSinkholes = !tableText;
     std::vector<std::string> kept;
     size_t start = 0;
@@ -524,8 +484,7 @@ std::vector<std::string> adBlockForeignHostsLines(
                 if (othersSinkholes)
                     appendUnique(kept, line);
             } else if (line.find("localhost") == std::string::npos &&
-                       line.find("ip6-") == std::string::npos &&
-                       !adBlockIsLegacyLookupLine(line)) {
+                       line.find("ip6-") == std::string::npos) {
                 bool isManaged = false;
                 for (size_t i = 1; i < parts.size() && !isManaged; ++i)
                     isManaged = contains(managedNames, lower(parts[i]));
@@ -576,51 +535,12 @@ std::string adBlockHostsTable(const std::string &mode,
     return output.str();
 }
 
-std::vector<std::string> adBlockExportNames(const std::string &mode,
-                                            const std::string &country,
-                                            const std::string &serverHost,
-                                            const AdBlockCustomList *custom,
-                                            bool tvUpdatesBlocked) {
-    std::vector<std::string> names = adBlockList(mode, country, serverHost, false, custom);
-    if (tvUpdatesBlocked) {
-        for (const std::string &host : kUpdateHosts)
-            appendUnique(names, host);
-        for (const std::string &host : kRemoteSupportHosts)
-            appendUnique(names, host);
-    }
-    return names;
-}
-
 const std::vector<std::string> &adBlockUpdateHosts() {
     return kUpdateHosts;
 }
 
 const std::vector<std::string> &adBlockRemoteSupportHosts() {
     return kRemoteSupportHosts;
-}
-
-std::string adBlockExport(const std::string &format,
-                          const std::vector<std::string> &names) {
-    std::string comment, prefix, suffix;
-    if (format == "hosts") {
-        comment = "# ";
-        prefix = "0.0.0.0 ";
-    } else if (format == "pihole") {
-        comment = "# ";
-    } else if (format == "adguard") {
-        comment = "! ";
-        prefix = "||";
-        suffix = "^";
-    } else {
-        return std::string();
-    }
-    std::ostringstream output;
-    output << comment << "cleanTV block list: " << names.size() << " names\n";
-    // A router or AdGuard rule also matches subdomains, which the TV's own hosts
-    // table does not; the names already include the regional ones.
-    for (const std::string &name : names)
-        output << prefix << name << suffix << '\n';
-    return output.str();
 }
 
 } // namespace service

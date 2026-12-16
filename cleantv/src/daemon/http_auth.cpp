@@ -6,39 +6,6 @@
 
 namespace cleantv {
 namespace daemon {
-namespace {
-int hexValue(char value) {
-    if (value >= '0' && value <= '9')
-        return value - '0';
-    if (value >= 'a' && value <= 'f')
-        return value - 'a' + 10;
-    if (value >= 'A' && value <= 'F')
-        return value - 'A' + 10;
-    return -1;
-}
-} // namespace
-
-bool decodeQueryComponent(const std::string &input, std::string &output) {
-    output.clear();
-    for (size_t index = 0; index < input.size(); ++index) {
-        if (input[index] == '+') {
-            output.push_back(' ');
-        } else if (input[index] == '%') {
-            if (index + 2 >= input.size())
-                return false;
-            const int high = hexValue(input[index + 1]);
-            const int low = hexValue(input[index + 2]);
-            if (high < 0 || low < 0)
-                return false;
-            output.push_back(static_cast<char>((high << 4) | low));
-            index += 2;
-        } else {
-            output.push_back(input[index]);
-        }
-    }
-    return true;
-}
-
 bool isLoopbackPeer(const std::string &address) {
     return address == "127.0.0.1" || address == "::1" ||
            address == "::ffff:127.0.0.1" || address == "0:0:0:0:0:0:0:1";

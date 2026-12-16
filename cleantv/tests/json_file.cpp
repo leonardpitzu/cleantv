@@ -55,11 +55,6 @@ Json generation(int value) {
     return result;
 }
 
-std::string readText(const std::string &path) {
-    std::ifstream input(path.c_str(), std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
-}
-
 void writeText(const std::string &path, const std::string &value) {
     std::ofstream output(path.c_str(), std::ios::binary);
     output << value;
@@ -103,36 +98,33 @@ int crashSave(const std::string &path, int signalFd) {
     }) ? 0 : 2;
 }
 
-void testBasicSaveAndLastGood(const std::string &root) {
+void testBasicSave(const std::string &root) {
     std::string path = root + "/nested/state.json";
     JsonFile file(path);
     std::string error;
     check(file.save(generation(1), &error), "first save failed: " + error);
     JsonFileResult first = file.load();
-    check(first.found && !first.recovered && first.value["generation"].number() == 1,
+    check(first.found && first.value["generation"].number() == 1,
           "first save did not load as the active value");
     check(file.save(generation(2), &error), "second save failed: " + error);
-    Json backup = Json::parse(readText(path + ".last-good"));
-    check(backup["generation"].number() == 1, "last-good copy did not preserve old value");
+    check(file.load().value["generation"].number() == 2, "second save did not replace the value");
     struct stat info;
     check(stat(path.c_str(), &info) == 0 && (info.st_mode & 0777) == 0600,
           "saved file must be private (0600)");
+    check(access((path + ".last-good").c_str(), F_OK) != 0, "a second copy was written");
 }
 
-void testQuarantineAndRecovery(const std::string &root) {
-    std::string path = root + "/recover.json";
+void testUnchangedValueIsNotWritten(const std::string &root) {
+    std::string path = root + "/unchanged.json";
     JsonFile file(path);
     std::string error;
-    check(file.save(generation(1), &error), "recovery setup save failed: " + error);
-    check(file.save(generation(2), &error), "recovery backup setup failed: " + error);
-    writeText(path, "{broken");
-    JsonFileResult recovered = file.load();
-    check(recovered.found && recovered.recovered && recovered.value["generation"].number() == 1,
-          "invalid primary was not recovered from the last-good copy");
-    check(Json::parse(readText(path))["generation"].number() == 1,
-          "recovered value was not restored as the primary file");
-    check(findTemporary(root, "recover.json.corrupt.", 1) != "",
-          "invalid primary was not quarantined");
+    check(file.save(generation(1), &error), "setup save failed: " + error);
+    struct stat before;
+    check(stat(path.c_str(), &before) == 0, "saved file missing");
+    check(file.save(generation(1), &error), "unchanged save failed: " + error);
+    struct stat after;
+    check(stat(path.c_str(), &after) == 0 && after.st_ino == before.st_ino,
+          "an unchanged value was written again");
 }
 
 void testMissingAndInvalidFiles(const std::string &root) {
@@ -180,7 +172,7 @@ void testCrashBeforeRename(const std::string &root) {
           "child was not killed at the uncommitted write stage");
 
     JsonFileResult intact = file.load();
-    check(intact.found && !intact.recovered && intact.value["generation"].number() == 1,
+    check(intact.found && intact.value["generation"].number() == 1,
           "interrupted write damaged the previously committed state");
 }
 } // namespace
@@ -189,12 +181,12 @@ int main() {
     std::string root;
     try {
         root = temporaryDirectory();
-        testBasicSaveAndLastGood(root);
-        testQuarantineAndRecovery(root);
+        testBasicSave(root);
+        testUnchangedValueIsNotWritten(root);
         testMissingAndInvalidFiles(root);
         testCrashBeforeRename(root);
         removeDirectory(root);
-        std::cout << "JSON file store: atomic saves, permissions, recovery and interruption pass\n";
+        std::cout << "JSON file store: atomic saves, permissions, unchanged values, quarantine and interruption pass\n";
         return 0;
     } catch (const std::exception &error) {
         if (!root.empty())

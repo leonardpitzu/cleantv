@@ -37,7 +37,7 @@ bool MqttTelemetryPublisher::start() {
         if (gate->owner)
             gate->owner->onChange(event);
     });
-    if (!options_.systemRoot.empty() && !options_.dataRoot.empty()) {
+    if (!options_.systemRoot.empty() && !options_.runtimeRoot.empty()) {
         try {
             systemWorker_ = std::thread(&MqttTelemetryPublisher::systemWorkerLoop, this);
         } catch (...) {
@@ -138,7 +138,7 @@ void MqttTelemetryPublisher::schedulePublish() {
 
 void MqttTelemetryPublisher::scheduleSystemTimer() {
     if (!started_ || stopped_ || !connected_ || options_.systemRoot.empty() ||
-        options_.dataRoot.empty())
+        options_.runtimeRoot.empty())
         return;
     const Json power = cache_.snapshot()["power"];
     const Json systemOn = power["systemOn"];
@@ -192,7 +192,7 @@ void MqttTelemetryPublisher::publishFresh() {
 }
 
 void MqttTelemetryPublisher::collectSystem() {
-    if (!connected_ || stopped_ || options_.systemRoot.empty() || options_.dataRoot.empty())
+    if (!connected_ || stopped_ || options_.systemRoot.empty() || options_.runtimeRoot.empty())
         return;
     if (systemReadInFlight_) {
         // A change during a read goes out after it, as that read may have
@@ -218,7 +218,7 @@ void MqttTelemetryPublisher::collectSystem() {
 
 void MqttTelemetryPublisher::systemWorkerLoop() {
     const std::string systemRoot = options_.systemRoot;
-    const std::string dataRoot = options_.dataRoot;
+    const std::string runtimeRoot = options_.runtimeRoot;
     const std::weak_ptr<CallbackGate> weakGate(gate_);
     while (true) {
         {
@@ -239,7 +239,7 @@ void MqttTelemetryPublisher::systemWorkerLoop() {
         try {
             if (logger_)
                 logger_->debug("native MQTT telemetry: system read started");
-            *snapshot = service::collectSystem(systemRoot, dataRoot);
+            *snapshot = service::collectSystem(systemRoot, runtimeRoot);
         } catch (...) {
             failure = std::current_exception();
         }

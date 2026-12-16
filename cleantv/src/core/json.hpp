@@ -45,4 +45,12 @@ class Json {
     void add(const Json &value);
 };
 std::string compactNumber(double number, int precision = 0);
+// A boolean true; a string "true" or a number is not.
+bool isTrue(const Json &value);
+// A string that is not empty.
+bool hasText(const Json &value);
+// A field one TV gives as a string and another as a number (panelUsageTime is
+// 34421 on one, "6000" on another): the string, or the number as JSON writes it.
+// Anything else is empty.
+std::string scalarText(const Json &value);
 } // namespace cleantv

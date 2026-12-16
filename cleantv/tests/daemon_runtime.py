@@ -404,7 +404,7 @@ class DaemonRuntimeTests(unittest.TestCase):
             program.parent.mkdir(parents=True, exist_ok=True)
             program.write_text("fixture\n")
             (dataRoot / "disabled_services.json").write_text(
-                json.dumps(["camera", "alwaysready"]))
+                json.dumps(["camera"]))
             (procRoot / "101").mkdir()
             (procRoot / "101/exe").symlink_to(program)
             publicPort = next_port()
@@ -478,7 +478,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(body, b"")
                 self.assertEqual(json.loads((dataRoot / "disabled_services.json").read_text()),
-                                 ["camera", "alwaysready"],
+                                 ["camera"],
                                  "a read must not change the service list")
 
                 status, body = toggle("camera", False)
@@ -1380,7 +1380,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                             time.sleep(0.03)
                     self.assertTrue(ready, "native daemon did not start")
 
-                    statePath = root / "data/remote-battery.json"
+                    statePath = root / "data/run/remote-battery.json"
                     deadline = time.monotonic() + 12
                     while time.monotonic() < deadline:
                         records = ([json.loads(line) for line in details.read_text().splitlines()]
@@ -1898,11 +1898,11 @@ class DaemonRuntimeTests(unittest.TestCase):
                 # The page is served inline; no asset path is served, a symlink out least of all.
                 assertNotFound("/assets/ui/escape.js")
 
-                request = Request("http://127.0.0.1:%d/api/adblock/export" % port, data=b"{}",
-                                  method="POST")
+                request = Request("http://127.0.0.1:%d/api/updates" % port, data=b"{}",
+                                  method="PUT")
                 try:
                     urlopen(request, timeout=3)
-                    self.fail("a wrong method on a read-only route should be refused")
+                    self.fail("a method the route does not take should be refused")
                 except HTTPError as error:
                     self.assertEqual(error.code, 405)
 
@@ -2345,11 +2345,10 @@ class DaemonRuntimeTests(unittest.TestCase):
                 hookDirectory = systemRoot / "var/lib/webosbrew/init.d"
                 hookDirectory.mkdir(parents=True)
                 (systemRoot / "etc").mkdir()
-                oldScript = hookDirectory / "20-services.sh"
-                oldScript.write_text("#!/bin/sh\n")
+                bootHook = hookDirectory / "20-cleantv-services"
                 (root / "data").mkdir()
                 disabledList = root / "data/disabled_services.json"
-                disabledList.write_text(json.dumps(["alwaysready", "mycar"]))
+                disabledList.write_text(json.dumps(["mycar"]))
                 (root / "config.json").write_text(json.dumps({
                     "port": publicPort}))
                 environment = os.environ.copy()
@@ -2366,22 +2365,18 @@ class DaemonRuntimeTests(unittest.TestCase):
                 try:
                     deadline = time.monotonic() + 8
                     while time.monotonic() < deadline and process.poll() is None:
-                        if switchedOn and not oldScript.exists():
+                        if switchedOn and bootHook.exists():
                             break
                         time.sleep(0.1)
                     time.sleep(0.5)
                     self.assertIsNone(process.poll(), "daemon exited early")
+                    self.assertEqual(json.loads(disabledList.read_text()), ["mycar"],
+                                     "the list is left as it is")
                     if switchedOn:
-                        self.assertEqual(json.loads(disabledList.read_text()), ["mycar"],
-                                         "the retired entry goes from the list")
-                        self.assertFalse(oldScript.exists(), "the old init script goes")
-                        self.assertTrue((hookDirectory / "20-cleantv-services").is_file(),
-                                        "the boot hook is written")
+                        self.assertTrue(bootHook.is_file(), "the boot hook is written")
                     else:
-                        self.assertEqual(json.loads(disabledList.read_text()),
-                                         ["alwaysready", "mycar"],
-                                         "the list is left alone while the module is off")
-                        self.assertTrue(oldScript.exists())
+                        self.assertFalse(bootHook.exists(),
+                                         "nothing is written while the module is off")
                 finally:
                     if process.poll() is None:
                         process.send_signal(signal.SIGTERM)
@@ -2914,147 +2909,6 @@ class DaemonRuntimeTests(unittest.TestCase):
                     except OSError:
                         pass
                 brokerThread.join(timeout=3)
-
-    def _volume_ceiling_daemon(self, root, volume_ceiling,
-                               mode="state-groups"):
-        """The daemon on the stand-in TV (whose volume is 22) with its call log.
-        The log's path is process.details, and the stand-in answers as `mode` says."""
-        binary = Path(sys.argv[1]).resolve()
-        fakeLuna = binary.parent / "native-fake-luna-send"
-        publicPort = unused_port_pair()
-        assets = root / "assets"
-        data = root / "data"
-        (assets / "screensavers").mkdir(parents=True)
-        (root / "proc/net").mkdir(parents=True)
-        (root / "system").mkdir()
-        data.mkdir()
-        details = root / "luna-details.jsonl"
-        config = root / "config.json"
-        document = {"port": publicPort}
-        if volume_ceiling is not None:
-            document["volumeCeiling"] = volume_ceiling
-        config.write_text(json.dumps(document))
-        environment = os.environ.copy()
-        environment["CLEANTV_LUNA_SEND"] = str(fakeLuna)
-        environment["CLEANTV_DATA_DIR"] = str(data)
-        environment["CLEANTV_FAKE_LUNA_MODE"] = mode
-        environment["CLEANTV_FAKE_LUNA_DETAILS"] = str(details)
-        process = subprocess.Popen(
-            [str(binary), "--config", str(config), "--heartbeat", str(root / "cleantv.beat"),
-             "--workers", "4", "--listen", "--assets-root", str(assets),
-             "--proc-root", str(root / "proc"), "--system-root", str(root / "system")],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
-        process.details = details
-
-        def request(path, method="GET", payload=None, headers=None, raw=None):
-            sent = {"Content-Type": "application/json"}
-            sent.update(headers or {})
-            body = raw if raw is not None else (None if payload is None else json.dumps(payload).encode())
-            req = Request("http://127.0.0.1:%d%s" % (publicPort, path), method=method,
-                          data=body, headers=sent)
-            try:
-                with urlopen(req, timeout=20) as response:
-                    return response.status, response.read()
-            except HTTPError as error:
-                with error:
-                    return error.code, error.read()
-
-        deadline = time.monotonic() + 8
-        while time.monotonic() < deadline and process.poll() is None:
-            try:
-                if request("/api/caps")[0] == 200:
-                    break
-            except (OSError, URLError):
-                time.sleep(0.03)
-        self.assertIsNone(process.poll(), "daemon exited early")
-
-        def volumes():
-            if not details.exists():
-                return []
-            calls = [json.loads(line) for line in details.read_text().splitlines() if line.strip()]
-            return [call["payload"]["volume"] for call in calls
-                    if call["uri"] == "com.webos.audio/setVolume"]
-
-        def stop():
-            if process.poll() is None:
-                process.send_signal(signal.SIGTERM)
-            try:
-                return process.communicate(timeout=8)[0]
-            except subprocess.TimeoutExpired:
-                process.kill()
-                return process.communicate(timeout=3)[0]
-
-        return process, request, volumes, stop, config
-    @staticmethod
-    def _ime_calls(process):
-        if not process.details.exists():
-            return []
-        calls = [json.loads(line) for line in process.details.read_text().splitlines() if line.strip()]
-        return [(call["uri"].rsplit("/", 1)[-1], call["payload"]) for call in calls
-                if call["uri"].startswith("com.webos.service.ime/")]
-    def test_native_block_list_export_downloads_what_the_ad_blocker_blocks(self):
-        with tempfile.TemporaryDirectory(prefix="cleantv-blocklist-export-") as folder:
-            root = Path(folder)
-            process, request, _volumes, stop, _config = self._volume_ceiling_daemon(root, None)
-            port = json.loads((root / "config.json").read_text())["port"]
-            try:
-                def download(query, method="GET"):
-                    req = Request("http://127.0.0.1:%d/api/adblock/export%s" % (port, query),
-                                  method=method)
-                    try:
-                        with urlopen(req, timeout=20) as response:
-                            return response.status, dict(response.headers), response.read().decode()
-                    except HTTPError as error:
-                        with error:
-                            return error.code, dict(error.headers), error.read().decode()
-
-                # The ad blocker is off, so the ads level is what is exported.
-                status, headers, text = download("?format=hosts")
-                self.assertEqual(status, 200, text)
-                self.assertTrue(headers["Content-Type"].startswith("text/plain"), headers)
-                self.assertEqual(headers["Content-Disposition"],
-                                 'attachment; filename="cleantv-blocklist-hosts.txt"')
-                lines = text.splitlines()
-                names = [line[len("0.0.0.0 "):] for line in lines[1:]]
-                self.assertEqual(lines[0], "# cleanTV block list: %d names" % len(names))
-                self.assertTrue(all(line.startswith("0.0.0.0 ") for line in lines[1:]), text[:300])
-                self.assertEqual(len(set(names)), len(names), "no name twice")
-                self.assertIn("ad.doubleclick.net", names)
-                self.assertNotIn("lgtviot.com", names, "the ads level has no platform hosts")
-                self.assertNotIn("snu.lge.com", names, "updates are not blocked, so not exported")
-
-                status, _, text = download("?format=hosts&tier=full")
-                self.assertEqual(status, 200, text)
-                full = [line[len("0.0.0.0 "):] for line in text.splitlines()[1:]]
-                self.assertIn("lgtviot.com", full)
-                self.assertGreater(len(full), len(names))
-                self.assertLessEqual(set(names), set(full))
-
-                status, headers, text = download("?format=pihole")
-                self.assertEqual(status, 200, text)
-                self.assertEqual(headers["Content-Disposition"],
-                                 'attachment; filename="cleantv-blocklist-pihole.txt"')
-                self.assertEqual(text.splitlines()[1:], names)
-                status, _, text = download("?format=adguard")
-                self.assertEqual(status, 200, text)
-                self.assertTrue(text.startswith("! cleanTV block list: "), text[:80])
-                self.assertEqual(text.splitlines()[1:], ["||%s^" % name for name in names])
-
-                for query in ("?format=csv", "?format=", "", "?tier=full"):
-                    status, _, text = download(query)
-                    self.assertEqual(status, 400, (query, text))
-                    self.assertIn("format must be hosts, pihole or adguard", text)
-                status, _, text = download("?format=hosts&tier=nonsense")
-                self.assertEqual(status, 200, "an unknown tier means the current level")
-                self.assertEqual(len(text.splitlines()) - 1, len(names))
-                status, headers, text = download("?format=hosts", "HEAD")
-                self.assertEqual(status, 200)
-                self.assertEqual(text, "")
-                status, body = request("/api/adblock/export?format=hosts", "POST", {})
-                self.assertEqual(status, 405, body)
-            finally:
-                output = stop()
-            self.assertEqual(process.returncode, 0, "shutdown was not clean:\n" + output)
 
     def test_native_update_block_applies_at_start_and_switches_off(self):
         # The whole daemon with the firmware update block on, as the TV runs it:

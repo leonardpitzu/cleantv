@@ -10,7 +10,6 @@
 #include "daemon/event_loop.hpp"
 #include "daemon/stats_collector.hpp"
 #include "daemon/mqtt_publish_payload.hpp"
-#include "daemon/ha_entity_catalogue.hpp"
 #include "daemon/http_caps.hpp"
 #include "daemon/http_csrf.hpp"
 #include "daemon/last_app.hpp"
@@ -25,7 +24,6 @@
 #include "service/hdmi_inputs.hpp"
 #include "service/kernel_files.hpp"
 #include "service/lg_settings.hpp"
-#include "core/js_values.hpp"
 #include "service/control_commands.hpp"
 #include "service/config_settings.hpp"
 #include "service/oled_care.hpp"
@@ -89,53 +87,9 @@ std::string dataFilePath(const std::string &dataRoot, const std::string &name) {
     return root[root.size() - 1] == '/' ? root + name : root + "/" + name;
 }
 
-bool exceedsUtf16CodeUnitLimit(const std::string &body, size_t maximumCodeUnits) {
-    size_t codeUnits = 0;
-    for (size_t index = 0; index < body.size();) {
-        const unsigned char lead = static_cast<unsigned char>(body[index]);
-        size_t byteCount = 1;
-        unsigned long codePoint = lead;
-        if (lead >= 0xc2 && lead <= 0xdf && index + 1 < body.size()) {
-            const unsigned char second = static_cast<unsigned char>(body[index + 1]);
-            if ((second & 0xc0) == 0x80) {
-                byteCount = 2;
-                codePoint = ((lead & 0x1f) << 6) | (second & 0x3f);
-            }
-        } else if (lead >= 0xe0 && lead <= 0xef && index + 2 < body.size()) {
-            const unsigned char second = static_cast<unsigned char>(body[index + 1]);
-            const unsigned char third = static_cast<unsigned char>(body[index + 2]);
-            if ((second & 0xc0) == 0x80 && (third & 0xc0) == 0x80 &&
-                !(lead == 0xe0 && second < 0xa0) &&
-                !(lead == 0xed && second >= 0xa0)) {
-                byteCount = 3;
-                codePoint = ((lead & 0x0f) << 12) | ((second & 0x3f) << 6) |
-                            (third & 0x3f);
-            }
-        } else if (lead >= 0xf0 && lead <= 0xf4 && index + 3 < body.size()) {
-            const unsigned char second = static_cast<unsigned char>(body[index + 1]);
-            const unsigned char third = static_cast<unsigned char>(body[index + 2]);
-            const unsigned char fourth = static_cast<unsigned char>(body[index + 3]);
-            if ((second & 0xc0) == 0x80 && (third & 0xc0) == 0x80 &&
-                (fourth & 0xc0) == 0x80 &&
-                !(lead == 0xf0 && second < 0x90) &&
-                !(lead == 0xf4 && second >= 0x90)) {
-                byteCount = 4;
-                codePoint = ((lead & 0x07) << 18) | ((second & 0x3f) << 12) |
-                            ((third & 0x3f) << 6) | (fourth & 0x3f);
-            }
-        }
-        codeUnits += codePoint > 0xffff ? 2 : 1;
-        if (codeUnits > maximumCodeUnits)
-            return true;
-        index += byteCount;
-    }
-    return false;
-}
-
 // The request body, read whole. False, with the error answered, when it is over
-// byteLimit bytes or utf16Limit UTF-16 code units (the browser's measure), or unreadable.
-bool readRequestBody(HttpExchange &exchange, size_t byteLimit, size_t utf16Limit,
-                     std::string &body) {
+// byteLimit bytes or unreadable.
+bool readRequestBody(HttpExchange &exchange, size_t byteLimit, std::string &body) {
     if (!exchange.setBodyLimit(byteLimit)) {
         sendJsonError(exchange, 413, "request body too large", true);
         return false;
@@ -152,35 +106,7 @@ bool readRequestBody(HttpExchange &exchange, size_t byteLimit, size_t utf16Limit
         }
         body.append(buffer, static_cast<size_t>(count));
     }
-    if (exceedsUtf16CodeUnitLimit(body, utf16Limit)) {
-        sendJsonError(exchange, 413, "request body too large", true);
-        return false;
-    }
     return true;
-}
-
-bool queryParameter(const std::string &query, const std::string &wanted,
-                    std::string &value) {
-    bool found = false;
-    size_t start = 0;
-    while (start <= query.size()) {
-        const size_t end = query.find('&', start);
-        const size_t pairEnd = end == std::string::npos ? query.size() : end;
-        const size_t equals = query.find('=', start);
-        const size_t keyEnd = equals == std::string::npos || equals > pairEnd ? pairEnd : equals;
-        const size_t valueStart = keyEnd < pairEnd ? keyEnd + 1 : pairEnd;
-        std::string key;
-        std::string decoded;
-        if (decodeQueryComponent(query.substr(start, keyEnd - start), key) && key == wanted &&
-            decodeQueryComponent(query.substr(valueStart, pairEnd - valueStart), decoded)) {
-            value = decoded;
-            found = true;
-        }
-        if (end == std::string::npos)
-            break;
-        start = end + 1;
-    }
-    return found;
 }
 
 void sendJson(HttpExchange &exchange, int status, const std::string &body) {
@@ -195,39 +121,6 @@ void sendJson(HttpExchange &exchange, int status, const Json &body) {
     sendJson(exchange, status, body.dump());
 }
 
-std::string findSystemExecutable(const std::string &root,
-                                 const std::vector<std::string> &paths) {
-    for (const std::string &path : paths) {
-        const std::string candidate = rooted(root, path);
-        if (access(candidate.c_str(), X_OK) == 0) return candidate;
-    }
-    return std::string();
-}
-
-bool writeServiceStub(const std::string &path, bool javascript) {
-    const std::string contents = javascript ? "process.exit(0);\n" : "#!/bin/sh\nexit 0\n";
-    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW,
-                        javascript ? 0644 : 0755);
-    if (fd < 0) return false;
-    size_t offset = 0;
-    bool ok = fchmod(fd, javascript ? 0644 : 0755) == 0;
-    while (ok && offset < contents.size()) {
-        const ssize_t count = write(fd, contents.data() + offset, contents.size() - offset);
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) {
-            ok = false;
-            break;
-        }
-        offset += static_cast<size_t>(count);
-    }
-    if (close(fd) != 0) ok = false;
-    return ok;
-}
-
-bool containsJavascriptSuffix(const std::string &path) {
-    return path.size() >= 3 && path.compare(path.size() - 3, 3, ".js") == 0;
-}
-
 } // namespace
 
 HttpFrontDoor::HttpFrontDoor(ServerConfig config, std::string version, std::string dataRoot,
@@ -239,7 +132,7 @@ HttpFrontDoor::HttpFrontDoor(ServerConfig config, std::string version, std::stri
                              AdBlockManager *adBlockManager, EventLoop *eventLoop)
     : config_(std::move(config)), version_(std::move(version)), dataRoot_(std::move(dataRoot)),
       configPath_(std::move(configPath)),
-      lastAppPath_(dataFilePath(dataRoot_, "last_app.json")),
+      lastAppPath_(runtimeDirectory() + "/last_app.json"),
       luna_(luna), children_(children), logger_(logger),
       commandPolicy_(commandPolicy),
       stateSubscriptions_(stateSubscriptions), adBlockManager_(adBlockManager),
@@ -489,7 +382,7 @@ StatsCollector *HttpFrontDoor::statsCollector() const {
                                   Json::flag(store.mode() != "off" && store.tableMounted())}});
         };
         const std::shared_ptr<OledReader> oled = std::make_shared<OledReader>(
-            luna_, systemRoot_, dataFilePath(dataRoot_, "oled.json"), config_.document,
+            luna_, systemRoot_, runtimeDirectory() + "/oled.json", config_.document,
             statsWrites_, logger_);
         deps.isOled = [oled]() { return oled->isOled(); };
         deps.oledStats = [oled](const Json &pictureSettings, const Json &powerState) {
@@ -515,7 +408,7 @@ Json HttpFrontDoor::composeMqttTelemetry(const Json &system, const Json &extra) 
     const Json systemOn = stateSubscriptions_ ? stateSubscriptions_->snapshot()["power"]["systemOn"] : Json();
     options.tvOff = systemOn.isBoolean() && !systemOn.boolean();
 
-    // Kept on disk too, so a server started while the TV is off still knows
+    // Kept in RAM too, so a server restarted while the TV is off still knows
     // what was last on screen.
     const std::string app = stats["app"].isString() ? stats["app"].string() : std::string();
     const std::string appId = stats["app_id"].isString() ? stats["app_id"].string() : std::string();
@@ -665,7 +558,7 @@ Json readLgSetting(const LunaRead &read, const std::string &category, const std:
 }
 
 bool settingOn(const Json &value) {
-    return lower(javascriptString(value)) == "on";
+    return value.isString() && lower(value.string()) == "on";
 }
 
 // LG's telemetry and ad daemons: running, stoppable, and held down by the server.
@@ -744,19 +637,12 @@ Json acrProjection(const LunaRead &read, bool idle, bool running, const Json &co
     const Json status = askIfRunning("com.webos.service.acr/getACRSolutionStatus");
     const Json captureState = askIfRunning("com.webos.service.acr/getVideoCaptureStatus")["status"];
     Json acr = Json::object();
-    acr.set("active", Json::flag(javascriptTruthy(status["ACRSolutionStatus"])));
+    acr.set("active", Json::flag(isTrue(status["ACRSolutionStatus"])));
     acr.set("running", Json::flag(running));
-    acr.set("capturing", Json::flag(javascriptTruthy(captureState) &&
+    acr.set("capturing", Json::flag(hasText(captureState) &&
                                     captureState.string() != "stopped"));
 
-    // The whole binary, for the consent keys it names.
-    const std::string binary = readText(rooted(systemRoot, "/usr/sbin/acr2"), 64 * 1024 * 1024);
-    std::vector<std::string> keys;
-    for (const char *key : {"acrAllowed", "acrOnAllowed"})
-        if (binary.find(key) != std::string::npos)
-            keys.push_back(key);
-    if (keys.empty())
-        keys.push_back("acrAllowed");
+    const std::vector<std::string> keys = service::acrConsentKeys(systemRoot);
     bool consentOn = false;
     for (const std::string &key : keys)
         for (const char *group : {"known", "other"})
@@ -774,7 +660,7 @@ Json advertisingIdProjection(const LunaRead &read, bool idle) {
                              !status["returnValue"].boolean()) && status.has("IFA");
     Json advertisingId = Json::object();
     advertisingId.set("available", Json::flag(available));
-    advertisingId.set("present", Json::flag(javascriptTruthy(status["IFA"])));
+    advertisingId.set("present", Json::flag(hasText(status["IFA"])));
     advertisingId.set("limitTracking", Json::flag(settingOn(status["LMT"])));
     advertisingId.set("lmtKnown", Json::flag(available));
     advertisingId.set("limitTrackingLabel", Json::text("Limit ad tracking"));
@@ -939,7 +825,7 @@ void HttpFrontDoor::setUpdateBlock(HttpExchange &exchange) const {
         return;
     }
     std::string body;
-    if (!readRequestBody(exchange, 1024, 1024, body)) return;
+    if (!readRequestBody(exchange, 1024, body)) return;
     const Json payload = Json::parse(body);
     Json status;
     if (payload["blocked"].isBoolean()) {
@@ -957,165 +843,6 @@ void HttpFrontDoor::setUpdateBlock(HttpExchange &exchange) const {
     sendJson(exchange, 200, status.dump());
 }
 
-bool HttpFrontDoor::setServiceStubs(const service::BackgroundServiceInfo &info,
-                                    const std::string &id, bool disabled,
-                                    std::string &operationError) const {
-    const std::vector<std::string> programs =
-        service::backgroundServicePrograms(id, systemRoot_);
-    const std::string shellStub =
-        service::backgroundServiceStubPath(dataRoot_, false);
-    const std::string jsStub =
-        service::backgroundServiceStubPath(dataRoot_, true);
-    if (disabled && !programs.empty() &&
-        (!writeServiceStub(shellStub, false) || !writeServiceStub(jsStub, true))) {
-        operationError = "could not prepare service stubs";
-        return false;
-    }
-
-    const auto run = [this](const std::string &executable,
-                            const std::vector<std::string> &arguments,
-                            std::chrono::milliseconds timeout) {
-        if (executable.empty()) return false;
-        ChildOptions options;
-        options.arguments.push_back(executable);
-        options.arguments.insert(options.arguments.end(), arguments.begin(),
-                                 arguments.end());
-        options.timeout = timeout;
-        options.maximumOutputBytes = 16 * 1024;
-        return children_.run(options).succeeded();
-    };
-    const std::string mount = findSystemExecutable(
-        systemRoot_, {"/bin/mount", "/usr/bin/mount"});
-    const std::string umount = findSystemExecutable(
-        systemRoot_, {"/bin/umount", "/usr/bin/umount"});
-    for (const std::string &program : programs) {
-        const std::string target = rooted(systemRoot_, program);
-        const bool mounted = service::backgroundServiceStubbed(procRoot_, target);
-        if (disabled && !mounted) {
-            const std::string stub = containsJavascriptSuffix(program)
-                ? jsStub : shellStub;
-            if (!run(mount, {"--bind", stub, target},
-                     std::chrono::milliseconds(8000))) {
-                operationError = "could not bind service stub over " + program;
-                return false;
-            }
-        } else if (!disabled && mounted &&
-                   !run(umount, {target}, std::chrono::milliseconds(8000))) {
-            operationError = "could not remove service stub from " + program;
-            return false;
-        }
-    }
-
-    if (!info.jail.empty() && !info.exe.empty()) {
-        const std::string jailRoot = rooted(
-            systemRoot_, "/var/palm/jail/" + info.bin);
-        const std::string jailUsr = jailRoot + "/usr";
-        if (disabled && !service::backgroundServiceStubbed(procRoot_, jailUsr)) {
-            const std::string jailer = findSystemExecutable(
-                systemRoot_, {"/usr/bin/jailer"});
-            if (!run(jailer, {"-t", info.jail, "-i", info.bin,
-                              "-p", "/usr", "/bin/true"},
-                     std::chrono::milliseconds(30000))) {
-                operationError = "could not prepare ThinQ AI service jail";
-                return false;
-            }
-        }
-        const std::string jailedProgram = jailRoot + info.exe;
-        const bool mounted = service::backgroundServiceStubbed(
-            procRoot_, jailedProgram);
-        if (disabled && !mounted) {
-            if (!writeServiceStub(shellStub, false) ||
-                !run(findSystemExecutable(systemRoot_, {"/bin/mount", "/usr/bin/mount"}),
-                     {"--bind", shellStub, jailedProgram},
-                     std::chrono::milliseconds(8000))) {
-                operationError = "could not bind the ThinQ AI jail stub";
-                return false;
-            }
-        } else if (!disabled && mounted &&
-                   !run(findSystemExecutable(systemRoot_, {"/bin/umount", "/usr/bin/umount"}),
-                        {jailedProgram}, std::chrono::milliseconds(8000))) {
-            operationError = "could not remove the ThinQ AI jail stub";
-            return false;
-        }
-    }
-    return true;
-}
-
-bool HttpFrontDoor::applyBackgroundServiceState(
-    const service::BackgroundServiceInfo &info, const std::string &id,
-    bool disabled, Json &result, std::string &operationError) const {
-    std::vector<std::string> disabledServices;
-    if (!service::readDisabledBackgroundServices(dataRoot_, disabledServices,
-                                                  &operationError))
-        return false;
-    if (!service::setBackgroundServiceDisabled(dataRoot_, id, disabled,
-                                                disabledServices,
-                                                &operationError))
-        return false;
-    if (!service::syncBackgroundServiceBootScript(systemRoot_, dataRoot_,
-                                                   disabledServices,
-                                                   &operationError))
-        return false;
-
-    if (!setServiceStubs(info, id, disabled, operationError)) return false;
-    const auto run = [this](const std::string &executable,
-                            const std::vector<std::string> &arguments,
-                            std::chrono::milliseconds timeout) {
-        if (executable.empty()) return false;
-        ChildOptions options;
-        options.arguments.push_back(executable);
-        options.arguments.insert(options.arguments.end(), arguments.begin(),
-                                 arguments.end());
-        options.timeout = timeout;
-        options.maximumOutputBytes = 16 * 1024;
-        return children_.run(options).succeeded();
-    };
-
-    bool unitFile = false;
-    if (!info.unit.empty()) {
-        const std::string unitPaths[] = {
-            "/etc/systemd/system/" + info.unit,
-            "/lib/systemd/system/" + info.unit,
-            "/usr/lib/systemd/system/" + info.unit
-        };
-        for (const std::string &path : unitPaths)
-            if (access(rooted(systemRoot_, path).c_str(), F_OK) == 0)
-                unitFile = true;
-    }
-    const std::string systemctl =
-        service::backgroundSystemctlExecutable(systemRoot_);
-    const std::string initctl =
-        service::backgroundInitctlExecutable(systemRoot_);
-    if (!systemctl.empty() && unitFile) {
-        if (!disabled) {
-            const std::string mask = rooted(
-                systemRoot_, "/run/systemd/transient/" + info.unit);
-            const bool masked = unlink(mask.c_str()) == 0;
-            if (masked)
-                (void)run(systemctl, {"daemon-reload"},
-                          std::chrono::milliseconds(12000));
-        }
-        (void)run(systemctl, {disabled ? "stop" : "start", info.unit},
-                  std::chrono::milliseconds(12000));
-        result.set("running", Json::flag(!disabled));
-    } else if (!initctl.empty() && !info.upstart.empty()) {
-        (void)run(initctl, {disabled ? "stop" : "start", info.upstart},
-                  std::chrono::milliseconds(12000));
-        result.set("running", Json::flag(!disabled));
-    } else {
-        if (disabled) {
-            for (const int pid : service::backgroundServiceProcessIds(id, procRoot_))
-                (void)kill(pid, SIGTERM);
-        }
-        result.set("running", Json::flag(false));
-    }
-
-    result.set("ok", Json::flag(true));
-    result.set("id", Json::text(id));
-    result.set("disabled", Json::flag(disabled));
-    return true;
-}
-
 void HttpFrontDoor::setBackgroundService(HttpExchange &exchange) const {
     const HttpRequest &request = exchange.request();
     if (!setupJsonContentType(request)) {
@@ -1124,7 +851,7 @@ void HttpFrontDoor::setBackgroundService(HttpExchange &exchange) const {
     }
     if (rejectCrossSitePost(exchange)) return;
     std::string body;
-    if (!readRequestBody(exchange, 8192, 8192, body)) return;
+    if (!readRequestBody(exchange, 8192, body)) return;
     const Json payload = Json::parse(body);
     if (!payload.isObject() || !payload["id"].isString() ||
         !payload["disabled"].isBoolean()) {
@@ -1165,9 +892,24 @@ void HttpFrontDoor::setBackgroundService(HttpExchange &exchange) const {
     LunaReply localReply;
     const CommandDecision decision = commandPolicy_->executeLocal(
         localCommand, context, false,
-        [this, &info, &id, disabled, &result, &operationError]() {
-            return applyBackgroundServiceState(info, id, disabled, result,
-                                               operationError);
+        [this, &info, disabled, &result, &operationError]() {
+            service::BackgroundServiceRoots roots;
+            roots.systemRoot = systemRoot_;
+            roots.dataRoot = dataRoot_;
+            roots.procRoot = procRoot_;
+            const service::BackgroundServiceRunner run =
+                [this](const std::string &program, const std::vector<std::string> &arguments,
+                       std::chrono::milliseconds timeout) {
+                    ChildOptions options;
+                    options.arguments.push_back(program);
+                    options.arguments.insert(options.arguments.end(), arguments.begin(),
+                                             arguments.end());
+                    options.timeout = timeout;
+                    options.maximumOutputBytes = 16 * 1024;
+                    return children_.run(options).succeeded();
+                };
+            return service::applyBackgroundServiceState(info, disabled, roots, run, result,
+                                                        operationError);
         }, localReply);
     const bool succeeded = decision.kind == CommandDecisionKind::Allowed &&
         localReply.response["returnValue"].isBoolean() &&
@@ -1318,7 +1060,7 @@ Json HttpFrontDoor::executeMqttControl(const Json &payload) const {
     if (!payload.isObject() || !payload["action"].isString() ||
         payload["action"].string().empty())
         return failure("control action is invalid");
-    if (exceedsUtf16CodeUnitLimit(payload.dump(), 4096)) return failure("request body too large");
+    if (payload.dump().size() > 4096) return failure("request body too large");
     const Json result = runControl(payload);
     // As handle() does for the TV app's writes: this one does not pass through it.
     invalidateStatsAfterWrite();
@@ -1333,10 +1075,8 @@ void HttpFrontDoor::invalidateLgSettingsCache() const {
 void HttpFrontDoor::sendSettings(HttpExchange &exchange) const {
     const Json mqtt = config_.document["mqtt"];
     const Json entities = mqtt["entities"];
-    // These fields follow the JavaScript `||` defaults of the earlier server, so an
-    // explicit 0/false/empty value falls back to the default.
-    const auto jsOr = [](const Json &value, const Json &fallback) {
-        return javascriptTruthy(value) ? value : fallback;
+    const auto textOr = [](const Json &value, const char *fallback) {
+        return hasText(value) ? value : Json::text(fallback);
     };
     const auto entityEnabled = [&entities](const char *key) {
         if (!entities.isObject())
@@ -1351,21 +1091,22 @@ void HttpFrontDoor::sendSettings(HttpExchange &exchange) const {
         disabled = entities["disabled"];
 
     Json settings = Json::object();
-    settings.set("enabled", Json::flag(javascriptTruthy(mqtt["enabled"])));
-    settings.set("host", jsOr(mqtt["host"], Json::text("")));
+    settings.set("enabled", Json::flag(isTrue(mqtt["enabled"])));
+    settings.set("host", textOr(mqtt["host"], ""));
     settings.set("port", mqtt.isObject() && mqtt.has("port") ? mqtt["port"] : Json());
-    settings.set("tls", Json::flag(javascriptTruthy(mqtt["tls"])));
+    settings.set("tls", Json::flag(isTrue(mqtt["tls"])));
     settings.set("tlsRejectUnauthorized",
                  Json::flag(!(rejectUnauthorized.isBoolean() &&
                               !rejectUnauthorized.boolean())));
-    settings.set("username", jsOr(mqtt["username"], Json::text("")));
+    settings.set("username", textOr(mqtt["username"], ""));
     // Only whether a password is set is exposed.
-    settings.set("passwordSet", Json::flag(javascriptTruthy(mqtt["password"])));
-    settings.set("topicPrefix", jsOr(mqtt["topicPrefix"], Json::text("lgtv")));
+    settings.set("passwordSet", Json::flag(hasText(mqtt["password"])));
+    settings.set("topicPrefix", textOr(mqtt["topicPrefix"], "lgtv"));
     settings.set("discoveryPrefix",
-                 jsOr(mqtt["discoveryPrefix"], Json::text("homeassistant")));
+                 textOr(mqtt["discoveryPrefix"], "homeassistant"));
     settings.set("telemetryIntervalMs",
-                 jsOr(mqtt["telemetryIntervalMs"], Json::numeric(30000)));
+                 mqtt["telemetryIntervalMs"].isNumber() && mqtt["telemetryIntervalMs"].number() > 0
+                     ? mqtt["telemetryIntervalMs"] : Json::numeric(30000));
     Json entitySettings = Json::object();
     entitySettings.set("controls", Json::flag(entityEnabled("controls")));
     entitySettings.set("oled", Json::flag(entityEnabled("oled")));
@@ -1401,9 +1142,8 @@ void HttpFrontDoor::saveSettings(HttpExchange &exchange) const {
     // order and the manifest's declared CSRF rule in one place.
     if (rejectCrossSitePost(exchange))
         return;
-    // JSON containing 8,192 UTF-16 code units can use up to 32 KiB in UTF-8.
     std::string body;
-    if (!readRequestBody(exchange, 32768, 8192, body)) return;
+    if (!readRequestBody(exchange, 8192, body)) return;
     const Json input = Json::parse(body);
     if (!input.valid()) {
         sendJsonError(exchange, 400, "malformed JSON");
@@ -1441,7 +1181,7 @@ void HttpFrontDoor::saveSettings(HttpExchange &exchange) const {
 
 void HttpFrontDoor::setControl(HttpExchange &exchange) const {
     std::string body;
-    if (!readRequestBody(exchange, 16384, 4096, body)) return;
+    if (!readRequestBody(exchange, 4096, body)) return;
 
     const Json payload = Json::parse(body);
     if (!payload.isObject() && !payload.isArray()) {
@@ -1466,7 +1206,7 @@ void HttpFrontDoor::setAdBlockCustom(HttpExchange &exchange) const {
         return;
     }
     std::string body;
-    if (!readRequestBody(exchange, 4 * 1024 * 1024, 1048576, body)) return;
+    if (!readRequestBody(exchange, 1048576, body)) return;
     const Json payload = Json::parse(body);
     if (!payload.isObject()) {
         sendJsonError(exchange, 400, "malformed JSON");
@@ -1547,7 +1287,7 @@ Json HttpFrontDoor::applyConsentChange(const std::string &key, bool enabled) con
     LunaReply writeReply;
     const bool answered = commandPolicy_->submitAndWait(write, controlPolicy(), writeReply);
     invalidatePrivacyCache();
-    if (!answered || !javascriptTruthy(writeReply.response["returnValue"])) {
+    if (!answered || !isTrue(writeReply.response["returnValue"])) {
         const std::string error = writeReply.response["errorText"].string();
         return failure(error.empty() ? "the TV refused the change" : error);
     }
@@ -1586,7 +1326,7 @@ void HttpFrontDoor::invalidateStatsAfterWrite() const {
 }
 
 void HttpFrontDoor::expireStats(const std::string &group) const {
-    // The cached reads each live subscription makes stale (tvweb.js LIVE_STALE). A Bluetooth
+    // The cached reads each live subscription makes stale. A Bluetooth
     // device coming or going moves the volume. LG's Settings is an app: leaving it drops the
     // owner's settings, the network category among them.
     static const std::map<std::string, std::vector<std::string>> stale = {
@@ -1652,32 +1392,6 @@ void HttpFrontDoor::dispatch(HttpExchange &exchange) const {
     }
     if (request.uri == "/api/settings" && request.method == "POST") {
         saveSettings(exchange);
-        return;
-    }
-    if (request.uri == "/api/adblock/export") {
-        if (request.method != "GET" && request.method != "HEAD") {
-            sendJsonError(exchange, 405, "method not allowed");
-            return;
-        }
-        std::string format;
-        std::string tier;
-        (void)queryParameter(request.query, "format", format);
-        (void)queryParameter(request.query, "tier", tier);
-        service::AdBlockStore fallbackStore(dataRoot_, systemRoot_);
-        const service::AdBlockStore &store = adBlockManager_ ? adBlockManager_->store()
-                                                             : fallbackStore;
-        const std::string text = store.exportList(format, tier);
-        if (text.empty()) {
-            sendJsonError(exchange, 400, "format must be hosts, pihole or adguard");
-            return;
-        }
-        (void)exchange.respond(200,
-                               {{"Content-Type", "text/plain; charset=utf-8"},
-                                {"Content-Disposition",
-                                 "attachment; filename=\"cleantv-blocklist-" + format + ".txt\""},
-                                {"Cache-Control", "no-store"},
-                                {"X-Content-Type-Options", "nosniff"}},
-                               text);
         return;
     }
     if (rejectCrossSitePost(exchange))

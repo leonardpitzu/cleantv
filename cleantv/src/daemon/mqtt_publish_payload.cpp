@@ -1,5 +1,4 @@
 #include "daemon/mqtt_publish_payload.hpp"
-#include "core/js_values.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -195,8 +194,8 @@ Json audio(const Json &stats) {
 Json playState(const Json &copy) {
     Json attributes = Json::object();
     Json app = copy["display_title"];
-    if (!javascriptTruthy(app)) app = copy["app_name"];
-    if (!javascriptTruthy(app)) app = copy["app"];
+    if (!hasText(app)) app = copy["app_name"];
+    if (!hasText(app)) app = copy["app"];
     put(attributes, "app", app);
     put(attributes, "app_id", copy["app_id"]);
     Json out = Json::object();
@@ -216,9 +215,9 @@ Json mqttPublishPayload(const Json &stats, const MqttPublishOptions &options) {
     copy.set("lgs", lgs);
     copy.set("tvOff", Json::flag(options.tvOff));
     if (options.tvOff) {
-        if (!javascriptTruthy(copy["app"]) && !options.lastApp.empty())
+        if (!hasText(copy["app"]) && !options.lastApp.empty())
             copy.set("app", Json::text(options.lastApp));
-        if (!javascriptTruthy(copy["app_id"]) && !options.lastAppId.empty())
+        if (!hasText(copy["app_id"]) && !options.lastAppId.empty())
             copy.set("app_id", Json::text(options.lastAppId));
     }
     // The headline entities: a state each, with the details as attributes.

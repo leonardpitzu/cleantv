@@ -4,6 +4,8 @@
 #include <cctype>
 #include <dirent.h>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -109,6 +111,20 @@ std::vector<std::string> privacyProcessFirstArguments(const std::string &procRoo
     }
     ::closedir(directory);
     return result;
+}
+
+std::vector<std::string> acrConsentKeys(const std::string &systemRoot) {
+    static std::mutex mutex;
+    static std::map<std::string, std::vector<std::string>> found;
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto known = found.find(systemRoot);
+    if (known != found.end()) return known->second;
+    const std::string binary = readText(rooted(systemRoot, "/usr/sbin/acr2"), 64 * 1024 * 1024);
+    std::vector<std::string> keys;
+    for (const char *key : {"acrAllowed", "acrOnAllowed"})
+        if (binary.find(key) != std::string::npos) keys.push_back(key);
+    if (keys.empty()) keys.push_back("acrAllowed");
+    return found[systemRoot] = keys;
 }
 
 } // namespace service

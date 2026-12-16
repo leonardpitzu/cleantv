@@ -145,7 +145,7 @@ runtime_has_file() {
   return 1
 }
 runtime_complete() {
-  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt runtime.json; do
+  for f in cleantv-daemon LICENSE-civetweb.txt LICENSE-json-c.txt runtime.json; do
     [ -f "$SRC/native/$f" ] || return 1
   done
   files=$(sed -n 's/^[[:space:]]*"path":[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC/native/runtime.json")
@@ -154,7 +154,7 @@ runtime_complete() {
     case "$f" in *[!A-Za-z0-9._+-]*|'') return 1 ;; esac
     [ -f "$SRC/native/$f" ] || return 1
   done
-  for f in cleantv-daemon cleantv-service LICENSE-civetweb.txt LICENSE-json-c.txt; do
+  for f in cleantv-daemon LICENSE-civetweb.txt LICENSE-json-c.txt; do
     runtime_has_file "$f" || return 1
   done
 }
@@ -166,11 +166,11 @@ sync_native() {
       mkdir -p "$D/native/$(dirname "$f")" || return 1
       cp "$SRC/native/$f" "$D/native/$f.new" || return 1
       chmod 644 "$D/native/$f.new" || return 1
-      case "$f" in cleantv-daemon|cleantv-service) chmod 755 "$D/native/$f.new" || return 1 ;; esac
+      case "$f" in cleantv-daemon) chmod 755 "$D/native/$f.new" || return 1 ;; esac
       mv -f "$D/native/$f.new" "$D/native/$f" || return 1
     fi
   done
-  chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || return 1
+  chmod 755 "$D/native/cleantv-daemon" || return 1
 }
 
 # One run at a time. The launch page can start this while a run over SSH is
@@ -250,8 +250,8 @@ fi
   mv -f "$S/$f" "$D/$f"
 done
 chmod +x "$D/cleantvctl" 2>/dev/null
-if [ -f "$D/native/cleantv-service" ] && [ -f "$D/native/cleantv-daemon" ]; then
-  chmod 755 "$D/native/cleantv-daemon" "$D/native/cleantv-service" || abandon "could not make native runtimes executable"
+if [ -f "$D/native/cleantv-daemon" ]; then
+  chmod 755 "$D/native/cleantv-daemon" || abandon "could not make native runtimes executable"
 fi
 # ares-package stores plain files as 0666. The server runs as root, so nothing
 # else on the TV may be able to change its code.
@@ -275,6 +275,11 @@ adopt
 if [ -n "$have" ]; then
   came_up || abandon "the new server did not start"
   rm -rf "$PREV"
+  # The worker 1.5.0 shipped, which the watchdog's own scan replaced, and what
+  # it kept in flash that now lives in /tmp/cleantv or nowhere.
+  rm -f "$D/native/cleantv-service" "$D"/cleantv.log "$D"/cleantv.log.1 "$D"/cleantv.restarts \
+    "$D"/discovery.json "$D"/oled.json "$D"/last_app.json "$D"/remote-battery.json \
+    "$D"/*.last-good "$HOOKDIR"/../cleantv-boot.log "$HOOKDIR"/../cleantv-boot.log.old
   result upgraded
 else
   result installed

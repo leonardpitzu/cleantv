@@ -1,5 +1,4 @@
 #include "daemon/ha_discovery.hpp"
-#include "daemon/ha_entity_catalogue.hpp"
 #include "domain/names.hpp"
 #include <algorithm>
 #include <cctype>
@@ -259,11 +258,50 @@ void applyLgSetting(Json &conf, const std::string &entityId, const Json &rows) {
     }
 }
 
-bool explicitlyIncluded(const Json &entity, const HaDiscoveryOptions &options,
-                        const std::set<std::string> &allowed) {
-    const std::string type = entity["type"].string();
+bool explicitlyFalse(const Json &value) {
+    return value.isBoolean() && !value.boolean();
+}
+
+bool listed(const Json &array, const std::string &value) {
+    if (!array.isArray())
+        return false;
+    for (const Json &item : array.items())
+        if (item.isString() && item.string() == value)
+            return true;
+    return false;
+}
+
+// The hardware and firmware the TV lacks, and the categories and entities the
+// owner switched off in mqtt.entities.
+bool withheldByCapabilities(const Json &entity, const Json &capabilities) {
+    // The OLED care controls. Display Health stays on an LCD, where it reads
+    // "ok" and carries the backlight and dimming.
+    static const std::set<std::string> oledOnly = {
+        "oled_screen_shift", "oled_logo_dimming", "pixel_refresher_schedule"
+    };
     const std::string id = entity["id"].string();
-    if (options.applyCapabilities && !allowed.count(type + "." + id))
+    const std::string type = entity["type"].string();
+    if (explicitlyFalse(capabilities["hasLogoLight"]) && id == "logo_light")
+        return true;
+    if (explicitlyFalse(capabilities["hasOnTimer"]) && id == "on_timer")
+        return true;
+    if (explicitlyFalse(capabilities["hasOffTimer"]) && id == "off_timer")
+        return true;
+    const Json remoteButtons = capabilities["hasRemoteButtons"];
+    if (!(remoteButtons.isBoolean() && remoteButtons.boolean()) && id == "remote_button")
+        return true;
+    if (explicitlyFalse(capabilities["isOled"]) && oledOnly.count(id))
+        return true;
+    const Json userEntities = capabilities["userEntities"];
+    if (userEntities.isObject() && explicitlyFalse(userEntities[entity["cat"].string()]))
+        return true;
+    const Json disabled = userEntities["disabled"];
+    return listed(disabled, id) || listed(disabled, type + "." + id);
+}
+
+bool included(const Json &entity, const HaDiscoveryOptions &options) {
+    const std::string id = entity["id"].string();
+    if (options.applyCapabilities && withheldByCapabilities(entity, options.capabilities))
         return false;
     const char *lgRow = lgSettingRowForEntity(id);
     if (lgRow && options.lgSettings.valid() &&
@@ -304,53 +342,16 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
     if (options.deviceId.empty())
         options.deviceId = "lg_tv";
 
-    const Json metadata = haEntityCatalogue();
-    const HaEntityFilterResult filtered = options.applyCapabilities
-        ? filterHaEntityCatalogue(metadata, options.capabilities)
-        : HaEntityFilterResult{metadata, Json::array()};
-    std::set<std::string> allowed;
-    for (const Json &entity : filtered.published.items())
-        allowed.insert(entity["type"].string() + "." + entity["id"].string());
-
     const Json templates = haDiscoveryTemplates();
     HaDiscoveryBatch batch;
-    for (const Json &entity : metadata.items()) {
-        if (!explicitlyIncluded(entity, options, allowed))
+    for (const Json &entity : templates.items()) {
+        if (!included(entity, options))
             batch.clear.push_back(discoveryTopic(options, entity["type"].string(),
                                                  entity["id"].string()));
     }
 
+    // Entities the last release dropped, cleared for a TV updated from the one before.
     static const char *const retired[][2] = {
-        {"sensor", "oled_screen_shift"}, {"sensor", "oled_logo_dimming"},
-        {"sensor", "oled_light"}, {"sensor", "hdmi_cable_errors"},
-        {"sensor", "soc_current"}, {"binary_sensor", "standby_stuck"},
-        {"button", "power_on"}, {"button", "power_off"},
-        {"select", "screensaver_mode"},
-        // Folded into Display Health, System Health, Audio, Video Signal,
-        // Player State and Watch Time as attributes (1.1.0).
-        {"sensor", "soc_temperature"}, {"sensor", "cpu_load"}, {"sensor", "memory_usage"},
-        {"sensor", "swap_usage"}, {"sensor", "wifi_signal"}, {"sensor", "download_rate"},
-        {"sensor", "upload_rate"}, {"sensor", "flash_health"}, {"sensor", "flash_wear"},
-        {"sensor", "active_app"}, {"sensor", "dynamic_range"}, {"sensor", "picture_mode"},
-        {"sensor", "hdmi_link_mode"}, {"sensor", "hdmi_chroma"}, {"sensor", "hdmi_hdcp"},
-        {"sensor", "video_colorimetry"}, {"sensor", "sound_format"},
-        {"sensor", "audio_output"}, {"sensor", "uptime"}, {"sensor", "watch_time_today"},
-        {"sensor", "watch_time_week"}, {"sensor", "watch_top_app_today"},
-        {"sensor", "tvweb_version"}, {"sensor", "mac_address"},
-        {"sensor", "remote_battery"}, {"sensor", "soc_architecture"},
-        {"sensor", "oled_cell_type"}, {"sensor", "tcon_firmware"},
-        {"sensor", "oled_panel_hours"}, {"sensor", "oled_hours_since_compensation"},
-        {"sensor", "oled_hours_until_compensation"},
-        {"sensor", "oled_hours_since_refresher"}, {"sensor", "oled_hours_until_refresher"},
-        {"sensor", "oled_compensation_status"}, {"sensor", "oled_refresher_status"},
-        {"sensor", "oled_short_cycles"}, {"sensor", "oled_refresher_cycles"},
-        {"sensor", "oled_gsr_stress_count"}, {"sensor", "oled_failure_alerts"},
-        {"sensor", "gpu_clock"}, {"sensor", "panel_dimming"},
-        {"sensor", "app_storage_free"}, {"sensor", "ambient_light"},
-        {"binary_sensor", "hdmi_allm"}, {"binary_sensor", "hdmi_vrr"},
-        {"binary_sensor", "oled_asbl_dimmer"},
-        // Merged into the one Input select (1.2.0).
-        {"select", "app"}, {"select", "input_source"},
         // PicCap support and the watch history dropped (1.5.0).
         {"switch", "piccap"}, {"sensor", "watch_time"}
     };
@@ -360,7 +361,7 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
     for (const Json &item : templates.items()) {
         const std::string type = item["type"].string();
         const std::string id = item["id"].string();
-        if (!explicitlyIncluded(item, options, allowed))
+        if (!included(item, options))
             continue;
 
         Json conf = replaceTopicPrefix(item["conf"], options.topicPrefix);

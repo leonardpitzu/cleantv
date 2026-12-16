@@ -53,7 +53,7 @@ class HttpFrontDoor {
     // reads the event's group makes stale are dropped.
     void expireStats(const std::string &group) const;
     // The retained telemetry payload for Home Assistant from one system read
-    // and LG's settings rows (legacy lib/mqtt-state.js publishPayload).
+    // and LG's settings rows.
     // Blocking: run on a worker. Invalid when the read failed.
     Json composeMqttTelemetry(const Json &system, const Json &extra) const;
     // The device record, picture modes and sound outputs of the last stats read, for
@@ -61,13 +61,6 @@ class HttpFrontDoor {
     Json mqttDiscoveryInputs() const;
     // The firmware update block, which /api/updates reads and switches.
     void setUpdateBlocker(UpdateBlocker *blocker) { updateBlocker_ = blocker; }
-    // Binds (or removes) the stub over a switched-off background service's
-    // programs, and its jail's copy where it has one.
-    bool setServiceStubs(const service::BackgroundServiceInfo &info, const std::string &id,
-                         bool stubbed, std::string &error) const;
-    // What the server did once at start that the daemon now owns: restage the
-    // active screen saver from the current assets, adopt a saver an earlier
-    // run launched, and read the Home tile titles. Blocks; run on a worker.
     void runStartupTasks() const;
     // LG's own start-up writes the log upload settings on again (a C5 on webOS
     // 11.2 has debug log upload back on after every start), so an off chosen on
@@ -108,9 +101,6 @@ class HttpFrontDoor {
     void setBackgroundService(HttpExchange &exchange) const;
     void sendUpdateBlock(HttpExchange &exchange) const;
     void setUpdateBlock(HttpExchange &exchange) const;
-    bool applyBackgroundServiceState(
-        const service::BackgroundServiceInfo &info, const std::string &id,
-        bool disabled, Json &result, std::string &error) const;
     void invalidatePrivacyCache() const;
     // A write the TV accepted, from the TV app or MQTT: the next stats read is made afresh.
     void invalidateStatsAfterWrite() const;

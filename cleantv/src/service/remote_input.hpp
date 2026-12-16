@@ -9,7 +9,7 @@ namespace service {
 // device. procRoot and systemRoot are injectable filesystem roots for tests.
 bool injectRemoteMediaKey(const std::string &procRoot,
                           const std::string &systemRoot, unsigned code);
-// Injects Linux KEY_LEFTMETA (125), used by the legacy webOS 3–5 Home fallback.
+// Injects Linux KEY_LEFTMETA (125), the Home fallback for webOS 3 to 5.
 bool injectRemoteHomeKey(const std::string &procRoot,
                          const std::string &systemRoot);
 

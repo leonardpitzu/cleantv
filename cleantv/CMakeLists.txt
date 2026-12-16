@@ -29,7 +29,7 @@ find_package(ZLIB REQUIRED)
 pkg_check_modules(JSON REQUIRED IMPORTED_TARGET json-c)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 add_library(cleantv_core src/core/json.cpp src/core/text.cpp
-  src/core/files.cpp src/core/js_values.cpp src/core/clock.cpp)
+  src/core/files.cpp src/core/clock.cpp)
 target_include_directories(cleantv_core PUBLIC src)
 if(CLEANTV_STATIC_JSON)
   find_file(JSON_ARCHIVE libjson-c.a HINTS ${JSON_LIBRARY_DIRS})
@@ -55,7 +55,6 @@ add_library(cleantv_daemon
   src/daemon/child_process.cpp src/daemon/command_policy.cpp
   src/daemon/adblock_manager.cpp src/daemon/config.cpp src/daemon/devtools_firewall.cpp
   src/daemon/ha_discovery.cpp src/daemon/ha_discovery_templates.cpp
-  src/daemon/ha_entity_catalogue.cpp
   src/daemon/stats_collector.cpp
   src/daemon/services_keeper.cpp
   src/daemon/update_blocker.cpp
@@ -91,8 +90,7 @@ target_compile_options(cleantv_http_server PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_metrics src/service/kernel_files.cpp
   src/service/system_metrics.cpp src/service/hdmi_inputs.cpp
   src/service/ntp.cpp src/service/cpu_windows.cpp src/service/network_rates.cpp
-  src/service/oled_care.cpp
-  src/service/stuck_child_reaper.cpp)
+  src/service/oled_care.cpp)
 target_link_libraries(cleantv_metrics PUBLIC cleantv_core cleantv_names Threads::Threads)
 target_compile_options(cleantv_metrics PRIVATE -Wall -Wextra -Werror)
 add_library(cleantv_tv_services src/service/control_commands.cpp
@@ -106,26 +104,20 @@ target_link_libraries(cleantv_tv_services PUBLIC cleantv_core cleantv_names
 target_compile_options(cleantv_tv_services PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(cleantv_daemon PUBLIC cleantv_metrics cleantv_tv_services)
 target_link_libraries(cleantv_http_server PUBLIC cleantv_metrics cleantv_tv_services)
-add_executable(cleantv-service src/service/main.cpp)
-target_link_libraries(cleantv-service PRIVATE cleantv_metrics)
-target_compile_options(cleantv-service PRIVATE -Wall -Wextra -Werror)
 add_executable(cleantv-daemon src/daemon/main.cpp)
 target_link_libraries(cleantv-daemon PRIVATE cleantv_http_server)
 target_compile_definitions(cleantv-daemon PRIVATE
   CLEANTV_SERVER_VERSION="${CLEANTV_SERVER_VERSION}")
 target_compile_options(cleantv-daemon PRIVATE -Wall -Wextra -Werror)
 if(NOT APPLE)
-  target_link_options(cleantv-service PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed
-    -Wl,--gc-sections)
   target_link_options(cleantv-daemon PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed
     -Wl,--gc-sections)
 endif()
 if(CMAKE_CROSSCOMPILING)
   # The TV gets no debugger: without symbols and the static libraries' debug
   # info, the binaries ship at a fraction of their size.
-  target_link_options(cleantv-service PRIVATE -s)
   target_link_options(cleantv-daemon PRIVATE -s)
-  set_target_properties(cleantv-service cleantv-daemon PROPERTIES
+  set_target_properties(cleantv-daemon PROPERTIES
     BUILD_RPATH "$ORIGIN"
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN")
@@ -220,17 +212,13 @@ if(BUILD_TESTING)
   target_link_libraries(native-config-settings-tests PRIVATE cleantv_tv_services)
   target_compile_options(native-config-settings-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-config-settings COMMAND native-config-settings-tests)
-  add_executable(native-ha-entity-catalogue-tests tests/ha_entity_catalogue.cpp)
-  target_link_libraries(native-ha-entity-catalogue-tests PRIVATE cleantv_daemon)
-  target_compile_options(native-ha-entity-catalogue-tests PRIVATE -Wall -Wextra -Werror)
-  add_test(NAME native-ha-entity-catalogue COMMAND native-ha-entity-catalogue-tests)
   add_executable(native-ha-discovery-tests tests/ha_discovery.cpp)
   target_link_libraries(native-ha-discovery-tests PRIVATE cleantv_daemon)
   target_compile_options(native-ha-discovery-tests PRIVATE -Wall -Wextra -Werror)
   add_test(NAME native-ha-discovery COMMAND native-ha-discovery-tests)
   add_test(NAME native-ha-golden
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ha_golden.py
-      $<TARGET_FILE:native-ha-entity-catalogue-tests> $<TARGET_FILE:native-ha-discovery-tests>)
+      $<TARGET_FILE:native-ha-discovery-tests>)
   add_executable(native-logger-tests tests/logger.cpp)
   target_link_libraries(native-logger-tests PRIVATE cleantv_daemon)
   target_compile_options(native-logger-tests PRIVATE -Wall -Wextra -Werror)
@@ -428,9 +416,6 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/run.js")
   set_tests_properties(native-mqtt-tls native-ui-suites
     PROPERTIES SKIP_RETURN_CODE 77)
-  add_test(NAME native-service-stuck-child-reaper COMMAND "${Python3_EXECUTABLE}"
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/stuck_child_reaper_runtime.py"
-    "$<TARGET_FILE:cleantv-service>")
   add_executable(native-names-tests tests/names.cpp)
   target_link_libraries(native-names-tests PRIVATE cleantv_names)
   target_compile_options(native-names-tests PRIVATE -Wall -Wextra -Werror)
@@ -453,4 +438,4 @@ if(BUILD_TESTING)
     endif()
   endforeach()
 endif()
-install(TARGETS cleantv-service cleantv-daemon RUNTIME DESTINATION .)
+install(TARGETS cleantv-daemon RUNTIME DESTINATION .)

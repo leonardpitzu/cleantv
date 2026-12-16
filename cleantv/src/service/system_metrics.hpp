@@ -5,6 +5,6 @@
 namespace cleantv {
 namespace service {
 Json collectSystem(const std::string &root = "/",
-                   const std::string &dataRoot = "/var/lib/cleantv");
+                   const std::string &runtimeRoot = "/tmp/cleantv");
 } // namespace service
 } // namespace cleantv

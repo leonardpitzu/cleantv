@@ -6,8 +6,6 @@
 namespace cleantv {
 namespace daemon {
 bool isLoopbackPeer(const std::string &address);
-// One key or value of a query string: + is a space and %XY a byte. False for a broken escape.
-bool decodeQueryComponent(const std::string &input, std::string &output);
 // The Host header's name, lower case, without port, brackets or a trailing dot; empty when it
 // is malformed.
 std::string normalizedHostName(const std::string &header);

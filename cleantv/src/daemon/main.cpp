@@ -13,7 +13,6 @@
 #include "daemon/http_server.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
-#include "daemon/json_file.hpp"
 #include "daemon/mqtt_availability.hpp"
 #include "daemon/mqtt_client.hpp"
 #include "daemon/mqtt_command_router.hpp"
@@ -130,11 +129,8 @@ cleantv::daemon::MqttClientOptions mqttOptions(
           !mqtt["tlsRejectUnauthorized"].boolean());
     // The broker's own CA, where the server always read it: beside config.json.
     const std::string caPath = dataDirectory() + "/mqtt-ca.pem";
-    const std::string earlierCaPath = dataDirectory() + "/server/mqtt-ca.pem";
     if (options.tls && access(caPath.c_str(), R_OK) == 0)
         options.caFile = caPath;
-    else if (options.tls && access(earlierCaPath.c_str(), R_OK) == 0)
-        options.caFile = earlierCaPath;
     options.username = mqtt["username"].string();
     options.password = mqtt["password"].string();
     std::string deviceId = device["id"].string();
@@ -312,9 +308,9 @@ struct MqttDiscoveryRuntime {
     bool published = false;
     std::string publishedSignature;
     // What this connection has sent, by topic ("" for a cleared one): only a config that
-    // differs goes out again. A copy on disk is sent at connect, before the TV is read.
+    // differs goes out again. The broker retains them, so Home Assistant keeps its
+    // entities while a new connection waits for the TV to be read.
     std::map<std::string, std::string> sent;
-    std::string cachePath;
 };
 
 void sendDiscoveryMessages(
@@ -333,31 +329,6 @@ void sendDiscoveryMessages(
         ++queued;
     }
 }
-
-// At connect: the configs last sent, so Home Assistant has its entities before the
-// TV's capabilities and LG settings have been read.
-void publishCachedMqttDiscovery(
-    const std::shared_ptr<MqttDiscoveryRuntime> &runtime,
-    cleantv::daemon::MqttClient *client, cleantv::daemon::Logger *logger) {
-    using cleantv::Json;
-    runtime->sent.clear();
-    if (!client || !client->connected() || runtime->cachePath.empty())
-        return;
-    const Json cached = cleantv::JsonFile(runtime->cachePath, 4 * 1024 * 1024).load().value;
-    if (!cached.isObject())
-        return;
-    std::vector<std::pair<std::string, std::string>> messages;
-    for (const std::string &topic : cached.keys())
-        if (cached[topic].isString())
-            messages.emplace_back(topic, cached[topic].string());
-    size_t queued = 0;
-    bool accepted = true;
-    sendDiscoveryMessages(runtime, client, messages, queued, accepted);
-    if (logger)
-        logger->info("native MQTT: queued " + std::to_string(queued) +
-                     " Home Assistant configs from the last start");
-}
-
 
 void publishMqttDiscoveryIfReady(
     const std::shared_ptr<MqttDiscoveryRuntime> &runtime,
@@ -402,14 +373,6 @@ void publishMqttDiscoveryIfReady(
     sendDiscoveryMessages(runtime, client, messages, queued, accepted);
     runtime->published = true;
     runtime->publishedSignature = signatureText;
-    if (accepted && queued > 0 && !runtime->cachePath.empty()) {
-        Json record = Json::object();
-        for (const auto &message : messages)
-            record.set(message.first, Json::text(message.second));
-        std::string error;
-        if (!cleantv::JsonFile(runtime->cachePath, 4 * 1024 * 1024).save(record, &error) && logger)
-            logger->warning("native MQTT: discovery cache: " + error);
-    }
     if (logger && accepted)
         logger->info("native MQTT: queued " + std::to_string(queued) + " of " +
                      std::to_string(messages.size()) + " Home Assistant configs (the rest unchanged)");
@@ -584,7 +547,6 @@ std::shared_ptr<MqttDiscoveryRuntime> discoveryRuntime(const Daemon &d,
                                                        const std::string &prefix) {
     const Json mqttConfig = d.config["mqtt"];
     const auto runtime = std::make_shared<MqttDiscoveryRuntime>();
-    runtime->cachePath = dataDirectory() + "/discovery.json";
     runtime->isOled = mqttIsOled(d.config, d.systemRoot);
     HaDiscoveryOptions &options = runtime->options;
     options.topicPrefix = prefix;
@@ -649,7 +611,7 @@ MqttTelemetryOptions telemetryOptions(Daemon &d) {
     Daemon *daemon = &d;
     MqttTelemetryOptions options;
     options.systemRoot = d.systemRoot;
-    options.dataRoot = dataDirectory();
+    options.runtimeRoot = runtimeDirectory();
     double interval = d.config["mqtt"]["telemetryIntervalMs"].number(30000);
     if (!std::isfinite(interval) || interval < 1000 || interval > 3600000)
         interval = 30000;
@@ -736,7 +698,7 @@ void onMqttConnected(Daemon &d) {
             !d.mqttAvailability)
             return;
         d.discovery->published = false;
-        publishCachedMqttDiscovery(d.discovery, d.mqttClient.get(), &d.logger);
+        d.discovery->sent.clear();
         d.mqttAvailability->onConnected();
         d.mqttStanding.set("connected", "");
         d.mqttPublisher->publishSnapshot();
@@ -836,26 +798,35 @@ void createFrontDoor(Daemon &d) {
     }
 }
 
-// Background services held off: retire old entries, bind the stubs of the
-// services switched off, and stop one that came back.
+// Background services held off: bind the stubs of the services switched off,
+// and stop one that came back.
 void startServicesKeeper(Daemon &d) {
     Daemon *daemon = &d;
+    const cleantv::service::BackgroundServiceRunner run =
+        [daemon](const std::string &program, const std::vector<std::string> &arguments,
+                 std::chrono::milliseconds timeout) {
+            ChildOptions options;
+            options.arguments.push_back(program);
+            options.arguments.insert(options.arguments.end(), arguments.begin(), arguments.end());
+            options.timeout = timeout;
+            options.maximumOutputBytes = 16 * 1024;
+            return daemon->children.run(options).succeeded();
+        };
     ServicesKeeperDeps deps;
     deps.systemRoot = d.systemRoot;
     deps.dataRoot = dataDirectory();
     deps.procRoot = d.procRoot;
-    deps.run = [daemon](const std::string &program, const std::vector<std::string> &arguments) {
-        ChildOptions options;
-        options.arguments.push_back(program);
-        options.arguments.insert(options.arguments.end(), arguments.begin(), arguments.end());
-        options.timeout = std::chrono::milliseconds(12000);
-        options.maximumOutputBytes = 16 * 1024;
-        return daemon->children.run(options).succeeded();
+    deps.run = [run](const std::string &program, const std::vector<std::string> &arguments) {
+        return run(program, arguments, std::chrono::milliseconds(12000));
     };
-    deps.bindStubs = [daemon](const cleantv::service::BackgroundServiceInfo &info,
-                              const std::string &id) {
+    deps.bindStubs = [daemon, run](const cleantv::service::BackgroundServiceInfo &info,
+                                   const std::string &) {
+        cleantv::service::BackgroundServiceRoots roots;
+        roots.systemRoot = daemon->systemRoot;
+        roots.dataRoot = dataDirectory();
+        roots.procRoot = daemon->procRoot;
         std::string error;
-        return daemon->frontDoor && daemon->frontDoor->setServiceStubs(info, id, true, error);
+        return cleantv::service::setBackgroundServiceStubs(info, true, roots, run, error);
     };
     deps.terminate = [](int pid) { (void)kill(pid, SIGTERM); };
     deps.later = [daemon](std::chrono::milliseconds delay, std::function<void()> task) {
@@ -933,7 +904,7 @@ void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
         d.loop, d.luna, cleantv::state::MappingOptions(), &d.logger));
     if (mqttEnabled)
         setUpMqtt(d);
-    d.remoteBattery.reset(new RemoteBattery(d.loop, d.luna, dataDirectory(), d.systemRoot,
+    d.remoteBattery.reset(new RemoteBattery(d.loop, d.luna, runtimeDirectory(), d.systemRoot,
                                             &d.logger));
     watchStateChanges(d);
     createFrontDoor(d);

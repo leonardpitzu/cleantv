@@ -119,7 +119,7 @@ MqttControlCommand routeMqttControlTopic(const std::string &topic,
         controlValue = Json();
         result.refreshTelemetry = true;
     } else {
-        // The legacy handler forwarded other command suffixes to /api/control.
+        // Any other command suffix goes to /api/control as it is.
         result.refreshTelemetry = true;
     }
 

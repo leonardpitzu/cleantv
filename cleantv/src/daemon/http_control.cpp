@@ -1,7 +1,6 @@
 // /api/control and the MQTT commands: one method per action, found by name.
 #include "daemon/http_frontdoor.hpp"
 #include "core/files.hpp"
-#include "core/js_values.hpp"
 #include "core/text.hpp"
 #include "daemon/adblock_manager.hpp"
 #include "daemon/logger.hpp"
@@ -486,9 +485,9 @@ void ControlActions::readPlayState(std::string &playState, std::string &playerTy
             const Json pipes = acb.response["acbs"];
             const Json returnValue = acb.response["returnValue"];
             if (pipes.isArray() && (!returnValue.isBoolean() || returnValue.boolean())) {
-                if (javascriptTruthy(pipes[0]["playStateNow"])) {
-                    playState = javascriptString(pipes[0]["playStateNow"]);
-                    playerType = javascriptString(pipes[0]["playerType"]);
+                if (hasText(pipes[0]["playStateNow"])) {
+                    playState = pipes[0]["playStateNow"].string();
+                    playerType = scalarText(pipes[0]["playerType"]);
                 }
                 return;
             }
@@ -503,9 +502,9 @@ void ControlActions::readPlayState(std::string &playState, std::string &playerTy
     const Json returnValue = media.response["returnValue"];
     if (!apps.isArray() || (returnValue.isBoolean() && !returnValue.boolean())) return;
     for (const Json &app : apps.items())
-        if (javascriptTruthy(app["playState"])) {
-            playState = javascriptString(app["playState"]);
-            playerType = javascriptString(app["type"]);
+        if (hasText(app["playState"])) {
+            playState = app["playState"].string();
+            playerType = scalarText(app["type"]);
             return;
         }
 }
@@ -658,8 +657,9 @@ Json ControlActions::powerTimer() {
         ok = write(settings);
     } else {
         const Json channel = now["onTimerChannel"];
-        const bool channelSelected = javascriptTruthy(channel) &&
-            !(channel.isString() && channel.string() == "noChannel");
+        // A channel the TV gives as an object counts as one chosen.
+        const bool channelSelected = channel.valid() &&
+            !(channel.isString() && (channel.string().empty() || channel.string() == "noChannel"));
         LunaReply home;
         if (timer.timer == "on" && now["onTimerAppId"].string() == "com.webos.app.livetv" &&
             !channelSelected &&
@@ -709,8 +709,8 @@ Json ControlActions::soundOutput() {
     const bool ok = write(target) || (!alias.empty() && write(alias));
     if (ok) {
         // The answer waits up to 4 s for the new route, so a read right after it
-        // sees the change. A TV that never reports it still counts as done: the
-        // legacy route reports success once the setting is accepted.
+        // sees the change. A TV that never reports it still counts as done once the
+        // setting is accepted.
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
         std::string now;
         while (!(soundRoute(now) && now != before) &&
@@ -725,7 +725,7 @@ Json ControlActions::consent() {
     const Json enabled = value_["enabled"];
     std::lock_guard<std::mutex> lock(door_.systemSettingsControlMutex_);
     return door_.applyConsentChange(
-        javascriptTruthy(key) ? javascriptString(key) : std::string(),
+        key.isString() ? key.string() : std::string(),
         (enabled.isBoolean() && enabled.boolean()) ||
             (enabled.isString() && enabled.string() == "true"));
 }
@@ -749,15 +749,9 @@ Json ControlActions::acr() {
                                }));
         LunaReply reply;
         livePlusWritten = door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reply) &&
-                          javascriptTruthy(reply.response["returnValue"]);
+                          isTrue(reply.response["returnValue"]);
     }
-    // The consent keys the ACR binary names; the newer one is not on every TV.
-    const std::string acrText =
-        readText(rooted(door_.systemRoot_, "/usr/sbin/acr2"), 64 * 1024 * 1024);
-    std::vector<std::string> consentKeys;
-    for (const char *candidate : {"acrAllowed", "acrOnAllowed"})
-        if (contains(acrText, candidate)) consentKeys.push_back(candidate);
-    if (consentKeys.empty()) consentKeys.push_back("acrAllowed");
+    const std::vector<std::string> consentKeys = service::acrConsentKeys(door_.systemRoot_);
     bool flagSucceeded = false;
     unsigned alsoChanged = 0;
     for (const std::string &key : consentKeys) {
@@ -803,7 +797,7 @@ Json ControlActions::lgAds() {
                                                  {"settings", settings}}));
             LunaReply reply;
             if (door_.commandPolicy_->submitAndWait(spec, door_.controlPolicy(), reply) &&
-                javascriptTruthy(reply.response["returnValue"]))
+                isTrue(reply.response["returnValue"]))
                 written += static_cast<unsigned>(settings.keys().size());
             else
                 failed = true;
@@ -857,11 +851,12 @@ Json ControlActions::limitAdTracking() {
     if (service::privacyServiceWouldStart(door_.systemRoot_, door_.procRoot_,
                                           "com.webos.service.admanager")) {
         Json verified;
-        if (readLimitTracking(verified)) now = lower(javascriptString(verified["lmt"])) == "on";
+        if (readLimitTracking(verified)) now = verified["lmt"].isString() && lower(verified["lmt"].string()) == "on";
     } else {
         LunaReply adManager;
         if (callAndWait(luna(), "com.webos.service.admanager/getAdid", Json::object(), adManager))
-            now = lower(javascriptString(adManager.response["LMT"])) == "on";
+            now = adManager.response["LMT"].isString() &&
+                  lower(adManager.response["LMT"].string()) == "on";
     }
     lock.unlock();
     door_.invalidatePrivacyCache();
@@ -895,7 +890,7 @@ Json ControlActions::resetAdId() {
         if (!callAndWait(luna(), "com.webos.service.admanager/getAdid", Json::object(), reply))
             return std::string();
         const Json id = reply.response["IFA"];
-        return javascriptTruthy(id) ? javascriptString(id) : std::string();
+        return id.isString() ? id.string() : std::string();
     };
     const std::string before = readAdId();
     const CommandPolicySpec spec("control.reset-ad-id", "com.webos.service.admanager/resetIFA",
@@ -930,7 +925,7 @@ Json ControlActions::hostsTableAnswer(const CommandDecision &decision, const Lun
 Json ControlActions::adBlock() {
     if (!door_.adBlockManager_) return failure("native ad-block service is unavailable");
     AdBlockManager &manager = *door_.adBlockManager_;
-    std::string requested = value_.valid() ? lower(javascriptString(value_)) : std::string();
+    std::string requested = value_.isString() ? lower(value_.string()) : std::string();
     const CommandPolicySpec spec("control.adblock", "native/hosts-table/apply", "hosts-table",
                                  milliseconds(3000));
     Json result;

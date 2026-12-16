@@ -37,15 +37,6 @@
       "notes": "The native projection reads consent flags and firmware agreement mappings, avoids starting on-demand ACR and ad-manager services, includes the ad-block state, and caches the projection for 20 seconds."
     },
     {
-      "paths": ["/api/adblock/export"],
-      "methods": ["non-POST"],
-      "auth": "loopback",
-      "csrf": "not applicable",
-      "bodyLimit": {"max": 0, "unit": "bytes"},
-      "owner": "native",
-      "notes": "A download of the names the ad blocker blocks, as hosts, Pi-hole or AdGuard lines (format) at the ads or full tier (tier, the current level when left out). Other methods get 405."
-    },
-    {
       "paths": ["/api/services"],
       "methods": ["GET", "HEAD"],
       "auth": "loopback",

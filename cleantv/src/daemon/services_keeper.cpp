@@ -1,18 +1,7 @@
 #include "daemon/services_keeper.hpp"
-#include "core/files.hpp"
-#include <algorithm>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace cleantv {
 namespace daemon {
-namespace {
-
-// Ids an earlier release switched off that this one has no use for.
-const char *const kRetired[] = {"tvdataexchanger", "alwaysready"};
-
-} // namespace
-
 ServicesKeeper::ServicesKeeper(ServicesKeeperDeps deps) : deps_(std::move(deps)) {}
 
 bool ServicesKeeper::infoFor(const std::string &id, service::BackgroundServiceInfo &info) const {
@@ -27,36 +16,15 @@ std::vector<std::string> ServicesKeeper::start() {
         if (deps_.log) deps_.log("services: " + error);
         return {};
     }
-    bool retired = false;
-    for (const char *id : kRetired)
-        retired = retired || std::find(list.begin(), list.end(), id) != list.end();
-    if (retired && !service::setBackgroundServiceDisabled(deps_.dataRoot, kRetired[0], false, list, &error) &&
-        deps_.log)
-        deps_.log("services: could not retire old entries: " + error);
-    (void)unlink(rooted(deps_.systemRoot, "/var/lib/webosbrew/init.d/20-services.sh").c_str());
     if (!service::syncBackgroundServiceBootScript(deps_.systemRoot, deps_.dataRoot, list, &error) &&
         deps_.log)
         deps_.log("services: could not write the boot hook: " + error);
 
-    const std::string systemctl = service::backgroundSystemctlExecutable(deps_.systemRoot);
-    if (systemctl.empty()) return list;
-    const std::string transient = rooted(deps_.systemRoot, "/run/systemd/transient");
-    (void)mkdir(transient.c_str(), 0755);
-    // A mask an earlier version left on a retired unit.
-    std::vector<std::string> unmasked;
-    for (const char *id : kRetired)
-        if (unlink((transient + "/" + id + ".service").c_str()) == 0)
-            unmasked.push_back(std::string(id) + ".service");
+    if (service::backgroundSystemctlExecutable(deps_.systemRoot).empty()) return list;
     // The boot hook binds the stubs; this covers a TV the hook has not run on yet.
     for (const std::string &id : list) {
         service::BackgroundServiceInfo info;
         if (infoFor(id, info) && deps_.bindStubs) (void)deps_.bindStubs(info, id);
-    }
-    if (!unmasked.empty() && deps_.run) {
-        (void)deps_.run(systemctl, {"daemon-reload"});
-        std::vector<std::string> arguments = {"start"};
-        arguments.insert(arguments.end(), unmasked.begin(), unmasked.end());
-        (void)deps_.run(systemctl, arguments);
     }
     return list;
 }

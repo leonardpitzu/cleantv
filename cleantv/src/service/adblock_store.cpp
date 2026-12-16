@@ -1,7 +1,6 @@
 #include "service/adblock_store.hpp"
 #include "core/text.hpp"
 #include "core/files.hpp"
-#include "core/js_values.hpp"
 #include "domain/say.hpp"
 #include <algorithm>
 #include <cerrno>
@@ -26,13 +25,10 @@ namespace service {
 namespace {
 const char *const kTableMarker =
     "# LG Ad & Telemetry Blackhole (lg-webos-dashboard)";
-const char *const kLegacyTableMarker =
-    "# LG Ad & Telemetry Blackhole (lg-webos-mqtt)";
 const char *const kCustomFilename = "adblock_custom.json";
 const char *const kEnabledFilename = "adblock_enabled";
 const char *const kTableFilename = "adblock_hosts";
 // The switch of "Answer device scans on the TV", which 0.124.0 and earlier had.
-const char *const kLegacyLocalLookupsFilename = "local_lookups";
 const char *const kUpdatesFlagPath = "/var/luna/preferences/webosbrew_block_updates";
 const char *const kHostsPath = "/etc/hosts";
 const char *const kAirplayKeyFlagPath = "/tmp/mfi_key_requested";
@@ -97,43 +93,14 @@ bool defaultUnmount(const std::string &target) {
 #endif
 }
 
+// The uploaded list's name, as the TV app shows it: no control characters, and
+// at most 120 characters.
 std::string cleanFilename(const Json &value) {
-    const std::string input = javascriptTruthy(value) ? javascriptString(value) : "";
-    std::string output;
-    size_t units = 0;
-    for (size_t offset = 0; offset < input.size();) {
-        const unsigned char first = static_cast<unsigned char>(input[offset]);
-        size_t bytes = first < 0x80 ? 1 : (first & 0xe0) == 0xc0 ? 2
-                            : (first & 0xf0) == 0xe0 ? 3
-                            : (first & 0xf8) == 0xf0 ? 4 : 1;
-        if (offset + bytes > input.size())
-            bytes = 1;
-        bool control = bytes == 1 && first < 0x20;
-        unsigned codepoint = first;
-        if (bytes == 2 && offset + 1 < input.size())
-            codepoint = ((first & 0x1f) << 6) |
-                (static_cast<unsigned char>(input[offset + 1]) & 0x3f);
-        else if (bytes == 3 && offset + 2 < input.size())
-            codepoint = ((first & 0x0f) << 12) |
-                ((static_cast<unsigned char>(input[offset + 1]) & 0x3f) << 6) |
-                (static_cast<unsigned char>(input[offset + 2]) & 0x3f);
-        else if (bytes == 4 && offset + 3 < input.size())
-            codepoint = ((first & 0x07) << 18) |
-                ((static_cast<unsigned char>(input[offset + 1]) & 0x3f) << 12) |
-                ((static_cast<unsigned char>(input[offset + 2]) & 0x3f) << 6) |
-                (static_cast<unsigned char>(input[offset + 3]) & 0x3f);
-        if (codepoint < 0x20)
-            control = true;
-        const size_t needed = codepoint > 0xffff ? 2 : 1;
-        if (!control && units + needed <= 120) {
-            output.append(input, offset, bytes);
-            units += needed;
-        }
-        offset += bytes;
-        if (units >= 120)
-            break;
-    }
-    return output;
+    std::string name = value.isString() ? value.string() : std::string();
+    name.erase(std::remove_if(name.begin(), name.end(), [](char c) {
+                   return static_cast<unsigned char>(c) < 0x20 || c == 0x7f;
+               }), name.end());
+    return firstCharacters(name, 120);
 }
 
 Json failure(const std::string &message) {
@@ -178,8 +145,7 @@ bool AdBlockStore::tvUpdatesBlocked() const {
 
 bool AdBlockStore::tableMounted() const {
     const std::string hosts = readText(rootedSystemPath(kHostsPath));
-    return hosts.find(kTableMarker) != std::string::npos ||
-        hosts.find(kLegacyTableMarker) != std::string::npos;
+    return hosts.find(kTableMarker) != std::string::npos;
 }
 
 bool AdBlockStore::waitsForSdp() const {
@@ -340,16 +306,6 @@ Json AdBlockStore::privacyState(bool sdpGraceActive) const {
     return result;
 }
 
-std::string AdBlockStore::exportList(const std::string &format, const std::string &tier) const {
-    const std::string current = mode();
-    const std::string level = tier == "ads" || tier == "full" ? tier
-                              : current == "off" ? "ads" : current;
-    const AdBlockCustomList custom = customHosts();
-    return adBlockExport(format, adBlockExportNames(level, country(), serverHost(),
-                                                    custom.names.empty() ? nullptr : &custom,
-                                                    tvUpdatesBlocked()));
-}
-
 std::vector<std::string> AdBlockStore::currentForeignHostsLines() const {
     return adBlockForeignHostsLines(
         readText(rootedSystemPath(kHostsPath)),
@@ -365,7 +321,12 @@ bool AdBlockStore::writeHostsTable(const std::string &currentMode,
     const std::string contents = adBlockHostsTable(
         currentMode, country(), serverHost(), sdpGraceActive,
         tvUpdatesBlocked(), custom, foreign);
-    return writeInPlace(dataPath(kTableFilename), contents, error);
+    // Rebuilt at every start and clock change; the file is in flash, so an
+    // unchanged table is left alone.
+    const std::string path = dataPath(kTableFilename);
+    if (::access(path.c_str(), F_OK) == 0 && readText(path) == contents)
+        return true;
+    return writeInPlace(path, contents, error);
 }
 
 bool AdBlockStore::applyHostsTable(bool sdpGraceActive, std::string *error) const {
@@ -428,13 +389,6 @@ bool AdBlockStore::applyHostsTable(bool sdpGraceActive, std::string *error) cons
 
 bool AdBlockStore::restoreAtBoot(bool sdpGraceActive, std::string *error) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    // An earlier release's "Answer device scans on the TV" may have left its file, and a
-    // table with its lines in it that is still mounted when the daemon is updated without a
-    // reboot: the file goes, and the table is rebuilt, or taken down if nothing else wants it.
-    const bool hadLegacyLookups =
-        ::unlink(dataPath(kLegacyLocalLookupsFilename).c_str()) == 0;
-    if (hadLegacyLookups && tableMounted())
-        return applyHostsTable(sdpGraceActive, error);
     if (mode() == "off" && !tvUpdatesBlocked())
         return true;
     if (!writeHostsTable(mode(), sdpGraceActive, currentForeignHostsLines(), error)) {
@@ -522,7 +476,7 @@ Json AdBlockStore::setCustomHosts(const Json &options, bool sdpGraceActive) cons
         result.set("skipped", Json::numeric(static_cast<double>(skipped)));
         return result;
     };
-    if (javascriptTruthy(options["clear"])) {
+    if (isTrue(options["clear"])) {
         if (::unlink(dataPath(kCustomFilename).c_str()) != 0 && errno != ENOENT)
             return respond(false, "could not save your hosts list: " +
                                   std::string(std::strerror(errno)));

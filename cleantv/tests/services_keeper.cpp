@@ -1,6 +1,5 @@
-// What the legacy server's services module does besides the toggle route: init (retire old
-// ids, drop the old init script, rewrite the boot hook, unmask, bind stubs) and
-// enforce (stop a switched-off service found running).
+// What the services keeper does besides the toggle route: init (rewrite the boot
+// hook, bind stubs) and enforce (stop a switched-off service found running).
 #include "core/json.hpp"
 #include "daemon/services_keeper.hpp"
 #include <cstdio>
@@ -85,7 +84,7 @@ std::string newRoot() {
     char pattern[] = "/tmp/cleantv-keeper-XXXXXX";
     const std::string root = mkdtemp(pattern);
     makeDirectories(root, {"/data", "/proc", "/bin", "/sbin", "/lib/systemd/system",
-                           "/run/systemd/transient", "/var/lib/webosbrew/init.d", "/etc/init"});
+                           "/var/lib/webosbrew/init.d", "/etc/init"});
     return root;
 }
 void removeTree(const std::string &root) {
@@ -95,34 +94,22 @@ void removeTree(const std::string &root) {
 } // namespace
 
 int main() {
-    // init: retired ids go, the old script goes, the hook is rewritten, the
-    // masks an earlier version left are lifted, the stubs are bound.
+    // init: the hook is rewritten and the stubs are bound.
     {
         const std::string root = newRoot();
         touch(root + "/bin/systemctl");
         touch(root + "/lib/systemd/system/uploadd.service");
-        touch(root + "/data/disabled_services.json", "[\"alwaysready\",\"uploadd\",\"uploadd\"]");
-        touch(root + "/var/lib/webosbrew/init.d/20-services.sh");
-        touch(root + "/run/systemd/transient/tvdataexchanger.service");
-        touch(root + "/run/systemd/transient/alwaysready.service");
+        touch(root + "/data/disabled_services.json", "[\"uploadd\",\"uploadd\"]");
         Recorder seen;
         ServicesKeeper keeper(depsFor(root, seen));
         const std::vector<std::string> list = keeper.start();
-        check(list.size() == 1 && list[0] == "uploadd", "the retired id is dropped and a repeat counted once");
-        check(slurp(root + "/data/disabled_services.json").find("alwaysready") == std::string::npos,
-              "the list file is written without it");
-        check(!exists(root + "/var/lib/webosbrew/init.d/20-services.sh"), "the old init script is removed");
+        check(list.size() == 1 && list[0] == "uploadd", "a repeat is counted once");
         check(exists(root + "/var/lib/webosbrew/init.d/20-cleantv-services"), "the boot hook is written");
-        check(!exists(root + "/run/systemd/transient/alwaysready.service") &&
-                  !exists(root + "/run/systemd/transient/tvdataexchanger.service"),
-              "the masks on the retired units are lifted");
         check(seen.bound.size() == 1 && seen.bound[0] == "uploadd:uploadd", "the stubs of what is off are bound");
-        check(seen.runs.size() == 2 && seen.runs[0] == "/bin/systemctl daemon-reload" &&
-                  seen.runs[1] == "/bin/systemctl start tvdataexchanger.service alwaysready.service",
-              "a lifted mask takes a reload and a start");
+        check(seen.runs.empty(), "nothing is run at start");
         removeTree(root);
     }
-    // Nothing retired and nothing masked: no reload, and a list of none removes the hook.
+    // A list of none removes the hook.
     {
         const std::string root = newRoot();
         touch(root + "/bin/systemctl");
@@ -142,7 +129,7 @@ int main() {
         Recorder seen;
         ServicesKeeper keeper(depsFor(root, seen));
         check(keeper.start().size() == 1, "the list is returned");
-        check(seen.bound.empty() && seen.runs.empty(), "no stub without systemctl, as in services.js");
+        check(seen.bound.empty() && seen.runs.empty(), "no stub without systemctl");
         check(exists(root + "/var/lib/webosbrew/init.d/20-cleantv-services"), "the hook is written");
         removeTree(root);
     }

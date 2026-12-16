@@ -79,13 +79,8 @@ class RuntimeTests(unittest.TestCase):
                 package.stage(str(app), "9.1.0", build)
             self.assertFalse(app.exists(), "Missing runtime must fail before web payload staging")
             binary = elf()
-            (build / "cleantv-service").write_bytes(binary)
-            with self.assertRaises(ValueError):
-                package.stage(str(app), "9.1.0", build)
-            self.assertFalse(app.exists(), "A worker without its daemon must fail before web payload staging")
             (build / "cleantv-daemon").write_bytes(binary)
             package.stage(str(app), "9.1.0", build)
-            self.assertEqual((app / "payload/cleantv/native/cleantv-service").read_bytes(), binary)
             self.assertEqual((app / "payload/cleantv/native/cleantv-daemon").read_bytes(), binary)
             self.assertTrue((app / "payload/cleantv/native/runtime.json").is_file())
             # The launcher: version and payload filled in, the app's id and icons.
@@ -107,7 +102,7 @@ class RuntimeTests(unittest.TestCase):
                                      "invalid.invalid", "--native-build=" + str(root / "missing")],
                                     capture_output=True, text=True, timeout=10)
             self.assertNotEqual(deploy.returncode, 0)
-            self.assertIn("Build cleantv-service and cleantv-daemon first", deploy.stderr)
+            self.assertIn("Build cleantv-daemon first", deploy.stderr)
 
     def test_deploy_probe_asks_nc_before_bash(self):
         # On macOS, bash's own /dev/tcp open fails now and then with "No route to
@@ -235,7 +230,6 @@ class RuntimeTests(unittest.TestCase):
             libraries.mkdir(parents=True)
             (build / "cleantv-daemon").write_bytes(elf(
                 libraries=("libc.so.6", "libcurl.so.4"), runpath="$ORIGIN"))
-            (build / "cleantv-service").write_bytes(elf())
             curlLibrary = elf(
                 libraries=("libssl.so.3", "libcrypto.so.3", "libc.so.6"),
                 shared=True, soname="libcurl.so.4")
@@ -345,27 +339,23 @@ class RuntimeTests(unittest.TestCase):
             build = root / "build"
             build.mkdir()
             binary = elf(glibc="2.17")
-            (build / "cleantv-service").write_bytes(binary)
             (build / "cleantv-daemon").write_bytes(binary)
             output = root / "payload/native"
             manifest = runtime.stage(build, output)
             self.assertEqual(manifest["abi"]["architecture"], "arm")
             self.assertEqual(manifest["abi"]["binaries"]["cleantv-daemon"]["architecture"], "arm")
-            service = next(item for item in manifest["files"] if item["path"] == "cleantv-service")
-            self.assertEqual(service["sha256"], hashlib.sha256(binary).hexdigest())
-            self.assertEqual(stat.S_IMODE((output / "cleantv-service").stat().st_mode), 0o755)
+            daemon = next(item for item in manifest["files"] if item["path"] == "cleantv-daemon")
+            self.assertEqual(daemon["sha256"], hashlib.sha256(binary).hexdigest())
             self.assertEqual(stat.S_IMODE((output / "cleantv-daemon").stat().st_mode), 0o755)
             for name in ("one.tar.gz", "two.tar.gz"):
                 runtime.archive_runtime(output, root / name)
             self.assertEqual((root / "one.tar.gz").read_bytes(), (root / "two.tar.gz").read_bytes())
             with tarfile.open(root / "one.tar.gz") as archive:
-                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/cleantv-daemon", "native/cleantv-service", "native/runtime.json"])
-                self.assertEqual(archive.getmember("native/cleantv-service").mode, 0o755)
+                self.assertEqual(sorted(archive.getnames()), ["native/LICENSE-civetweb.txt", "native/LICENSE-json-c.txt", "native/cleantv-daemon", "native/runtime.json"])
                 self.assertEqual(archive.getmember("native/cleantv-daemon").mode, 0o755)
-            (build / "cleantv-service").write_bytes(b"invalid replacement")
+            (build / "cleantv-daemon").write_bytes(b"invalid replacement")
             with self.assertRaises(ValueError):
                 runtime.stage(build, output)
-            self.assertEqual((output / "cleantv-service").read_bytes(), binary)
             self.assertEqual((output / "cleantv-daemon").read_bytes(), binary)
 
 
@@ -405,13 +395,12 @@ class InstallerTests(unittest.TestCase):
                  '  *) echo "$1" >> "$here/commands" ;;\n'
                  'esac\n', 0o755)
         self.put(self.source / "50-cleantv.sh", "#!/bin/sh\n", 0o755)
-        self.put(self.source / "native/cleantv-service", "new runtime", 0o666)
         self.put(self.source / "native/cleantv-daemon", "new daemon", 0o666)
         self.put(self.source / "native/LICENSE-json-c.txt", "notice", 0o666)
         self.put(self.source / "native/LICENSE-civetweb.txt", "civetweb notice", 0o666)
         self.put(self.source / "native/LICENSE-curl.txt", "curl notice", 0o666)
         self.put(self.source / "native/libcurl.so.4", "curl runtime", 0o666)
-        runtime_files = ["cleantv-daemon", "cleantv-service", "LICENSE-json-c.txt",
+        runtime_files = ["cleantv-daemon", "LICENSE-json-c.txt",
                          "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4"]
         manifest = json.dumps({"protocol": 1,
                                "files": [{"path": name} for name in runtime_files]}, indent=2)
@@ -448,8 +437,14 @@ class InstallerTests(unittest.TestCase):
         self.put(self.install / "cleantvctl", (self.source / "cleantvctl").read_text(), 0o755)
         self.put(self.install / "config.json", '{"port":8181,"token":"test-token"}\n', 0o600)
         self.put(self.install / "home.json", '{"profile":"kept"}\n')
+        # The worker 1.5.0 shipped beside the daemon.
         self.put(self.install / "native/cleantv-service", "previous runtime", 0o755)
         self.put(self.install / "native/cleantv-daemon", "previous daemon", 0o755)
+        # What 1.5.0 kept in flash that now lives in RAM or nowhere.
+        self.put(self.install / "cleantv.log", "previous log\n")
+        self.put(self.install / "discovery.json", "{}\n")
+        self.put(self.install / "config.json.last-good", "{}\n")
+        self.put(self.root / "cleantv-boot.log", "previous boot log\n")
 
     def run_script(self, *arguments):
         result = subprocess.run(["sh", str(self.script), *arguments], capture_output=True, text=True, check=True,
@@ -462,9 +457,6 @@ class InstallerTests(unittest.TestCase):
         return answer
 
     def assert_runtime(self):
-        binary = self.install / "native/cleantv-service"
-        self.assertEqual(binary.read_text(), "new runtime")
-        self.assertEqual(stat.S_IMODE(binary.stat().st_mode), 0o755)
         daemon = self.install / "native/cleantv-daemon"
         self.assertEqual(daemon.read_text(), "new daemon")
         self.assertEqual(stat.S_IMODE(daemon.stat().st_mode), 0o755)
@@ -502,6 +494,10 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_install()["action"], "upgraded")
         self.assert_runtime()
         self.assertEqual(before, [(self.install / name).read_bytes() for name in ("config.json", "home.json")])
+        self.assertFalse((self.install / "native/cleantv-service").exists(), "the old worker is removed")
+        for leftover in (self.install / "cleantv.log", self.install / "discovery.json",
+                         self.install / "config.json.last-good", self.root / "cleantv-boot.log"):
+            self.assertFalse(leftover.exists(), str(leftover) + " is removed from flash")
 
     def test_upgrade_is_reported_once_the_new_server_is_up_and_keeps_no_copy(self):
         self.existing("9.0.0")
@@ -590,10 +586,10 @@ class InstallerTests(unittest.TestCase):
         self.existing("9.0.0")
         self.put(self.source / "native/cleantv-daemon", "broken daemon", 0o666)
         installed = {name: (self.install / name).stat().st_ino
-                     for name in ("native/cleantv-daemon", "native/cleantv-service", "VERSION", "config.json")}
+                     for name in ("native/cleantv-daemon", "VERSION", "config.json")}
         self.assertFalse(self.run_script()[0]["ok"])
         previous = self.install / ".previous"
-        for name in ("native/cleantv-daemon", "native/cleantv-service", "VERSION"):
+        for name in ("native/cleantv-daemon", "VERSION"):
             self.assertEqual((previous / name).stat().st_ino, installed[name], name)
         # Data is not among the files kept.
         self.assertFalse((previous / "config.json").exists())
@@ -743,7 +739,7 @@ class InstallerTests(unittest.TestCase):
     def test_incomplete_runtime_does_not_touch_existing_install(self):
         self.existing("9.0.0")
         before = (self.install / "VERSION").read_bytes()
-        for missing in ("runtime.json", "cleantv-service", "cleantv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4"):
+        for missing in ("runtime.json", "cleantv-daemon", "LICENSE-json-c.txt", "LICENSE-civetweb.txt", "LICENSE-curl.txt", "libcurl.so.4"):
             with self.subTest(missing=missing):
                 source = self.source / "native" / missing
                 content = source.read_bytes()

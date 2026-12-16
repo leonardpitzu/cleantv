@@ -15,7 +15,8 @@ struct PowerTimerChange {
     bool disable = false;
 };
 
-// Matches the legacy controls.js parseInt(value, 10) fallback and clamp.
+// A number or numeric text, cut to a whole number and clamped; anything else is
+// volume 10 or a step of 1.
 int controlVolumeTarget(const Json &value);
 int controlVolumeStep(const Json &value);
 bool controlMuteTarget(const Json &value);
@@ -25,20 +26,18 @@ bool controlMuteTarget(const Json &value);
 // the reported state differs from the target.
 enum class MuteRoute { SetMuted, AlreadySet, RemoteKey };
 MuteRoute controlMuteRoute(const Json &volumeStatus, bool target);
-// Matches the legacy notification toast's String(value || 'hello') and
-// 120 UTF-16-code-unit limit while keeping UTF-8 code points intact.
+// The text, or "hello" when there is none, cut to 120 characters.
 std::string controlToastMessage(const Json &value);
 // Returns the network-input key code for a recognized RCU navigation key, or
 // zero for an unknown one.
 int controlRemoteKeyCode(const Json &value);
-// True only for the legacy special Home action, which launches the Home app
+// True only for the Home action, which launches the Home app
 // and falls back to the webOS 3–5 Home ribbon key when the app is unavailable.
 bool controlRemoteHome(const Json &value);
-// Returns a legacy media key code, resolving play/pause from the current media
+// Returns a media key code, resolving play/pause from the current media
 // state. Unknown names return zero. Matching is intentionally case-sensitive.
 int controlMediaKeyCode(const Json &value, const std::string &playState = std::string(),
                         const std::string &playerType = std::string());
-// Match the legacy String(value || '').trim() handling for picture controls.
 std::string controlPictureModeTarget(const Json &value);
 bool controlEnergySavingTarget(const Json &value, std::string &target);
 bool controlBacklightTarget(const Json &value, int &target);

@@ -23,10 +23,10 @@ struct ServicesKeeperDeps {
     std::function<void(const std::string &message)> log;
 };
 
-// What legacy lib/services.js does besides the toggle route: at start it
-// retires old ids, drops the old init script, rewrites the boot hook and binds
-// the stubs of the services switched off, and every few minutes it stops one
-// that came back (the service hub launches some on demand, outside their unit).
+// Keeps the services switched off down, besides the toggle route: at start it
+// rewrites the boot hook and binds the stubs of the services switched off, and
+// every few minutes it stops one that came back (the service hub launches some
+// on demand, outside their unit).
 class ServicesKeeper {
   public:
     explicit ServicesKeeper(ServicesKeeperDeps deps);

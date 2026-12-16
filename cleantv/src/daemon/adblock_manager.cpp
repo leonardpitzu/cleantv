@@ -1,6 +1,5 @@
 #include "daemon/adblock_manager.hpp"
 #include "core/text.hpp"
-#include "core/js_values.hpp"
 #include "daemon/logger.hpp"
 #include "daemon/luna.hpp"
 #include <algorithm>
@@ -38,12 +37,8 @@ bool timeIsSdpSource(const Json &response) {
     const char *keys[] = {"systemTimeSource", "source", "timeSource"};
     for (const char *key : keys) {
         const Json value = response[key];
-        if (!javascriptTruthy(value))
-            continue;
-        if (!value.isString())
-            return false;
-        std::string source = lower(value.string());
-        return source == "sdp";
+        if (hasText(value))
+            return lower(value.string()) == "sdp";
     }
     return false;
 }

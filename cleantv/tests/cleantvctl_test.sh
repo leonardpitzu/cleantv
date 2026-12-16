@@ -62,7 +62,7 @@ done
 EOF
 chmod 755 "$DAEMON"
 
-export CLEANTV_DAEMON=$DAEMON CLEANTV_SERVICE=$DIR/no-service CLEANTV_LOG=$DIR/cleantv.log
+export CLEANTV_DAEMON=$DAEMON CLEANTV_LOG=$DIR/cleantv.log
 export CLEANTV_PIDFILE=$DIR/cleantv.pid CLEANTV_WATCHPID=$DIR/cleantvwatch.pid CLEANTV_BEAT=$DIR/cleantv.beat
 export CLEANTV_RESTARTS=$DIR/cleantv.restarts CLEANTV_CONFIG=$DIR/config.json CLEANTV_ASSETS=$DIR/assets
 export CLEANTV_NATIVE_ENV=$DIR/native.env
@@ -80,34 +80,6 @@ printf 'CLEANTV_PROBE=yes\n' > "$CLEANTV_NATIVE_ENV"
 
 ctl() { sh "$CTL" "$@"; }
 
-# --- the native stuck-child scan, and the shell scan without the service
-SERVICE_STUB=$DIR/service
-cat > "$SERVICE_STUB" <<'EOF'
-#!/bin/sh
-echo "$@" >> "$SERVICE_CALLS"
-[ "$SERVICE_FAIL" = 1 ] && { echo "native scan error"; exit 1; }
-echo "child 4322 stuck before exec (syscall 202 at 0x1000 in libc.so+0x10) - killed it"
-EOF
-chmod 755 "$SERVICE_STUB"
-FUNC=$(sed -n '/^free_stuck_children() {/,/^}/p' "$CTL")
-run_free() { # service path, fail flag
-  rm -f "$DIR/service.calls" "$DIR/free.restarts" "$DIR/fallback"
-  SERVICE_CALLS=$DIR/service.calls SERVICE_FAIL=$2 SERVICE=$1 RESTARTS=$DIR/free.restarts \
-    PROC_ROOT=/fixture/proc STUCK_SETTLE_MS=17 sh -c \
-    "free_stuck_children_compat() { echo fallback >> '$DIR/fallback'; }
-$FUNC
-free_stuck_children 4321" >/dev/null 2>&1
-}
-run_free "$SERVICE_STUB" 0
-grep -q -- 'reap-stuck-children --pid 4321 --proc-root /fixture/proc --settle-ms 17' "$DIR/service.calls" &&
-  grep -q 'child 4322 stuck before exec' "$DIR/free.restarts" && [ ! -e "$DIR/fallback" ] ||
-  fail "the native stuck-child result was not logged"
-run_free "$SERVICE_STUB" 1
-grep -q 'native stuck-child scan failed' "$DIR/free.restarts" && [ ! -e "$DIR/fallback" ] ||
-  fail "a failed native scan was replayed through the shell detector"
-run_free "$DIR/no-service" 0
-[ -e "$DIR/fallback" ] || fail "the shell detector was lost when the service is absent"
-ok "the native stuck-child reaper is used, with the shell scan when the service is absent"
 rm -f "$CALLS"
 
 # --- start: the daemon, once, from /, with native.env

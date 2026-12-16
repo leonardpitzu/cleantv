@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/json.hpp"
+#include <chrono>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -53,6 +55,28 @@ Json backgroundServicesStatus(const std::string &systemRoot,
                               const std::string &procRoot,
                               const std::string &dataRoot,
                               const std::map<std::string, bool> &managerRunning);
+
+struct BackgroundServiceRoots {
+    std::string systemRoot = "/";
+    std::string dataRoot;
+    std::string procRoot = "/proc";
+};
+// Runs a program to its end within the timeout; true when it exited 0.
+using BackgroundServiceRunner = std::function<bool(
+    const std::string &program, const std::vector<std::string> &arguments,
+    std::chrono::milliseconds timeout)>;
+
+// Binds the stub over a switched-off service's programs, and its jail's copy
+// where it has one, or removes it.
+bool setBackgroundServiceStubs(const BackgroundServiceInfo &info, bool stubbed,
+                               const BackgroundServiceRoots &roots,
+                               const BackgroundServiceRunner &run, std::string &error);
+// Switches a service off or on: records it, rewrites the boot hook, binds or
+// removes the stubs and stops or starts it. result gets ok, id, disabled and running.
+bool applyBackgroundServiceState(const BackgroundServiceInfo &info, bool disabled,
+                                 const BackgroundServiceRoots &roots,
+                                 const BackgroundServiceRunner &run, Json &result,
+                                 std::string &error);
 
 } // namespace service
 } // namespace cleantv

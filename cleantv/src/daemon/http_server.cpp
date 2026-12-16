@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <csignal>
-#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <stdexcept>
@@ -84,8 +83,6 @@ HttpRequest copyRequest(mg_connection *connection) {
         request.method = info->request_method;
     if (info->request_uri)
         request.uri = info->request_uri;
-    if (info->query_string)
-        request.query = info->query_string;
     if (info->http_version)
         request.version = info->http_version;
     request.remoteAddress = info->remote_addr;
@@ -122,13 +119,11 @@ bool HttpRequest::keepAlive() const {
 
 HttpExchange::HttpExchange(mg_connection *connection, HttpRequest request,
                            size_t maximumBodyBytes)
-    : connection_(connection), request_(std::move(request)), bodyLimit_(maximumBodyBytes),
-      headRequest_(request_.method == "HEAD") {}
+    : connection_(connection), request_(std::move(request)), bodyLimit_(maximumBodyBytes) {}
 
 HttpExchange::HttpExchange(HttpRequest request, std::string requestBody)
     : connection_(nullptr), request_(std::move(request)), bodyLimit_(536870912),
-      bufferedRequestBody_(std::move(requestBody)), buffered_(true),
-      headRequest_(request_.method == "HEAD") {}
+      bufferedRequestBody_(std::move(requestBody)), buffered_(true) {}
 
 const HttpRequest &HttpExchange::request() const { return request_; }
 
@@ -187,8 +182,6 @@ bool HttpExchange::setBodyLimit(size_t maximumBytes) {
 bool HttpExchange::bodyLimitExceeded() const { return bodyLimitExceeded_; }
 
 bool HttpExchange::writeAll(const void *data, size_t size) {
-    if (buffered_)
-        return true;
     const char *bytes = static_cast<const char *>(data);
     size_t offset = 0;
     while (offset < size) {
@@ -200,108 +193,44 @@ bool HttpExchange::writeAll(const void *data, size_t size) {
     return true;
 }
 
-bool HttpExchange::beginResponse(int status, const std::vector<HttpHeader> &headers,
-                                 long long contentLength) {
-    if (responseStarted_ || status < 100 || status > 599 || contentLength < -1)
+bool HttpExchange::respond(int status, const std::vector<HttpHeader> &headers,
+                           const std::string &body) {
+    if (responseStarted_ || status < 100 || status > 599)
         return false;
-    bool hasLength = false;
-    bool hasTransferEncoding = false;
+    const bool statusHasNoBody = status == 204 || status == 304;
     bool hasConnection = false;
-    const bool statusHasNoBody = (status >= 100 && status < 200) || status == 204 || status == 304;
-    bodySuppressed_ = headRequest_ || statusHasNoBody;
     const std::string protocol = request_.version == "1.0" ? "HTTP/1.0 " : "HTTP/1.1 ";
-    std::string response = protocol + std::to_string(status) + " " +
-                           reasonPhrase(status) + "\r\n";
+    std::string head = protocol + std::to_string(status) + " " + reasonPhrase(status) + "\r\n";
     for (const HttpHeader &header : headers) {
         if (!validHeaderName(header.name) || !validHeaderValue(header.value))
             return false;
         const std::string name = lower(header.name);
-        hasLength = hasLength || name == "content-length";
-        hasTransferEncoding = hasTransferEncoding || name == "transfer-encoding";
+        if (name == "content-length" || name == "transfer-encoding")
+            return false;
         hasConnection = hasConnection || name == "connection";
-        response += header.name + ": " + header.value + "\r\n";
+        head += header.name + ": " + header.value + "\r\n";
     }
-    if (contentLength >= 0) {
-        if (hasLength || hasTransferEncoding)
-            return false;
-        if (status != 204 && status != 304)
-            response += "Content-Length: " + std::to_string(contentLength) + "\r\n";
-    } else {
-        if (hasTransferEncoding || (hasLength && !bodySuppressed_))
-            return false;
-        if (!bodySuppressed_) {
-            response += "Transfer-Encoding: chunked\r\n";
-            chunked_ = true;
-        }
-    }
+    if (!statusHasNoBody)
+        head += "Content-Length: " + std::to_string(body.size()) + "\r\n";
     if (!hasConnection)
-        response += request_.keepAlive() ? "Connection: keep-alive\r\n"
-                                         : "Connection: close\r\n";
-    response += "\r\n";
+        head += request_.keepAlive() ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
+    head += "\r\n";
     if (beforeResponse_) {
         const std::function<void(int)> hook = std::move(beforeResponse_);
         beforeResponse_ = nullptr;
         hook(status);
     }
-    if (!writeAll(response.data(), response.size()))
+    const bool sendBody = !statusHasNoBody && request_.method != "HEAD";
+    if (buffered_) {
+        if (sendBody)
+            bufferedResponseBody_ = body;
+    } else if (!writeAll(head.data(), head.size()) ||
+               (sendBody && !writeAll(body.data(), body.size()))) {
         return false;
+    }
     responseStarted_ = true;
     responseStatus_ = status;
-    responseLength_ = bodySuppressed_ ? -1 : contentLength;
     return true;
-}
-
-bool HttpExchange::writeBody(const void *data, size_t size) {
-    if (!responseStarted_ || !data || size == 0)
-        return responseStarted_ && size == 0;
-    if (bodySuppressed_)
-        return true;
-    if (responseLength_ >= 0 && bytesWritten_ + size > static_cast<unsigned long long>(responseLength_))
-        return false;
-    bytesWritten_ += size;
-    if (headRequest_)
-        return true;
-    if (buffered_) {
-        bufferedResponseBody_.append(static_cast<const char *>(data), size);
-        return true;
-    }
-    if (chunked_) {
-        char length[32];
-        const int digits = std::snprintf(length, sizeof(length), "%zx\r\n", size);
-        if (digits <= 0 || static_cast<size_t>(digits) >= sizeof(length) ||
-            !writeAll(length, static_cast<size_t>(digits)) || !writeAll(data, size))
-            return false;
-        return writeAll("\r\n", 2);
-    }
-    return writeAll(data, size);
-}
-
-bool HttpExchange::finishResponse(const std::vector<HttpHeader> &trailers) {
-    if (!responseStarted_)
-        return false;
-    if (!bodySuppressed_ && responseLength_ >= 0 &&
-        bytesWritten_ != static_cast<unsigned long long>(responseLength_))
-        return false;
-    if (!trailers.empty() && (!chunked_ || headRequest_))
-        return false;
-    if (chunked_ && !headRequest_) {
-        if (!writeAll("0\r\n", 3)) return false;
-        for (const HttpHeader &header : trailers) {
-            if (!validHeaderName(header.name) || !validHeaderValue(header.value))
-                return false;
-            const std::string line = header.name + ": " + header.value + "\r\n";
-            if (!writeAll(line.data(), line.size())) return false;
-        }
-        if (!writeAll("\r\n", 2)) return false;
-    }
-    return true;
-}
-
-bool HttpExchange::respond(int status, const std::vector<HttpHeader> &headers,
-                           const std::string &body) {
-    if (!beginResponse(status, headers, static_cast<long long>(body.size())))
-        return false;
-    return writeBody(body.data(), body.size()) && finishResponse();
 }
 
 bool HttpExchange::responseStarted() const { return responseStarted_; }
