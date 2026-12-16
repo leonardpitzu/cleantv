@@ -77,6 +77,26 @@ int main(int argc, char **argv) {
             same(statsAppList(c["raw"], titles), c["expected"], "appList #" + std::to_string(n));
             same(titles, c["titles"], "appList titles #" + std::to_string(n++));
         }
+        // What the Input select is built from: Live TV kept though LG hides it,
+        // other hidden apps and containers dropped, once each, by title.
+        same(inputSourceApps(Json::parse(
+                 "[{\"id\":\"netflix\",\"title\":\"Netflix\",\"systemApp\":false},"
+                 "{\"id\":\"com.webos.app.livetv\",\"title\":\"Live TV\",\"visible\":false,\"systemApp\":true},"
+                 "{\"id\":\"com.webos.app.hdmi1\",\"title\":\"HDMI1\",\"visible\":false},"
+                 "{\"id\":\"com.webos.app.container.x\",\"title\":\"Box\"},"
+                 "{\"id\":\"netflix\",\"title\":\"Netflix again\"},"
+                 "{\"id\":\"com.webos.app.browser\",\"title\":\"browser\",\"systemApp\":true}]")),
+             Json::parse("[{\"id\":\"com.webos.app.browser\",\"title\":\"browser\",\"system\":true},"
+                         "{\"id\":\"com.webos.app.livetv\",\"title\":\"Live TV\",\"system\":true},"
+                         "{\"id\":\"netflix\",\"title\":\"Netflix\",\"system\":false}]"),
+             "input source apps");
+        same(inputSourcePorts(Json::parse(
+                 "[{\"id\":\"HDMI_2\",\"appId\":\"com.webos.app.hdmi2\",\"label\":\"\",\"port\":2,\"connected\":false},"
+                 "{\"id\":\"HDMI_1\",\"appId\":\"com.webos.app.hdmi1\",\"label\":\"Console\",\"port\":1,\"connected\":true},"
+                 "{\"id\":\"AV\",\"label\":\"AV\",\"port\":5}]")),
+             Json::parse("[{\"appId\":\"com.webos.app.hdmi1\",\"label\":\"Console\",\"connected\":true},"
+                         "{\"appId\":\"com.webos.app.hdmi2\",\"label\":\"HDMI 2\",\"connected\":false}]"),
+             "input source ports");
         check(statsClockTime(Json::text("1"), Json::text("0")) == "01:00", "clock time pads");
         check(statsClockTime(Json::text("x"), Json()) == "00:00", "clock time falls back");
 

@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
         const Json fixture = Json::parse(contents);
         HaDiscoveryOptions dynamic;
         dynamic.installedApps = fixture["installedApps"];
+        dynamic.inputs = fixture["inputs"];
         dynamic.pictureModes = fixture["pictureModes"];
         dynamic.soundOutputs = fixture["soundOutputs"];
         dynamic.lgSettings = fixture["lgRows"];
@@ -68,11 +69,11 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    check(haDiscoveryTemplates().size() == 71,
+    check(haDiscoveryTemplates().size() == 70,
           "discovery templates do not cover all current entities");
-    check(baseline.publish.size() == 71,
+    check(baseline.publish.size() == 70,
           "baseline discovery batch changed the published entity count");
-    check(baseline.clear.size() == 55,
+    check(baseline.clear.size() == 57,
           "baseline discovery batch did not clear every retired entity");
     check(baseline.clear[6] == "homeassistant/button/lg_tv/power_on/config" &&
               baseline.clear[7] == "homeassistant/button/lg_tv/power_off/config",
@@ -120,7 +121,7 @@ int main(int argc, char **argv) {
         "{\"name\":\"Living Room\",\"model\":\"OLED C2\","
         "\"manufacturer\":\"LG\",\"sw_version\":\"webOS 9\"}");
     const HaDiscoveryBatch filtered = buildHaDiscoveryBatch(custom);
-    check(filtered.publish.size() == 68,
+    check(filtered.publish.size() == 67,
           "capability and user configuration filters changed the entity set");
     check(filtered.publish.front().topic == "ha/sensor/living_room/system_health/config",
           "custom discovery prefix or device id was not applied");
@@ -129,8 +130,38 @@ int main(int argc, char **argv) {
           "custom state topic prefix was not applied");
     check(filtered.publish.front().payload.find("OLED C2") != std::string::npos,
           "custom device metadata was not applied");
-    check(filtered.clear.size() == 58,
+    check(filtered.clear.size() == 60,
           "withheld and retired discovery topics were not scheduled for cleanup");
+    // The Input select: connected inputs by the TV's names, Live TV, the apps
+    // to watch with (no LG utilities, cleanTV or Homebrew Channel), Home; each once.
+    HaDiscoveryOptions sources;
+    sources.inputs = Json::parse(
+        "[{\"appId\":\"com.webos.app.hdmi1\",\"label\":\"HDMI 1\",\"connected\":true},"
+        "{\"appId\":\"com.webos.app.hdmi2\",\"label\":\"Apple TV\",\"connected\":true},"
+        "{\"appId\":\"com.webos.app.hdmi3\",\"label\":\"HDMI 3\",\"connected\":false}]");
+    sources.installedApps = Json::parse(
+        "[{\"id\":\"com.apple.appletv\",\"title\":\"Apple TV\",\"system\":false},"
+        "{\"id\":\"com.webos.app.camera\",\"title\":\"Camera\",\"system\":true},"
+        "{\"id\":\"io.github.leonardpitzu.cleantv\",\"title\":\"cleanTV\",\"system\":false},"
+        "{\"id\":\"org.webosbrew.hbchannel\",\"title\":\"Homebrew Channel\",\"system\":false},"
+        "{\"id\":\"com.webos.app.livetv\",\"title\":\"Live TV\",\"system\":true},"
+        "{\"id\":\"netflix\",\"title\":\"Netflix\",\"system\":false},"
+        "{\"id\":\"com.webos.app.browser\",\"title\":\"Web Browser\",\"system\":true}]");
+    Json inputSelect;
+    for (const HaDiscoveryMessage &message : buildHaDiscoveryBatch(sources).publish)
+        if (message.topic == "homeassistant/select/lg_tv/input/config")
+            inputSelect = Json::parse(message.payload);
+    check(inputSelect["options"].dump() ==
+              "[\"HDMI 1\",\"Apple TV\",\"Live TV\",\"Apple TV (com.apple.appletv)\","
+              "\"Netflix\",\"Web Browser\",\"Home\"]",
+          "the Input select's options changed: " + inputSelect["options"].dump());
+    check(inputSelect["command_topic"].string().find("/command/launch_app") != std::string::npos,
+          "the Input select does not launch through launch_app");
+    check(std::find(baseline.clear.begin(), baseline.clear.end(),
+                    "homeassistant/select/lg_tv/app/config") != baseline.clear.end() &&
+              std::find(baseline.clear.begin(), baseline.clear.end(),
+                        "homeassistant/select/lg_tv/input_source/config") != baseline.clear.end(),
+          "the App and Input Source selects the Input select replaced were not cleared");
     check(haDefaultEntityId("sensor", " Living Room!TV ", "cpu_load") ==
               "sensor.living_room_tv_cpu_load",
           "default entity id slugging changed");

@@ -278,23 +278,20 @@ const Json &templates() {
   },
   {
     "type": "select",
-    "id": "input_source",
+    "id": "input",
     "conf": {
-      "name": "Input Source",
-      "command_topic": "tv/command/input",
+      "name": "Input",
+      "command_topic": "tv/command/launch_app",
+      "command_template": "{{ {\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}.get(value, value) }}",
       "state_topic": "tv/telemetry",
-      "icon": "mdi:video-input-hdmi",
+      "value_template": "{{ {\"youtube.leanback.v4\":\"YouTube\",\"com.palm.app.settings\":\"Settings\"}.get(value_json.get('app_id'), \"None\") }}",
+      "json_attributes_topic": "tv/telemetry",
+      "json_attributes_template": "{{ {\"app_ids\":{\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}} | tojson }}",
       "options": [
-        "HDMI 1",
-        "HDMI 2",
-        "HDMI 3",
-        "HDMI 4",
-        "Live TV"
+        "YouTube",
+        "Settings"
       ],
-      "command_template": "{{ {\"HDMI 1\":\"hdmi1\",\"HDMI 2\":\"hdmi2\",\"HDMI 3\":\"hdmi3\",\"HDMI 4\":\"hdmi4\",\"Live TV\":\"livetv\"}.get(value, value) }}",
-      "value_template": "{{ {\"hdmi1\":\"HDMI 1\",\"hdmi2\":\"HDMI 2\",\"hdmi3\":\"HDMI 3\",\"hdmi4\":\"HDMI 4\",\"livetv\":\"Live TV\"}.get(value_json.get('app'), \"None\") }}",
-      "unique_id": "lg_tv_input_source",
-      "default_entity_id": "select.lg_tv_input_source",
+      "icon": "mdi:video-input-hdmi",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -551,39 +548,6 @@ const Json &templates() {
       "value_template": "{{ {\"tv_speaker\":\"TV Speaker\",\"external_arc\":\"HDMI ARC\",\"optical\":\"Optical\",\"external_optical\":\"Optical\",\"ext_speaker_optical\":\"Optical\",\"ext_speaker_builtin_lg_optical\":\"Optical\",\"ext_speaker_arc\":\"HDMI ARC\",\"headphone\":\"Headphone / AUX\",\"bt_soundbar\":\"Bluetooth\",\"tv_external_speaker\":\"TV Speaker + Optical\",\"tv_speaker_bluetooth\":\"TV Speaker + Bluetooth\",\"tv_speaker_bt_surround\":\"TV Speaker + Bluetooth\",\"tv_speaker_external_arc\":\"TV Speaker + HDMI ARC\",\"wow_cast\":\"LG WOWCAST\",\"mobile_phone\":\"Mobile Phone\",\"wisa_speaker\":\"WiSA Speakers\",\"external_speaker\":\"External Speaker\",\"lineout\":\"Line Out\",\"soundbar\":\"LG Sound Sync\",\"tv_speaker_headphone\":\"TV Speaker + Headphone\",\"internal\":\"TV Speaker\"}.get(((value_json.get('sound') or {}).get('output_raw') if value_json.get('sound') else \"tv_speaker\"), \"None\") }}",
       "unique_id": "lg_tv_sound_output",
       "default_entity_id": "select.lg_tv_sound_output",
-      "device": {
-        "identifiers": [
-          "lg_tv"
-        ],
-        "name": "LG webOS TV",
-        "model": "webOS TV",
-        "manufacturer": "LG",
-        "sw_version": "webOS (cleantv)"
-      },
-      "availability_topic": "tv/status",
-      "availability_template": "{{ 'online' if value in ['online', 'off'] else 'offline' }}",
-      "payload_available": "online",
-      "payload_not_available": "offline"
-    }
-  },
-  {
-    "type": "select",
-    "id": "app",
-    "conf": {
-      "name": "Launch App",
-      "command_topic": "tv/command/launch_app",
-      "command_template": "{{ {\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}.get(value, value) }}",
-      "state_topic": "tv/telemetry",
-      "value_template": "{{ {\"youtube.leanback.v4\":\"YouTube\",\"com.palm.app.settings\":\"Settings\"}.get(value_json.get('app_id'), \"None\") }}",
-      "json_attributes_topic": "tv/telemetry",
-      "json_attributes_template": "{{ {\"app_ids\":{\"YouTube\":\"youtube.leanback.v4\",\"Settings\":\"com.palm.app.settings\"}} | tojson }}",
-      "options": [
-        "YouTube",
-        "Settings"
-      ],
-      "icon": "mdi:apps",
-      "unique_id": "lg_tv_app",
-      "default_entity_id": "select.lg_tv_app",
       "device": {
         "identifiers": [
           "lg_tv"
@@ -2119,7 +2083,8 @@ const Json &templates() {
       "payload_not_available": "offline"
     }
   }
-])GHJSON");
+]
+)GHJSON");
     return value;
 }
 }

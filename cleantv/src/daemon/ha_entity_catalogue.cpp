@@ -28,9 +28,9 @@ const Json &catalogueData() {
     "cat": "controls"
   },
   {
-    "id": "input_source",
+    "id": "input",
     "type": "select",
-    "name": "Input Source",
+    "name": "Input",
     "cat": "controls"
   },
   {
@@ -61,12 +61,6 @@ const Json &catalogueData() {
     "id": "sound_output",
     "type": "select",
     "name": "Sound Output",
-    "cat": "controls"
-  },
-  {
-    "id": "app",
-    "type": "select",
-    "name": "Application",
     "cat": "controls"
   },
   {
@@ -435,7 +429,8 @@ const Json &catalogueData() {
     "name": "Smart Tips in Settings",
     "cat": "diagnostics"
   }
-])GHJSON");
+]
+)GHJSON");
     return value;
 }
 }

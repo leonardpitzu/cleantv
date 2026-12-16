@@ -34,6 +34,7 @@
 #include "service/lg_settings.hpp"
 #include "service/oled_care.hpp"
 #include "service/sound_outputs.hpp"
+#include "service/stats_fields.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -424,41 +425,8 @@ void publishCachedMqttDiscovery(
 
 
 cleantv::Json mqttDiscoveryInstalledApps(const cleantv::Json &response) {
-    using namespace cleantv;
-    Json raw = response["launchPoints"].isArray()
-        ? response["launchPoints"] : response["apps"];
-    Json apps = Json::array();
-    std::set<std::string> seen;
-    std::vector<Json> sorted;
-    for (const Json &entry : raw.items()) {
-        const std::string id = entry["id"].string();
-        if (id.empty() || (entry["visible"].isBoolean() &&
-                           !entry["visible"].boolean()) ||
-            id.compare(0, std::string("com.webos.app.container").size(),
-                       "com.webos.app.container") == 0 ||
-            !seen.insert(id).second)
-            continue;
-        Json app = Json::object();
-        app.set("id", Json::text(id));
-        const std::string title = entry["title"].string();
-        app.set("title", Json::text(title.empty() ? id : title));
-        if (entry["iconColor"].isString())
-            app.set("iconColor", entry["iconColor"]);
-        sorted.push_back(std::move(app));
-    }
-    const auto lower = [](std::string value) {
-        std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
-        return value;
-    };
-    std::stable_sort(sorted.begin(), sorted.end(), [&lower](const Json &left,
-                                                             const Json &right) {
-        return lower(left["title"].string()) < lower(right["title"].string());
-    });
-    for (const Json &app : sorted)
-        apps.add(app);
-    return apps;
+    return cleantv::service::inputSourceApps(response["launchPoints"].isArray()
+        ? response["launchPoints"] : response["apps"]);
 }
 
 cleantv::Json mqttDiscoveryPictureModes(const cleantv::Json &response) {
@@ -502,6 +470,7 @@ void publishMqttDiscoveryIfReady(
     signature.set("device", runtime->options.device);
     signature.set("capabilities", runtime->options.capabilities);
     signature.set("installedApps", runtime->options.installedApps);
+    signature.set("inputs", runtime->options.inputs);
     signature.set("pictureModes", runtime->options.pictureModes);
     signature.set("soundOutputs", runtime->options.soundOutputs);
     signature.set("lgSettings", runtime->options.lgSettings);
@@ -655,6 +624,10 @@ int main(int argc, char **argv) {
         });
         ChildProcessRunner children;
         LunaClient luna(loop, children, &logger);
+        // A stand-in luna-send (the tests) keeps every call on luna-send.
+        const char *lunaSend = std::getenv("CLEANTV_LUNA_SEND");
+        if (moduleEnabled("CLEANTV_LUNA_BUS") && !(lunaSend && *lunaSend))
+            luna.useBus(LunaBus::start(&logger));
         CommandPolicyExecutor commandPolicy(luna, &logger);
         Heartbeat heartbeat(loop, heartbeatPath);
         std::unique_ptr<StateSubscriptions> stateSubscriptions;
@@ -801,6 +774,7 @@ int main(int argc, char **argv) {
                 mqttDiscovery->isOled = mqttIsOled(
                     loaded.config.document, systemRoot);
                 discoveryOptions.installedApps = Json::array();
+                discoveryOptions.inputs = Json::array();
                 discoveryOptions.pictureModes = Json::array();
                 const Json configuredDevice = loaded.config.document["device"];
                 discoveryOptions.device = Json::object();
@@ -913,6 +887,11 @@ int main(int argc, char **argv) {
                             mqttDiscovery->options.pictureModes = inputs["pictureModes"];
                         if (inputs["soundOutputs"].size() > 0)
                             mqttDiscovery->options.soundOutputs = inputs["soundOutputs"];
+                        // The Input select follows apps installed and devices plugged in.
+                        if (inputs["apps"].size() > 0)
+                            mqttDiscovery->options.installedApps = inputs["apps"];
+                        if (inputs["inputs"].size() > 0)
+                            mqttDiscovery->options.inputs = inputs["inputs"];
                         mqttDiscovery->collectorInputs = true;
                     }
                     // The PicCap switch exists once the app answers.
@@ -1184,7 +1163,7 @@ int main(int argc, char **argv) {
                                 (*historyRef)->start((*subscriptionsRef)->snapshot());
                         };
                         if (mqttDiscovery) {
-                            mqttDiscovery->pendingInputs = 10;
+                            mqttDiscovery->pendingInputs = 11;
                             const auto finishInput = [mqttDiscovery,
                                                       &mqttClient, &logger,
                                                       startStateGroups](
@@ -1234,6 +1213,20 @@ int main(int argc, char **argv) {
                                 logger.warning(
                                     "native MQTT: installed-app read was not queued");
                                 completeApps(Json::array());
+                            }
+
+                            const bool portsQueued = luna.call(
+                                "com.webos.service.eim/getAllInputStatus", Json::object(),
+                                [mqttDiscovery, finishInput](const LunaReply &reply) {
+                                    if (!mqttDiscovery->collectorInputs)
+                                        mqttDiscovery->options.inputs =
+                                            service::inputSourcePorts(reply.response["devices"]);
+                                    finishInput("" + std::to_string(
+                                        mqttDiscovery->options.inputs.size()) + " inputs");
+                                });
+                            if (!portsQueued) {
+                                logger.warning("native MQTT: input read was not queued");
+                                finishInput("inputs unavailable");
                             }
 
                             Json pictureRequest = Json::object();

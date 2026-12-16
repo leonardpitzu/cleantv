@@ -4,6 +4,7 @@
 #include "daemon/child_process.hpp"
 #include "daemon/event_loop.hpp"
 #include "daemon/logger.hpp"
+#include "daemon/luna_bus.hpp"
 #include <chrono>
 #include <cstddef>
 #include <deque>
@@ -57,6 +58,12 @@ class LunaSubscription : public std::enable_shared_from_this<LunaSubscription> {
     void startOnLoop();
     void stopOnLoop();
     void connectOnLoop();
+    void connectChild(const std::string &uri);
+    void connectBus(const std::string &uri);
+    void onBusReply(unsigned long long generation, bool sent, const std::string &payload);
+    // Hands a reply on; true where the service is missing and the older name
+    // is to be subscribed to instead.
+    bool handleMessage(const Json &parsed);
     void onOutput(unsigned long long generation, const std::string &chunk);
     void onExit(unsigned long long generation, const ChildResult &result,
                 std::exception_ptr failure);
@@ -78,6 +85,8 @@ class LunaSubscription : public std::enable_shared_from_this<LunaSubscription> {
     mutable std::mutex cancellationMutex_;
     std::shared_ptr<ChildCancellation> cancellation_;
     std::string buffer_;
+    std::shared_ptr<LunaBus> bus_;
+    unsigned long busCall_ = 0;
 };
 
 class LunaClient {
@@ -98,6 +107,9 @@ class LunaClient {
     std::shared_ptr<LunaSubscription> subscribe(
         const std::string &uri, const Json &payload,
         const std::string &appId = "", LunaSubscriptionHandlers handlers = {});
+    // Calls and subscriptions made without an app id go over the bus once it is
+    // ready; luna-send carries the rest, and any the bus could not send.
+    void useBus(std::shared_ptr<LunaBus> bus) { bus_ = std::move(bus); }
 
   private:
     friend class LunaSubscription;
@@ -121,9 +133,13 @@ class LunaClient {
     void enqueue(const std::shared_ptr<Job> &job, bool retryFirst = false);
     void startWaiting();
     void run(const std::shared_ptr<Job> &job);
+    void runChild(const std::shared_ptr<Job> &job, const std::string &uri);
+    void runOnBus(const std::shared_ptr<Job> &job, const std::string &uri);
     void complete(const std::shared_ptr<Job> &job,
                   const std::shared_ptr<ChildResult> &result,
                   std::exception_ptr failure);
+    void release(const std::shared_ptr<Job> &job);
+    void deliver(const std::shared_ptr<Job> &job, LunaReply reply);
     std::string resolveUri(const std::string &uri) const;
     ServiceAlias *findAlias(const std::string &uri);
     const ServiceAlias *findAlias(const std::string &uri) const;
@@ -137,6 +153,7 @@ class LunaClient {
     size_t running_ = 0;
     size_t urgentRunning_ = 0;
     std::vector<ServiceAlias> aliases_;
+    std::shared_ptr<LunaBus> bus_;
 };
 } // namespace daemon
 } // namespace cleantv

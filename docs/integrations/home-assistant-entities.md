@@ -19,8 +19,7 @@ Every entity the TV publishes, by category. Which categories are published is se
 | `switch` | `switch.lg_tv_standby_light` | Standby LED | Toggle standby front indicator LED |
 | `switch` | `switch.lg_tv_logo_light` | Logo Light | Toggle front illuminated TV logo |
 | `number` | `number.lg_tv_volume` | Volume | Volume slider (0–100). Unavailable when the level is set on an external sound device |
-| `select` | `select.lg_tv_input_source` | Input Source | HDMI 1–4, Live TV |
-| `select` | `select.lg_tv_app` | Launch App | Installed apps and LG Settings; `app_ids` attribute maps option labels to stable app IDs |
+| `select` | `select.lg_tv_input` | Input | What to put on screen, in one list: the HDMI inputs with a device plugged in (by the names given them on the TV), Live TV, the installed apps for watching and listening (LG's own utilities, cleanTV and the Homebrew Channel left out), then Home. Each appears once; an app whose name is taken shows its ID in brackets. The list follows apps installed and devices plugged in, within 10 minutes while the TV is on. Shows the app or input on screen, or unknown for anything not listed. The `app_ids` attribute maps each option to its app ID |
 | `select` | `select.lg_tv_picture_mode` | Picture Mode | Switch profiles (ISF Dark/Bright, Cinema, Game, Standard) |
 | `select` | `select.lg_tv_energy_saving` | Energy Saving Step | `auto`, `off`, `min`, `med`, `max`, `screen_off` |
 | `select` | `select.lg_tv_sound_output` | Sound Output | Switch outputs (TV Speaker, HDMI ARC, Optical, Headphone) |

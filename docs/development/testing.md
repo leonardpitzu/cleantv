@@ -37,6 +37,10 @@ check changing nothing, a download cancelled but not an install, the settings
 put back when switched off); `native-devtools-firewall` covers the DevTools
 rule, `native-services-keeper` the background services and `native-mqtt-*`
 the MQTT client, topics and telemetry against a scripted broker.
+`native-luna-bus` runs the Luna client over a stand-in `libluna-service2`
+(`cleantv/tests/fake_luna_service.cpp`, loaded through `CLEANTV_LUNA_LIBRARY`):
+calls, a subscription, a timeout, and luna-send taking over when the library is
+missing, the hub refuses the daemon or a call is refused.
 
 The `native-daemon-runtime-*` cases (`cleantv/tests/daemon_runtime.py`) start
 the real daemon on a fixture root with `native-fake-luna-send` as its

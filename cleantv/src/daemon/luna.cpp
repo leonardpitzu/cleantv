@@ -124,6 +124,72 @@ void LunaClient::startWaiting() {
 void LunaClient::run(const std::shared_ptr<Job> &job) {
     const std::string uri = resolveUri(job->uri);
     note("call " + uri);
+    if (bus_ && bus_->ready() && job->appId.empty())
+        runOnBus(job, uri);
+    else
+        runChild(job, uri);
+}
+
+void LunaClient::runOnBus(const std::shared_ptr<Job> &job, const std::string &uri) {
+    struct State {
+        bool done = false;
+        unsigned long call = 0;
+        EventLoop::TimerId timer = 0;
+    };
+    const std::shared_ptr<State> state = std::make_shared<State>();
+    const std::shared_ptr<LunaBus> bus = bus_;
+    const std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
+    std::chrono::milliseconds timeout = job->timeout.count() > 0 ? job->timeout : options_.timeout;
+    // What luna-send's -w 2000 gave these.
+    if (!job->allowLongWait)
+        timeout = std::min(timeout, std::chrono::milliseconds(2000));
+    const auto finish = [this, job, state, startedAt, uri](bool sent, const std::string &payload,
+                                                            bool timedOut) {
+        if (state->done)
+            return;
+        state->done = true;
+        if (state->timer)
+            loop_.cancelTimer(state->timer);
+        if (!sent && !timedOut) {
+            runChild(job, uri);
+            return;
+        }
+        LunaReply reply;
+        reply.startedAt = startedAt;
+        reply.endedAt = std::chrono::steady_clock::now();
+        reply.timedOut = timedOut;
+        reply.raw = payload;
+        if (!timedOut)
+            reply.response = Json::parse(payload);
+        if (timedOut)
+            reply.error = "Luna call timed out";
+        else if (!reply.response.valid())
+            reply.error = "invalid Luna reply";
+        if (logger_ && logger_->enabled(LogLevel::Debug))
+            logger_->debug("luna: done " + uri + " in " +
+                           std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                               reply.endedAt - startedAt).count()) +
+                           "ms over the bus" + (timedOut ? " (timed out)" : ""));
+        release(job);
+        deliver(job, reply);
+    };
+    state->timer = loop_.scheduleAfter(timeout, [state, bus, finish]() {
+        state->timer = 0;
+        if (state->done)
+            return;
+        bus->cancel(state->call);
+        finish(false, std::string(), true);
+    });
+    state->call = bus->call(uri, job->payload.dump(), false,
+                            [this, finish](bool sent, const std::string &payload) {
+                                // Lost if the loop's queue is full: the timeout answers.
+                                loop_.post([finish, sent, payload]() {
+                                    finish(sent, payload, false);
+                                });
+                            });
+}
+
+void LunaClient::runChild(const std::shared_ptr<Job> &job, const std::string &uri) {
     std::vector<std::string> args;
     args.push_back(options_.executable);
     if (!job->appId.empty()) {
@@ -177,13 +243,17 @@ void LunaClient::run(const std::shared_ptr<Job> &job) {
     }
 }
 
-void LunaClient::complete(const std::shared_ptr<Job> &job,
-                          const std::shared_ptr<ChildResult> &result,
-                          std::exception_ptr failure) {
+void LunaClient::release(const std::shared_ptr<Job> &job) {
     if (running_ > 0)
         --running_;
     if (job->urgent && urgentRunning_ > 0)
         --urgentRunning_;
+}
+
+void LunaClient::complete(const std::shared_ptr<Job> &job,
+                          const std::shared_ptr<ChildResult> &result,
+                          std::exception_ptr failure) {
+    release(job);
 
     if (failure) {
         try {
@@ -213,17 +283,6 @@ void LunaClient::complete(const std::shared_ptr<Job> &job,
     if (result->succeeded() && !result->standardOutput.empty())
         parsed = Json::parse(result->standardOutput);
 
-    ServiceAlias *alias = findAlias(job->uri);
-    if (alias && alias->state == 0 && serviceNotFound(parsed) && !job->serviceRetried) {
-        alias->state = -1;
-        job->serviceRetried = true;
-        enqueue(job, true);
-        startWaiting();
-        return;
-    }
-    if (alias && alias->state == 0 && parsed.valid() && serviceSucceeded(parsed))
-        alias->state = 1;
-
     LunaReply reply;
     reply.response = parsed;
     reply.raw = result->standardOutput;
@@ -233,7 +292,20 @@ void LunaClient::complete(const std::shared_ptr<Job> &job,
     reply.timedOut = result->timedOut;
     if (parsed.valid() && result->error.empty() && result->exitCode == 0)
         reply.error.clear();
+    deliver(job, reply);
+}
 
+void LunaClient::deliver(const std::shared_ptr<Job> &job, LunaReply reply) {
+    ServiceAlias *alias = findAlias(job->uri);
+    if (alias && alias->state == 0 && serviceNotFound(reply.response) && !job->serviceRetried) {
+        alias->state = -1;
+        job->serviceRetried = true;
+        enqueue(job, true);
+        startWaiting();
+        return;
+    }
+    if (alias && alias->state == 0 && reply.response.valid() && serviceSucceeded(reply.response))
+        alias->state = 1;
     startWaiting();
     if (job->callback)
         job->callback(reply);
@@ -271,6 +343,8 @@ LunaSubscription::LunaSubscription(LunaClient &client, std::string uri, Json pay
       appId_(std::move(appId)), handlers_(std::move(handlers)) {}
 
 LunaSubscription::~LunaSubscription() {
+    if (busCall_ && bus_)
+        bus_->cancel(busCall_);
     std::shared_ptr<ChildCancellation> cancellation = cancellationToken();
     if (cancellation)
         cancellation->cancel();
@@ -322,14 +396,78 @@ void LunaSubscription::stopOnLoop() {
     std::shared_ptr<ChildCancellation> cancellation = cancellationToken();
     if (cancellation)
         cancellation->cancel();
+    if (busCall_) {
+        bus_->cancel(busCall_);
+        busCall_ = 0;
+        active_ = false;
+    }
     buffer_.clear();
-    ++generation_; // discard already-posted output from the old child
+    ++generation_; // discard already-posted output from the old child or call
 }
 
 void LunaSubscription::connectOnLoop() {
     if (stopped_ || active_)
         return;
     active_ = true;
+    const std::string uri = client_.resolveUri(uri_);
+    client_.note("subscribe " + uri);
+    if (client_.bus_ && client_.bus_->ready() && appId_.empty())
+        connectBus(uri);
+    else
+        connectChild(uri);
+}
+
+void LunaSubscription::connectBus(const std::string &uri) {
+    const unsigned long long generation = ++generation_;
+    bus_ = client_.bus_;
+    std::weak_ptr<LunaSubscription> weak = shared_from_this();
+    EventLoop &loop = client_.loop_;
+    busCall_ = bus_->call(uri, payload_.dump(), true,
+                          [weak, generation, &loop](bool sent, const std::string &payload) {
+                              loop.post([weak, generation, sent, payload]() {
+                                  std::shared_ptr<LunaSubscription> self = weak.lock();
+                                  if (self)
+                                      self->onBusReply(generation, sent, payload);
+                              });
+                          });
+}
+
+void LunaSubscription::onBusReply(unsigned long long generation, bool sent,
+                                  const std::string &payload) {
+    if (generation != generation_ || stopped_)
+        return;
+    if (!sent) {
+        busCall_ = 0;
+        connectChild(client_.resolveUri(uri_));
+        return;
+    }
+    const Json parsed = Json::parse(payload);
+    if (!parsed.valid()) {
+        reportError("invalid JSON in Luna subscription: " + payload);
+        return;
+    }
+    if (handleMessage(parsed)) {
+        bus_->cancel(busCall_);
+        busCall_ = 0;
+        active_ = false;
+        connectOnLoop();
+    }
+}
+
+bool LunaSubscription::handleMessage(const Json &parsed) {
+    LunaClient::ServiceAlias *alias = client_.findAlias(uri_);
+    if (alias && alias->state == 0 && serviceNotFound(parsed)) {
+        alias->state = -1;
+        return true;
+    }
+    if (alias && alias->state == 0 && serviceSucceeded(parsed))
+        alias->state = 1;
+    if (handlers_.message)
+        handlers_.message(parsed);
+    return false;
+}
+
+void LunaSubscription::connectChild(const std::string &uri) {
     const unsigned long long generation = ++generation_;
     std::shared_ptr<ChildCancellation> cancellation =
         std::make_shared<ChildCancellation>();
@@ -339,8 +477,6 @@ void LunaSubscription::connectOnLoop() {
     }
     buffer_.clear();
 
-    const std::string uri = client_.resolveUri(uri_);
-    client_.note("subscribe " + uri);
     std::vector<std::string> arguments;
     arguments.push_back(client_.options_.executable);
     if (!appId_.empty()) {
@@ -435,20 +571,11 @@ void LunaSubscription::onOutput(unsigned long long generation, const std::string
                 Json parsed = Json::parse(raw);
                 if (!parsed.valid()) {
                     reportError("invalid JSON in Luna subscription: " + raw);
-                } else {
-                    LunaClient::ServiceAlias *alias = client_.findAlias(uri_);
-                    if (alias && alias->state == 0 && serviceNotFound(parsed)) {
-                        alias->state = -1;
-                        retryImmediately_ = true;
-                        std::shared_ptr<ChildCancellation> cancellation = cancellationToken();
-                        if (cancellation)
-                            cancellation->cancel();
-                    } else {
-                        if (alias && alias->state == 0 && serviceSucceeded(parsed))
-                            alias->state = 1;
-                        if (handlers_.message)
-                            handlers_.message(parsed);
-                    }
+                } else if (handleMessage(parsed)) {
+                    retryImmediately_ = true;
+                    std::shared_ptr<ChildCancellation> cancellation = cancellationToken();
+                    if (cancellation)
+                        cancellation->cancel();
                 }
                 start = std::string::npos;
                 depth = 0;

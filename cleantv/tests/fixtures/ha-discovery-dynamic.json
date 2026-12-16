@@ -1,8 +1,14 @@
 {
   "installedApps": [
-    {"id": "netflix", "title": "Streaming"},
-    {"id": "prime.video", "title": "Streaming"},
-    {"id": "z_invalid/id", "title": "Invalid Icon Id"}
+    {"id": "com.webos.app.camera", "title": "Camera", "system": true},
+    {"id": "com.webos.app.livetv", "title": "Live TV", "system": true},
+    {"id": "netflix", "title": "Streaming", "system": false},
+    {"id": "prime.video", "title": "Streaming", "system": false},
+    {"id": "z_invalid/id", "title": "Invalid Icon Id", "system": false}
+  ],
+  "inputs": [
+    {"appId": "com.webos.app.hdmi1", "label": "Console", "connected": true},
+    {"appId": "com.webos.app.hdmi2", "label": "HDMI 2", "connected": false}
   ],
   "pictureModes": [
     {"value": "cinema"},

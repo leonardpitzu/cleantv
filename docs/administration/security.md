@@ -17,8 +17,11 @@ Every POST that changes something takes `application/json` only, so a form on
 another page cannot send one. `allowControl: false` in `config.json` makes the
 server read only; `allowPower: false` refuses power off, power on and reboot.
 
-The server runs as root, as everything it changes needs it. Apps on the TV can
-reach 127.0.0.1 too, so any app installed on the TV can use the server.
+The server runs as root, as everything it changes needs it. It calls LG's
+services over the bus itself, under a role with OEM trust that names its
+executable alone; `luna-send`, which it used before and run as root, can call
+the same services. Apps on the TV can reach 127.0.0.1 too, so any app
+installed on the TV can use the server.
 
 ## Moving from telnet to SSH
 

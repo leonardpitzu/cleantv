@@ -252,15 +252,15 @@ media_player:
       select_source:
         service: select.select_option
         target:
-          entity_id: select.lg_tv_input_source
+          entity_id: select.lg_tv_input
         data:
           option: "{{ source }}"
     attributes:
       state: switch.lg_tv
       is_volume_muted: switch.lg_tv_mute
       volume_level: sensor.lg_tv_volume_level
-      source: select.lg_tv_input_source
-      source_list: select.lg_tv_input_source|options
+      source: select.lg_tv_input
+      source_list: select.lg_tv_input|options
 ```
 
 ---

@@ -62,7 +62,7 @@ add_library(cleantv_daemon
   src/daemon/event_loop.cpp src/daemon/heartbeat.cpp src/daemon/json_file.cpp
   src/daemon/hdmi_seen.cpp src/daemon/last_app.cpp src/daemon/apps_state.cpp
   src/daemon/media_seen.cpp
-  src/daemon/logger.cpp src/daemon/luna.cpp src/daemon/mqtt_setup.cpp
+  src/daemon/logger.cpp src/daemon/luna.cpp src/daemon/luna_bus.cpp src/daemon/mqtt_setup.cpp
   src/daemon/mqtt_availability.cpp
   src/daemon/mqtt_client.cpp src/daemon/mqtt_command_router.cpp
   src/daemon/ntp_client.cpp src/daemon/paths.cpp
@@ -72,7 +72,7 @@ add_library(cleantv_daemon
   src/daemon/state_subscriptions.cpp
   src/daemon/syslog_forwarder.cpp)
 target_link_libraries(cleantv_daemon PUBLIC cleantv_core cleantv_state
-  Threads::Threads PkgConfig::CURL)
+  Threads::Threads PkgConfig::CURL ${CMAKE_DL_LIBS})
 target_link_libraries(cleantv_daemon PUBLIC cleantv_history)
 target_compile_options(cleantv_daemon PRIVATE -Wall -Wextra -Werror)
 add_library(civetweb STATIC third_party/civetweb/src/civetweb.c)
@@ -271,6 +271,16 @@ if(BUILD_TESTING)
   target_compile_definitions(native-luna-tests PRIVATE
     CLEANTV_FAKE_LUNA_SEND="$<TARGET_FILE:native-fake-luna-send>")
   add_test(NAME native-luna COMMAND native-luna-tests)
+  add_library(native-fake-luna-service MODULE tests/fake_luna_service.cpp)
+  target_compile_options(native-fake-luna-service PRIVATE -Wall -Wextra -Werror)
+  add_executable(native-luna-bus-tests tests/luna_bus.cpp)
+  target_link_libraries(native-luna-bus-tests PRIVATE cleantv_daemon)
+  target_compile_options(native-luna-bus-tests PRIVATE -Wall -Wextra -Werror)
+  target_compile_definitions(native-luna-bus-tests PRIVATE
+    CLEANTV_FAKE_LUNA_SEND="$<TARGET_FILE:native-fake-luna-send>"
+    CLEANTV_FAKE_LUNA_SERVICE="$<TARGET_FILE:native-fake-luna-service>")
+  add_dependencies(native-luna-bus-tests native-fake-luna-send native-fake-luna-service)
+  add_test(NAME native-luna-bus COMMAND native-luna-bus-tests)
   add_executable(native-command-policy-tests tests/command_policy.cpp)
   target_link_libraries(native-command-policy-tests PRIVATE cleantv_daemon)
   target_compile_options(native-command-policy-tests PRIVATE -Wall -Wextra -Werror)

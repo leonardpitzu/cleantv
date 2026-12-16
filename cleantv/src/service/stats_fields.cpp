@@ -308,5 +308,57 @@ Json statsAppList(const Json &raw, Json &titles) {
     return list;
 }
 
+Json inputSourceApps(const Json &raw) {
+    std::vector<std::pair<std::string, Json>> entries;
+    std::map<std::string, bool> seen;
+    if (raw.isArray())
+        for (const Json &app : raw.items()) {
+            const std::string id = app["id"].string();
+            const bool hidden = app["visible"].isBoolean() && !app["visible"].boolean();
+            if (id.empty() || (hidden && id != "com.webos.app.livetv") ||
+                id.compare(0, 23, "com.webos.app.container") == 0 || seen[id])
+                continue;
+            seen[id] = true;
+            const std::string title = app["title"].string().empty() ? id : app["title"].string();
+            Json entry = Json::object();
+            entry.set("id", Json::text(id));
+            entry.set("title", Json::text(title));
+            entry.set("system", Json::flag(app["systemApp"].boolean()));
+            std::string key = title;
+            for (char &c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            entries.push_back({key, entry});
+        }
+    std::stable_sort(entries.begin(), entries.end(),
+                     [](const std::pair<std::string, Json> &a, const std::pair<std::string, Json> &b) {
+                         return a.first < b.first;
+                     });
+    Json list = Json::array();
+    for (const auto &entry : entries) list.add(entry.second);
+    return list;
+}
+
+Json inputSourcePorts(const Json &devices) {
+    std::vector<std::pair<double, Json>> ports;
+    if (devices.isArray())
+        for (const Json &device : devices.items()) {
+            const std::string appId = device["appId"].string();
+            if (appId.empty()) continue;
+            const double port = device["port"].number(static_cast<double>(ports.size() + 1));
+            Json entry = Json::object();
+            entry.set("appId", Json::text(appId));
+            entry.set("label", Json::text(device["label"].string().empty()
+                ? "HDMI " + compactNumber(port) : device["label"].string()));
+            entry.set("connected", Json::flag(device["connected"].boolean()));
+            ports.push_back({port, entry});
+        }
+    std::stable_sort(ports.begin(), ports.end(),
+                     [](const std::pair<double, Json> &a, const std::pair<double, Json> &b) {
+                         return a.first < b.first;
+                     });
+    Json list = Json::array();
+    for (const auto &port : ports) list.add(port.second);
+    return list;
+}
+
 } // namespace service
 } // namespace cleantv

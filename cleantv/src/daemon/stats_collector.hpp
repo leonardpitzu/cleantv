@@ -148,6 +148,9 @@ class StatsCollector {
     Json inputAliases_ = Json::object();
     long long lastInputScan_ = 0;
     Json installedApps_ = Json::array();
+    // The same reads as Home Assistant's Input select takes them.
+    Json sourceApps_ = Json::array();
+    Json sourcePorts_ = Json::array();
     Json appTitles_ = Json::object();
     long long lastAppsScan_ = 0;
     Json lastPictureModes_ = Json::array();

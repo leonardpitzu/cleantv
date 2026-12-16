@@ -118,42 +118,74 @@ void applySoundOutputs(Json &conf, const Json &requested) {
         "((value_json.get('sound') or {}).get('output_raw') if value_json.get('sound') else \"tv_speaker\")");
 }
 
-void applyInstalledApps(Json &conf, const HaDiscoveryOptions &options) {
-    static const std::pair<const char *, const char *> defaults[] = {
-        {"com.webos.app.livetv", "Live TV"},
-        {"youtube.leanback.v4", "YouTube"}, {"netflix", "Netflix"},
-        {"amazon", "Prime Video"}, {"spotify-beehive", "Spotify"},
-        {"com.apple.appletv", "Apple TV"}
+// The Input select: what can be put on screen, in the order a remote's input
+// picker shows it. The HDMI ports with something plugged in, by the name the TV
+// gives them; Live TV where the TV has a tuner app; the apps a viewer opens to
+// watch or listen (third-party apps, and LG's browser and media players); Home.
+// LG's utility apps (Camera, Apps, Multi View, Settings and the like), cleanTV
+// and the Homebrew Channel are left out. Each entry appears once: a later one
+// whose name is taken gets its id in brackets.
+void applyInputList(Json &conf, const HaDiscoveryOptions &options) {
+    static const char *const watchableLgApps[] = {
+        "com.webos.app.browser", "com.webos.app.mediadiscovery",
+        "com.webos.app.photovideo", "com.webos.app.lgchannels"
+    };
+    static const char *const leftOut[] = {
+        "io.github.leonardpitzu.cleantv", "org.webosbrew.hbchannel"
     };
     Json byId = Json::object();
     std::set<std::string> taken;
-    const auto add = [&byId, &taken](const std::string &id, const std::string &title) {
+    const auto add = [&byId, &taken](const std::string &id, const std::string &title,
+                                     const std::string &qualifier) {
         if (id.empty() || byId.has(id))
             return;
         std::string name = title.empty() ? id : title;
         if (taken.count(name))
-            name += " (" + id + ")";
+            name += " (" + qualifier + ")";
+        if (taken.count(name))
+            return;
         taken.insert(name);
         byId.set(id, Json::text(name));
     };
-    if (options.installedApps.isArray() && options.installedApps.size() > 0) {
-        for (const Json &app : options.installedApps.items())
-            add(app["id"].string(), app["title"].string());
+
+    if (options.inputs.isArray() && options.inputs.size() > 0) {
+        for (const Json &input : options.inputs.items())
+            if (input["connected"].boolean())
+                add(input["appId"].string(), input["label"].string(), input["appId"].string());
     } else {
-        for (const auto &app : defaults)
-            add(app.first, app.second);
+        for (int port = 1; port <= 4; ++port)
+            add("com.webos.app.hdmi" + std::to_string(port), "HDMI " + std::to_string(port), "");
     }
-    add("com.palm.app.settings", "Settings");
+
+    bool liveTv = !options.installedApps.isArray() || options.installedApps.size() == 0;
+    if (options.installedApps.isArray())
+        for (const Json &app : options.installedApps.items())
+            if (app["id"].string() == "com.webos.app.livetv")
+                liveTv = true;
+    if (liveTv)
+        add("com.webos.app.livetv", "Live TV", "com.webos.app.livetv");
+
+    if (options.installedApps.isArray())
+        for (const Json &app : options.installedApps.items()) {
+            const std::string id = app["id"].string();
+            if (id == "com.webos.app.livetv" ||
+                std::find(std::begin(leftOut), std::end(leftOut), id) != std::end(leftOut))
+                continue;
+            if (app["system"].boolean() && std::find(std::begin(watchableLgApps), std::end(watchableLgApps), id) ==
+                              std::end(watchableLgApps))
+                continue;
+            add(id, app["title"].string(), id);
+        }
+    add("com.webos.app.home", "Home", "com.webos.app.home");
 
     Json toId = Json::object();
-    for (const std::string &id : byId.keys())
+    Json optionNames = Json::array();
+    for (const std::string &id : byId.keys()) {
         toId.set(byId[id].string(), Json::text(id));
+        optionNames.add(byId[id]);
+    }
     Json attrs = Json::object();
     attrs.set("app_ids", toId);
-
-    Json optionNames = Json::array();
-    for (const std::string &name : toId.keys())
-        optionNames.add(Json::text(name));
     conf.set("command_template", Json::text(
         "{{ " + toId.dump(false) + ".get(value, value) }}"));
     conf.set("value_template", Json::text(
@@ -321,7 +353,9 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
         {"sensor", "gpu_clock"}, {"sensor", "panel_dimming"},
         {"sensor", "app_storage_free"}, {"sensor", "ambient_light"},
         {"binary_sensor", "hdmi_allm"}, {"binary_sensor", "hdmi_vrr"},
-        {"binary_sensor", "oled_asbl_dimmer"}
+        {"binary_sensor", "oled_asbl_dimmer"},
+        // Merged into the one Input select (1.2.0).
+        {"select", "app"}, {"select", "input_source"}
     };
     for (const auto &entity : retired)
         batch.clear.push_back(discoveryTopic(options, entity[0], entity[1]));
@@ -333,8 +367,8 @@ HaDiscoveryBatch buildHaDiscoveryBatch(const HaDiscoveryOptions &requested) {
             continue;
 
         Json conf = replaceTopicPrefix(item["conf"], options.topicPrefix);
-        if (id == "app" && options.installedApps.valid())
-            applyInstalledApps(conf, options);
+        if (id == "input")
+            applyInputList(conf, options);
         else if (type == "select" && id == "picture_mode" &&
                  options.pictureModes.valid())
             applyPictureModes(conf, options.pictureModes);

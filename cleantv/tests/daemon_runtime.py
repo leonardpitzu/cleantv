@@ -2041,7 +2041,7 @@ class DaemonRuntimeTests(unittest.TestCase):
                     "controls", "oled", "video", "system", "diagnostics"])
                 self.assertEqual(categories[0]["name"], "Controls & Media")
                 catalogue = mqtt["entityCatalogue"]
-                self.assertEqual(len(catalogue), 71)
+                self.assertEqual(len(catalogue), 70)
                 self.assertEqual(catalogue[0], {
                     "id": "display_panel", "type": "switch",
                     "name": "Display Panel", "cat": "controls"})

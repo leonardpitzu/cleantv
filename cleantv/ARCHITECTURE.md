@@ -9,7 +9,7 @@ webOS 4 is the oldest firmware it supports.
 flowchart TD
     App[TV app in the TV's browser] --> Httpd[cleantv-daemon: CivetWeb on 127.0.0.1]
     Httpd --> Modules[Daemon modules and service libraries]
-    Modules --> Luna[luna-send children and subscriptions]
+    Modules --> Luna[Luna calls: the daemon's own bus connection, else luna-send]
     Modules --> Files[JSON files under /var/lib/cleantv, hosts table, iptables]
     Modules --> Mqtt[MQTT client and Home Assistant discovery]
     Modules --> Worker[cleantv-service: process and system metrics]
@@ -29,8 +29,9 @@ Paths are from the repository root.
 - `cleantv/src/daemon/` otherwise, one concern each: `update_blocker` (the
   firmware update block's layers), `adblock_manager` (the hosts table),
   `services_keeper` (background services held off), `devtools_firewall`,
-  `luna` and `child_process` (luna-send calls, subscriptions and the spacing
-  of child starts), `state_subscriptions` (live state), `stats_collector`
+  `luna`, `luna_bus` and `child_process` (Luna calls and subscriptions, over
+  the daemon's own bus connection or luna-send, and the spacing of child
+  starts), `state_subscriptions` (live state), `stats_collector`
   (what the telemetry is built from), `mqtt_*` and `ha_*` (the MQTT client,
   topics, Home Assistant discovery and telemetry), `ntp_client`, `syslog_forwarder`.
 - `cleantv/src/service/` - the logic the daemon calls, testable without a TV:
@@ -66,9 +67,9 @@ Paths are from the repository root.
   parser.
 - `daemon` owns persistence, scheduling and the HTTP front door.
   - The event loop keeps timers and callbacks on one thread and runs blocking
-    work in a bounded pool. Each active Luna subscription holds a pool worker
-    until it closes, so the pool is sized for the subscriptions plus regular
-    blocking work.
+    work in a bounded pool. Each Luna subscription that luna-send carries
+    holds a pool worker until it closes, so the pool is sized for the
+    subscriptions plus regular blocking work.
   - The config loader reads the file-only settings and keeps unknown JSON
     fields. `JsonFile` writes private temporary files, syncs file and directory
     metadata, keeps a last-good copy and quarantines invalid state.
@@ -76,6 +77,13 @@ Paths are from the repository root.
     output and spaces launches, with urgent calls first. The Luna client uses
     it for bounded one-shot calls and supervised subscriptions with reconnect
     backoff.
+  - `LunaBus` connects the daemon to the bus itself, through the TV's
+    `libluna-service2` loaded at run time, with a glib main loop on a thread
+    of its own. The hub lets it on only with the role `cleantvctl` writes.
+    Once it is registered, the Luna client sends calls and subscriptions
+    without an app id over it, and the rest through luna-send. luna-send also
+    takes every call while the library or the role is missing, and any call
+    the bus refuses.
   - `StateSubscriptions` owns the live state groups; `StatsCollector` builds
     the snapshot the telemetry is made from; while the TV is off it asks only
     for the power state.
@@ -95,8 +103,9 @@ Paths are from the repository root.
   - `cleantv-daemon` composes these as a resident process with signal-driven
     shutdown; shutdown cancels Luna children before the event loop drains its
     workers. Each module has a `CLEANTV_<NAME>=0` switch (`STATE`, `MQTT`,
-    `SYSLOG`, `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`) so a test can run
-    the daemon without it; all are on by default.
+    `SYSLOG`, `NTP`, `HISTORY`, `SERVICES`, `UPDATE_BLOCK`, `LUNA_BUS`) so a
+    test can run the daemon without it; all are on by default. A stand-in
+    `luna-send` (`CLEANTV_LUNA_SEND`) keeps the bus off too.
 
 `CLEANTV_DATA_DIR` relocates the data root; `cleantv-service` takes procfs and
 system-root arguments, and the event loop accepts an injected clock, so tests

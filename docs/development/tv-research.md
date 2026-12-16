@@ -2118,6 +2118,31 @@ each call, or over `ssh -tt`, it answers as usual. Scripts run over SSH give
 `luna-send` and anything that calls it (`cleantvctl`, the install scripts)
 `</dev/null`.
 
+## The daemon on the bus itself (G3, webOS 11.2.0)
+
+Measured in December 2026 on the OLED55G33LA with a test program built like
+the daemon (32-bit ARM, soft float), as are `luna-send` and
+`/usr/lib/libluna-service2.so.3`.
+
+- **The library loads with `dlopen`.** It needs glib, pbnjson and PmLogLib, none
+  of which the daemon's runtime directory holds, and the glib calls resolve
+  through its own handle.
+- **The hub admits a caller by its executable.** `LSRegister` with no role
+  fails with -1027, "Invalid permissions". A role in
+  `/var/luna-service2-dev/roles.d` (`exeName` the program's path, type
+  `privileged`, trust level `oem`, the name pattern in `allowedNames`), a
+  client-permissions file giving the pattern `all`, and a manifest naming both
+  take effect after `ls-control scan-services`. Another program registering
+  the same name is refused.
+- **A changed `exeName` takes at once** after `scan-services`, at the same or a
+  lower manifest version, and the old path is refused from then on.
+- **Registering takes 7 to 9 ms.** Fifty one-shot calls, registration
+  included, took 16.8 ms and about 8.5 ms of CPU; through `luna-send` they took
+  720 ms and 410 ms of CPU, about 8.2 ms of CPU a call against 0.17 ms.
+- **Every read the daemon makes answers as it does through `luna-send`**,
+  failures included (`admanager` not running, `getPanelUsageTime` without
+  `subscribe`), and a subscription to `getPowerState` delivered its updates.
+
 ## Findings from Glasshouse, December 2026
 
 [Glasshouse](https://github.com/rorygallagher2024/glasshouse) measured these on

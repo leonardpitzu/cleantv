@@ -15,6 +15,7 @@ struct HaDiscoveryOptions {
     Json device;
     Json capabilities;
     Json installedApps;
+    Json inputs;
     Json pictureModes;
     Json soundOutputs;
     Json lgSettings;

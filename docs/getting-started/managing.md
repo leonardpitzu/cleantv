@@ -52,7 +52,8 @@ rm -rf /var/lib/cleantv
 rm -f /var/lib/webosbrew/init.d/50-cleantv* /var/lib/webosbrew/init.d/20-cleantv-services
 rm -f /var/lib/webosbrew/cleantv-boot.log
 rm -f /var/luna-service2-dev/client-permissions.d/io.github.leonardpitzu.cleantv.hbchannel.json \
-      /var/luna-service2-dev/manifests.d/io.github.leonardpitzu.cleantv.hbchannel.json
+      /var/luna-service2-dev/manifests.d/io.github.leonardpitzu.cleantv.hbchannel.json \
+      /var/luna-service2-dev/*/io.github.leonardpitzu.cleantv.daemon.json
 ```
 
 A Homebrew Channel install is removed from the Homebrew Channel afterwards.

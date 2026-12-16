@@ -66,6 +66,11 @@ export CLEANTV_DAEMON=$DAEMON CLEANTV_SERVICE=$DIR/no-service CLEANTV_LOG=$DIR/c
 export CLEANTV_PIDFILE=$DIR/cleantv.pid CLEANTV_WATCHPID=$DIR/cleantvwatch.pid CLEANTV_BEAT=$DIR/cleantv.beat
 export CLEANTV_RESTARTS=$DIR/cleantv.restarts CLEANTV_CONFIG=$DIR/config.json CLEANTV_ASSETS=$DIR/assets
 export CLEANTV_NATIVE_ENV=$DIR/native.env
+# The bus role, with a stand-in ls-control that records each scan.
+export CLEANTV_LS2_DEV=$DIR/ls2 CLEANTV_LS_CONTROL=$DIR/ls-control
+mkdir -p "$CLEANTV_LS2_DEV/manifests.d"
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$DIR/scans" > "$CLEANTV_LS_CONTROL"
+chmod 755 "$CLEANTV_LS_CONTROL"
 export CLEANTV_CHECK=2 CLEANTV_STALE=4 CLEANTV_STARTUP=0 CLEANTV_STARTUP_STALE=4
 export MODEFILE=$DIR/mode CALLS=$DIR/calls
 PIDFILE=$CLEANTV_PIDFILE
@@ -117,6 +122,14 @@ case "$ARGS" in *"--config $CLEANTV_CONFIG"*"--heartbeat $CLEANTV_BEAT"*) ;; *) 
 case "$ARGS" in *--node-port*) fail "a Node port was passed: $ARGS" ;; esac
 [ "$(cat "$MODEFILE.probe")" = yes ] || fail "native.env did not reach the daemon"
 ok "start runs only the daemon, with native.env's overrides"
+
+ROLE=$CLEANTV_LS2_DEV/roles.d/io.github.leonardpitzu.cleantv.daemon.json
+grep -qF "\"exeName\":\"$(readlink -f "$DAEMON")\"" "$ROLE" 2>/dev/null ||
+  fail "the bus role does not name the daemon: $(cat "$ROLE" 2>/dev/null)"
+[ -s "$CLEANTV_LS2_DEV/manifests.d/io.github.leonardpitzu.cleantv.daemon.json" ] ||
+  fail "the bus role has no manifest"
+[ "$(cat "$DIR/scans")" = scan-services ] || fail "the hub was not rescanned once: $(cat "$DIR/scans")"
+ok "start gives the daemon its bus role"
 
 ctl start >/dev/null
 [ "$(pid)" = "$first" ] || fail "a second start replaced the pid file"
@@ -175,6 +188,9 @@ alive "$extra" && fail "a restart left the extra watchdog running"
 ctl start >/dev/null
 [ "$(watchers)" -eq 1 ] || fail "a start beside a watchdog left $(watchers)"
 ok "a restart clears an extra watchdog, and a start adds none"
+
+[ "$(wc -l < "$DIR/scans")" -eq 1 ] || fail "restarts rescanned an unchanged role: $(cat "$DIR/scans")"
+ok "restarts leave an unchanged bus role alone"
 
 # --- stop leaves nothing
 daemon=$(pid)

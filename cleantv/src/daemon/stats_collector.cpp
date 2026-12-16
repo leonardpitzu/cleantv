@@ -458,6 +458,7 @@ void StatsCollector::refreshInputNames() {
     Json reply;
     if (!deps_.luna("com.webos.service.eim/getAllInputStatus", Json::object(), reply)) return;
     if (!reply["devices"].isArray() || reply["devices"].size() == 0) return;
+    sourcePorts_ = service::inputSourcePorts(reply["devices"]);
     for (const Json &device : reply["devices"].items()) {
         const Json key = names::hdmiKeyForPortId(device["id"].string());
         if (!key.isString()) continue;
@@ -485,6 +486,7 @@ Json StatsCollector::refreshInstalledApps() {
         : reply["apps"].isArray() ? reply["apps"] : Json();
     if (raw.isArray() && raw.size() > 0) {
         installedApps_ = service::statsAppList(raw, appTitles_);
+        sourceApps_ = service::inputSourceApps(raw);
         publishTitles();
         lastAppsScan_ = deps_.nowMs();
         return installedApps_;
@@ -495,6 +497,7 @@ Json StatsCollector::refreshInstalledApps() {
             : points["apps"].isArray() ? points["apps"] : Json();
         if (rawPoints.isArray()) {
             installedApps_ = service::statsAppList(rawPoints, appTitles_);
+            sourceApps_ = service::inputSourceApps(rawPoints);
             publishTitles();
             lastAppsScan_ = deps_.nowMs();
         }
@@ -1276,6 +1279,8 @@ Json StatsCollector::collect(const Json &system) {
         Json ids = Json::array();
         for (const Json &output : lastSoundOutputs_.items()) ids.add(output["id"]);
         inputs.set("soundOutputs", ids);
+        inputs.set("apps", sourceApps_);
+        inputs.set("inputs", sourcePorts_);
         std::lock_guard<std::mutex> lock(deviceMutex_);
         discoveryShared_ = Json::parse(inputs.dump());
     }

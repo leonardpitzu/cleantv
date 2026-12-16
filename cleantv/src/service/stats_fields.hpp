@@ -41,5 +41,12 @@ Json statsTimersFromSettings(const Json &settings);
 // by title. titles gets every app's title by id, hidden ones included.
 Json statsAppList(const Json &raw, Json &titles);
 
+// What Home Assistant's Input select is built from. inputSourceApps: listApps'
+// (or listLaunchPoints') entries as {id, title, system}, visible ones and Live
+// TV (which LG lists as hidden), once each, by title. inputSourcePorts:
+// eim/getAllInputStatus' devices as {appId, label, connected}, in port order.
+Json inputSourceApps(const Json &raw);
+Json inputSourcePorts(const Json &devices);
+
 } // namespace service
 } // namespace cleantv
