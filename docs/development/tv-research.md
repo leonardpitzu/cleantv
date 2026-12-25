@@ -653,6 +653,12 @@ kernel: `iptables` fails with `can't initialize iptables table 'filter'` after
 `/proc/net/netfilter` do not exist, and there is no `nft`. Developer Mode's
 debugger on port 9998 stays reachable from the network (#699).
 
+Outgoing traffic to one address can still be stopped there with
+`ip route add blackhole <address>`, which needs no packet filter. FW Block uses
+such routes on kernel `5.4.268-294.24.papikonda.2`, and the update block falls
+back to them when `iptables` cannot drop an address. They do not close an
+incoming port.
+
 `/etc/systemd/system/scripts/webapp-mgr.sh` exports `ENABLE_INSPECTOR=1` and
 starts WebAppMgr with `--remote-debugging-port=9998` whatever the mode (its
 comment says "if in developer mode", but nothing tests for it). With Developer
@@ -1740,7 +1746,15 @@ upload switches are as they are.
   `lgthinq.com`, `lgeapi.com` and `lgtviot.com` are the ThinQ account and IoT cloud
   (accountmanager, iot-client, iot-proxy, the Matter service); the updater
   (`/usr/sbin/update`) checks `https://snu.lge.com/` and downloads from
-  `http://nsu.lge.com:5100/`.
+  `http://nsu.lge.com:5100/`. `ngfts.lge.com` is the Content Store's CDN and is
+  in no updater FW Block checked, so only the Everything level blocks it.
+- **The updater checks once after a restart whatever the settings** (reported by
+  FW Block, on a C2 with webOS 10, LG's webOS 25). It reads `softwareUpdateEnable` as a
+  boolean, but webOS stores the text `"false"`, which it takes as on, and it
+  makes the check in the first half minute, not after standby. The Homebrew
+  Channel 0.8.0 writes a boolean `false`; whether the updater honours that has
+  not been tested. Some firmware refuses the setting with
+  `No matched extended item`.
 - **Where the names in the lists come from.** The SmartAd, screen recognition,
   performance reporting, Home, ThinQ, SDP and LG Channels names that Glasshouse added are
   its classification against Life's Good Without Spying's domain lists (commit

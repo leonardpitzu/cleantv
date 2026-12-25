@@ -230,12 +230,13 @@ void startUpdateBlocker(Daemon &d) {
                            std::chrono::milliseconds(5000))
             ? reply.response : Json();
     };
-    deps.run = [daemon](const std::vector<std::string> &arguments) {
+    deps.run = [daemon](const std::vector<std::string> &arguments, std::string *output) {
         ChildOptions options;
         options.arguments = arguments;
         options.timeout = std::chrono::milliseconds(8000);
         options.maximumOutputBytes = 16 * 1024;
         const ChildResult result = daemon->children.run(options);
+        if (output) *output = result.standardOutput;
         return result.error.empty() && !result.timedOut ? result.exitCode : -1;
     };
     deps.blockHosts = [daemon](bool blocked) {
@@ -268,7 +269,7 @@ void startModules(Daemon &d, bool mqttEnabled, bool stateEnabled) {
                                               d.systemRoot, &d.logger));
     std::string adBlockError;
     if (!d.adBlockManager->start(&adBlockError))
-        throw std::runtime_error("could not restore the ad-block hosts table" +
+        throw std::runtime_error("could not start the ad blocker" +
                                  (adBlockError.empty() ? std::string() : ": " + adBlockError));
     d.stateSubscriptions.reset(new StateSubscriptions(
         d.loop, d.luna, cleantv::state::MappingOptions(), &d.logger));

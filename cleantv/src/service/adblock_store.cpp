@@ -28,8 +28,6 @@ const char *const kTableMarker =
 const char *const kCustomFilename = "adblock_custom.json";
 const char *const kEnabledFilename = "adblock_enabled";
 const char *const kTableFilename = "adblock_hosts";
-// The switch of "Answer device scans on the TV", which 0.124.0 and earlier had.
-const char *const kUpdatesFlagPath = "/var/luna/preferences/webosbrew_block_updates";
 const char *const kHostsPath = "/etc/hosts";
 const char *const kAirplayKeyFlagPath = "/tmp/mfi_key_requested";
 // The folder of ours inside it: what tells our own hold apart from the TV's.
@@ -167,7 +165,8 @@ std::string AdBlockStore::mode() const {
 }
 
 bool AdBlockStore::tvUpdatesBlocked() const {
-    return ::access(rootedSystemPath(kUpdatesFlagPath).c_str(), F_OK) == 0;
+    return Json::parse(readText(dataPath(kUpdateBlockStateFile)))["blocked"].boolean(false) ||
+           exists(rootedSystemPath(kHomebrewUpdateFlag));
 }
 
 bool AdBlockStore::tableMounted() const {
@@ -472,20 +471,14 @@ Json AdBlockStore::setMode(const std::string &requestedMode,
 
 Json AdBlockStore::setTvUpdatesBlocked(bool blocked, bool sdpGraceActive) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    const std::string flagPath = rootedSystemPath(kUpdatesFlagPath);
+    if (tvUpdatesBlocked() != blocked)
+        return failure("the update setting is not saved");
     std::string error;
-    if (blocked) {
-        if (!writeInPlace(flagPath, std::string(), &error))
-            return failure("could not save the update setting: " + error);
-    } else if (::unlink(flagPath.c_str()) != 0 && errno != ENOENT) {
-        return failure("could not save the update setting: " +
-                       std::string(std::strerror(errno)));
-    }
     if (!applyHostsTable(sdpGraceActive, &error))
         return failure(error);
     Json result = Json::object();
     result.set("ok", Json::flag(true));
-    result.set("tvUpdatesBlocked", Json::flag(tvUpdatesBlocked()));
+    result.set("tvUpdatesBlocked", Json::flag(blocked));
     return result;
 }
 

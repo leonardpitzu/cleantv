@@ -80,6 +80,7 @@ class TempTree {
         ::rmdir(run.c_str());
         ::unlink((data + "/adblock_enabled").c_str());
         ::unlink((data + "/adblock_custom.json").c_str());
+        ::unlink((data + "/update-block.json").c_str());
         ::unlink((etc + "/hosts").c_str());
         ::unlink((preferences + "/webosbrew_block_updates").c_str());
         ::rmdir(preferences.c_str());
@@ -142,6 +143,9 @@ void checkStore() {
                   sinkholed(readFile(tree.run + "/adblock_hosts"), "ngfts.lge.com"),
               "changing tiers rewrites the mounted table without another bind mount");
 
+        check(!store.setTvUpdatesBlocked(true, true)["ok"].boolean(true),
+              "TV update blocking needs its state saved first");
+        writeFile(tree.data + "/update-block.json", "{\"blocked\":true}");
         Json updateBlock = store.setTvUpdatesBlocked(true, true);
         check(updateBlock["ok"].boolean() && updateBlock["tvUpdatesBlocked"].boolean() &&
                   sinkholed(readFile(tree.run + "/adblock_hosts"), "snu.lge.com"),
@@ -165,10 +169,36 @@ void checkStore() {
         check(store.setMode("off", true)["ok"].boolean() &&
                   !store.mode().compare("off") && store.tableMounted(),
               "ad-block off leaves the shared table mounted while TV updates remain blocked");
+        writeFile(tree.data + "/update-block.json", "{\"blocked\":false}");
         Json updatesAllowed = store.setTvUpdatesBlocked(false, true);
         check(updatesAllowed["ok"].boolean() && !updatesAllowed["tvUpdatesBlocked"].boolean() &&
                   !store.tableMounted(),
               "allowing TV updates unmounts the table when no blocker remains");
+    }
+    {
+        // The boot hook, with the Homebrew Channel's own block on, off, and on alone.
+        const struct {
+            const char *state;
+            bool homebrew;
+            bool blocked;
+        } cases[] = {{"{\"blocked\":true}", false, true},
+                     {"{\"blocked\":true}", true, true},
+                     {"{\"blocked\":false}", true, true},
+                     {"{\"blocked\":false}", false, false}};
+        for (const auto &boot : cases) {
+            TempTree tree;
+            const std::string hosts = tree.etc + "/hosts";
+            writeFile(hosts, "127.0.0.1 localhost\n");
+            writeFile(tree.data + "/update-block.json", boot.state);
+            if (boot.homebrew) writeFile(tree.preferences + "/webosbrew_block_updates", "");
+            AdBlockStore store(tree.data, tree.run, tree.system, fakeMountOperations());
+            check(store.restoreAtBoot(true), "the update block is restored at boot");
+            check(sinkholed(readFile(hosts), "nsu.lge.com") == boot.blocked,
+                  std::string("at boot the update servers follow ") + boot.state +
+                      (boot.homebrew ? " with" : " without") + " the Homebrew Channel's block");
+            check(!sinkholed(readFile(hosts), "ngfts.lge.com"),
+                  "the Content Store's CDN is not blocked with the updates");
+        }
     }
     {
         TempTree tree;

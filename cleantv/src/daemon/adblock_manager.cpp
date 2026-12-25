@@ -55,8 +55,11 @@ AdBlockManager::AdBlockManager(EventLoop &loop, LunaClient &luna,
 bool AdBlockManager::start(std::string *error) {
     stopped_.store(false);
     sdpGraceActive_.store(true);
-    if (!store_.restoreAtBoot(true, error))
-        return false;
+    // The rest of the server runs without the table, and the update block's
+    // check tries it again.
+    std::string restoreError;
+    if (!store_.restoreAtBoot(true, &restoreError) && logger_)
+        logger_->warning("adblock: could not restore the hosts table: " + restoreError);
     syncAirplayKeyCheck();
     learnCountry();
     if (store_.waitsForSdp()) {

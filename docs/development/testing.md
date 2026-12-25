@@ -36,11 +36,12 @@ merged. Nothing in CI needs a TV.
 
 The C++ unit tests cover each module of the daemon. Among them,
 `native-update-blocker` runs the firmware update block on a fake root with a
-stand-in `luna-send` and a scripted iptables (every layer applied, a second
-check changing nothing, a download cancelled but not an install, the settings
-put back when switched off); `native-devtools-firewall` covers the DevTools
-rule, `native-services-keeper` the background services and `native-mqtt-*`
-the MQTT client, topics and telemetry against a scripted broker.
+stand-in `luna-send` and scripted `iptables` and `ip` (every layer applied, a
+second check changing nothing, the Homebrew Channel's switch turned off,
+blackhole routes on a kernel without packet filtering, a download cancelled but
+not an install, the settings put back when switched off);
+`native-devtools-firewall` covers the DevTools rule, `native-services-keeper`
+the background services and `native-mqtt-*` the MQTT client, topics and telemetry against a scripted broker.
 `native-luna-bus` runs the Luna client over a stand-in `libluna-service2`
 (`cleantv/tests/fake_luna_service.cpp`, loaded through `CLEANTV_LUNA_LIBRARY`):
 calls, a subscription, a timeout, and luna-send taking over when the library is

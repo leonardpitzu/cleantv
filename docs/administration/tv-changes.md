@@ -31,16 +31,21 @@ seconds.
 
 | Layer | What it does |
 | :---- | :----------- |
-| Update check | Sets `softwareUpdateEnable` to `false` and `automaticUpdate` to `off` in LG's settings service (`support` category). The values found the first time are kept in `/var/lib/cleantv/update-block.json` |
+| Update check | Sets `softwareUpdateEnable` to `false` and `automaticUpdate` to `off` in LG's settings service (`support` category). The values found the first time are kept in `/var/lib/cleantv/update-block.json`. The updater can still make one check in the first half minute after a restart, and some firmware refuses to change `softwareUpdateEnable`, which the tab then shows as **Can't be changed** |
 | Found updates | Deletes `/mnt/lg/cmn_data/swupdate/Image_Update_Info.xml` and `Package_Update_Info.xml`, where the updater records an update it has found |
-| Update servers by name | Puts `snu.lge.com`, `nsu.lge.com`, `snu-dev.lge.com`, `su-dev.lge.com`, `su.lge.com`, `su-ssl.lge.com`, `ngfts.lge.com` and LG Remote Support's `rone-*.lge.com` names in the hosts table (below), whatever the ad blocker's level, and sets the Homebrew Channel's own block flag, `/var/luna/preferences/webosbrew_block_updates` |
-| Update servers by address | Adds the iptables chain `CLEANTV_UPDATES`, which drops traffic to LG's update server `156.147.69.32` and the Remote Support addresses `165.244.62.249` and `165.244.99.174` |
+| Update servers by name | Puts `snu.lge.com`, `nsu.lge.com`, `snu-dev.lge.com`, `su-dev.lge.com`, `su.lge.com`, `su-ssl.lge.com` and LG Remote Support's `rone-*.lge.com` names in the hosts table (below), whatever the ad blocker's level, and keeps the Homebrew Channel's own block flag, `/var/luna/preferences/webosbrew_block_updates`, set |
+| Update servers by address | Adds the iptables chain `CLEANTV_UPDATES`, which drops traffic to LG's update server `156.147.69.32` and the Remote Support addresses `165.244.62.249` and `165.244.99.174`. On a kernel without packet filtering, a blackhole route to each address does the same |
 | Phone apps | Bind-mounts `/var/lib/cleantv/update.interface` over the second screen gateway's `com.webos.service.update.interface`, so LG's phone apps cannot start an update. The boot hook mounts it early, before the gateway starts |
 | Downloads | Cancels a download in progress through the update service's `cancelUpdate` |
 
 Switching the block off undoes every layer: the saved settings are put back,
-the phone interface is unmounted, the chain is removed and the update names
+the phone interface is unmounted, the chain or the blackhole routes cleanTV
+added are removed, the Homebrew Channel's flag is cleared and the update names
 leave the hosts table.
+
+The Homebrew Channel's **Block system updates** can be on or off: cleanTV keeps
+its own setting. While cleanTV's block is on, switching the Channel's off is
+undone within 30 seconds, so updates are allowed from cleanTV's Updates tab.
 
 ## Changes that last until a reboot
 

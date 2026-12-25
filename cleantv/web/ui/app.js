@@ -149,10 +149,10 @@
   var updates = null;
 
   var LAYERS = [
-    ['check', 'Update check', 'webOS looking for new software.'],
+    ['check', 'Update check', 'webOS looking for new software. It can still look once after a restart.'],
     ['automatic', 'Automatic software update', 'The switch in LG\'s settings.'],
     ['hosts', 'Update servers', 'LG\'s update servers in the TV\'s hosts file.'],
-    ['firewall', 'Update server address', 'Dropped by the TV\'s firewall, for software that ignores the hosts file.'],
+    ['firewall', 'Update server address', 'Traffic to LG\'s address is dropped, for software that ignores the hosts file.'],
     ['remoteSupport', 'Remote Support', 'LG\'s Remote Support servers and addresses.'],
     ['phone', 'Phone apps', 'A phone app paired with the TV starting an update.']
   ];
@@ -161,6 +161,7 @@
     if (key === 'check' || key === 'automatic') {
       if (value === 'off') return pill('Off', 'good');
       if (value === 'on') return pill('On', 'warn');
+      if (value === 'locked') return pill('Can\'t be changed');
       return pill('Unknown');
     }
     if (value === 'blocked') return pill('Blocked', 'good');

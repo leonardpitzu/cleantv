@@ -129,7 +129,12 @@ int main(int argc, char **argv) {
         Json state = readJsonFile(statePath);
         if (!state.isObject()) state = Json::object();
         reply.set("returnValue", Json::flag(true));
-        if (uri == "com.webos.settingsservice/getSystemSettings" &&
+        if (uri == "com.webos.settingsservice/setSystemSettings" && state["locked"].boolean(false) &&
+            callPayload["settings"].has("softwareUpdateEnable")) {
+            // Firmware on which the hidden setting cannot be written.
+            reply.set("returnValue", Json::flag(false));
+            reply.set("errorText", Json::text("No matched extended item"));
+        } else if (uri == "com.webos.settingsservice/getSystemSettings" &&
             callPayload["category"].string() == "support") {
             Json settings = Json::object();
             const Json keys = callPayload["keys"];

@@ -4,6 +4,7 @@
 
 #include "daemon/json_file.hpp"
 #include "service/adblock.hpp"
+#include "service/adblock_store.hpp"
 
 #include <fstream>
 #include <iterator>
@@ -16,20 +17,24 @@ namespace cleantv {
 namespace daemon {
 namespace {
 
-const char *const kStateFile = "update-block.json";
 const char *const kChain = "CLEANTV_UPDATES";
-// The updater reaches this one without a name ("networkupdate"), so only the
-// firewall stops it.
+// The updater reaches this one without a name ("networkupdate"), so the hosts
+// table does not stop it.
 const char *const kUpdateAddress = "156.147.69.32";
 // Where LG Remote Support connects without a name.
 const char *const kRemoteSupportAddresses[] = {"165.244.62.249", "165.244.99.174"};
+const char *const kBlockedAddresses[] = {kUpdateAddress, kRemoteSupportAddresses[0],
+                                         kRemoteSupportAddresses[1]};
+const size_t kBlockedAddressCount = sizeof(kBlockedAddresses) / sizeof(kBlockedAddresses[0]);
 
 const char *const kSettingsGet = "com.webos.settingsservice/getSystemSettings";
 const char *const kSettingsSet = "com.webos.settingsservice/setSystemSettings";
 const char *const kUpdateStatus = "com.webos.service.update/getStatus";
 const char *const kUpdateCancel = "com.webos.service.update/cancelUpdate";
 // Hidden: the check webOS makes on its own. The visible "Automatic software
-// update" is automaticUpdate; the automatic check reads both.
+// update" is automaticUpdate. Neither stops the one check the updater makes in
+// the first half minute after a restart: FW Block found that a C2's updater
+// takes the stored text "false" as on.
 const char *const kCheckSetting = "softwareUpdateEnable";
 const char *const kAutomaticSetting = "automaticUpdate";
 
@@ -103,7 +108,7 @@ void UpdateBlocker::log(const std::string &message) const {
 }
 
 Json UpdateBlocker::loadState() const {
-    const JsonFileResult loaded = JsonFile(deps_.dataRoot + "/" + kStateFile).load();
+    const JsonFileResult loaded = JsonFile(deps_.dataRoot + "/" + service::kUpdateBlockStateFile).load();
     Json state = loaded.value.isObject() ? loaded.value : Json::object();
     if (!state["blocked"].isBoolean()) state.set("blocked", Json::flag(true));
     if (!state["original"].isObject()) state.set("original", Json::object());
@@ -112,8 +117,8 @@ Json UpdateBlocker::loadState() const {
 
 void UpdateBlocker::saveState(const Json &state) const {
     std::string error;
-    if (!JsonFile(deps_.dataRoot + "/" + kStateFile).save(state, &error))
-        log("could not save " + std::string(kStateFile) + ": " + error);
+    if (!JsonFile(deps_.dataRoot + "/" + service::kUpdateBlockStateFile).save(state, &error))
+        log("could not save " + std::string(service::kUpdateBlockStateFile) + ": " + error);
 }
 
 bool UpdateBlocker::blocked() const {
@@ -134,19 +139,27 @@ std::string UpdateBlocker::supportSetting(const std::string &key) const {
                                                                                    : std::string();
 }
 
-bool UpdateBlocker::setSupportSetting(const std::string &key, const std::string &value) const {
+void UpdateBlocker::logOnce(const std::string &message) {
+    if (logged_.insert(message).second) log(message);
+}
+
+bool UpdateBlocker::setSupportSetting(const std::string &key, const std::string &value) {
     if (!deps_.luna) return false;
     Json settings = Json::object();
     settings.set(key, Json::text(value));
     Json payload = Json::object();
     payload.set("category", Json::text("support"));
     payload.set("settings", settings);
-    return replied(deps_.luna(kSettingsSet, payload));
+    const Json reply = deps_.luna(kSettingsSet, payload);
+    if (replied(reply)) return true;
+    // Some firmware has no softwareUpdateEnable that can be written.
+    if (contains(reply["errorText"].string(), "No matched extended item")) lockedSettings_.insert(key);
+    return false;
 }
 
-std::string UpdateBlocker::iptablesTool() const {
-    for (const char *candidate : {"/usr/sbin/iptables", "/sbin/iptables"}) {
-        const std::string path = rooted(candidate);
+std::string UpdateBlocker::systemTool(const std::string &name) const {
+    for (const char *directory : {"/usr/sbin/", "/sbin/", "/usr/bin/", "/bin/"}) {
+        const std::string path = rooted(directory + name);
         if (::access(path.c_str(), X_OK) == 0) return path;
     }
     return std::string();
@@ -156,44 +169,100 @@ std::string UpdateBlocker::iptablesTool() const {
 // anything else uses iptables, which reads a rule that is there as missing.
 // iptables before 1.4.20 has no -w and exits 2 on it.
 int UpdateBlocker::iptables(const std::string &tool, const std::vector<std::string> &arguments) const {
-    if (!deps_.run || tool.empty()) return -1;
-    std::vector<std::string> waiting = {tool, "-w", "5"};
-    waiting.insert(waiting.end(), arguments.begin(), arguments.end());
-    const int code = deps_.run(waiting);
-    if (code != 2) return code;
-    std::vector<std::string> plain = {tool};
-    plain.insert(plain.end(), arguments.begin(), arguments.end());
-    return deps_.run(plain);
+    if (!deps_.run || tool.empty() || noPacketFilter_) return -1;
+    std::vector<std::string> command = {tool, "-w", "5"};
+    command.insert(command.end(), arguments.begin(), arguments.end());
+    int code = deps_.run(command, nullptr);
+    if (code == 2) {
+        command.erase(command.begin() + 1, command.begin() + 3);
+        code = deps_.run(command, nullptr);
+    }
+    // "can't initialize iptables table": the kernel has no packet filtering.
+    if (code == 3) noPacketFilter_ = true;
+    return code;
 }
 
-bool UpdateBlocker::firewallDrops(const std::string &tool, const std::string &address) const {
-    return iptables(tool, {"-C", kChain, "-d", address, "-j", "DROP"}) == 0 &&
-           iptables(tool, {"-C", "OUTPUT", "-j", kChain}) == 0;
+std::set<std::string> UpdateBlocker::blackholeRoutes() const {
+    std::set<std::string> found;
+    const std::string tool = systemTool("ip");
+    std::string output;
+    if (!deps_.run || tool.empty() || deps_.run({tool, "route", "show"}, &output) != 0) return found;
+    std::istringstream lines(output);
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::istringstream fields(line);
+        std::string type, address;
+        if (!(fields >> type >> address) || type != "blackhole") continue;
+        const size_t prefix = address.find("/32");
+        found.insert(prefix == std::string::npos ? address : address.substr(0, prefix));
+    }
+    return found;
 }
 
-bool UpdateBlocker::addFirewall(const std::string &tool) const {
-    (void)iptables(tool, {"-N", kChain});
-    std::vector<std::string> addresses = {kUpdateAddress};
-    for (const char *address : kRemoteSupportAddresses) addresses.push_back(address);
-    for (const std::string &address : addresses)
-        if (iptables(tool, {"-C", kChain, "-d", address, "-j", "DROP"}) != 0)
-            (void)iptables(tool, {"-A", kChain, "-d", address, "-j", "DROP"});
-    if (iptables(tool, {"-C", "OUTPUT", "-j", kChain}) != 0)
-        (void)iptables(tool, {"-I", "OUTPUT", "1", "-j", kChain});
-    bool all = true;
-    for (const std::string &address : addresses)
-        if (!firewallDrops(tool, address)) {
-            log("could not drop " + address);
-            all = false;
+std::set<std::string> UpdateBlocker::unreachableAddresses() const {
+    std::set<std::string> found;
+    const std::string tool = systemTool("iptables");
+    if (iptables(tool, {"-C", "OUTPUT", "-j", kChain}) == 0)
+        for (const char *address : kBlockedAddresses)
+            if (iptables(tool, {"-C", kChain, "-d", address, "-j", "DROP"}) == 0) found.insert(address);
+    const std::set<std::string> routes =
+        found.size() == kBlockedAddressCount ? std::set<std::string>() : blackholeRoutes();
+    for (const char *address : kBlockedAddresses)
+        if (routes.count(address)) found.insert(address);
+    return found;
+}
+
+void UpdateBlocker::blockAddresses(Json &state) {
+    std::set<std::string> blocked = unreachableAddresses();
+    if (blocked.size() == kBlockedAddressCount) return;
+    const std::string tool = systemTool("iptables");
+    if (!tool.empty() && !noPacketFilter_) {
+        (void)iptables(tool, {"-N", kChain});
+        for (const char *address : kBlockedAddresses)
+            if (iptables(tool, {"-C", kChain, "-d", address, "-j", "DROP"}) != 0)
+                (void)iptables(tool, {"-A", kChain, "-d", address, "-j", "DROP"});
+        if (iptables(tool, {"-C", "OUTPUT", "-j", kChain}) != 0)
+            (void)iptables(tool, {"-I", "OUTPUT", "1", "-j", kChain});
+        blocked = unreachableAddresses();
+    }
+    const std::string ip = systemTool("ip");
+    Json routes = state["routes"].isArray() ? state["routes"] : Json::array();
+    for (const char *address : kBlockedAddresses) {
+        if (blocked.count(address)) continue;
+        if (!deps_.run || ip.empty() ||
+            deps_.run({ip, "route", "add", "blackhole", address}, nullptr) != 0) {
+            logOnce(std::string("could not block ") + address);
+            continue;
         }
-    return all;
+        logOnce(std::string("blocked ") + address + " by a blackhole route");
+        // Kept, so that switching the block off removes only cleanTV's routes.
+        bool known = false;
+        for (const Json &route : routes.items()) known = known || route.string() == address;
+        if (!known) routes.add(Json::text(address));
+    }
+    if (routes.size() > 0) state.set("routes", routes);
 }
 
-void UpdateBlocker::removeFirewall(const std::string &tool) const {
+void UpdateBlocker::unblockAddresses(Json &state) {
+    const std::string tool = systemTool("iptables");
     for (int i = 0; i < 10 && iptables(tool, {"-C", "OUTPUT", "-j", kChain}) == 0; ++i)
         (void)iptables(tool, {"-D", "OUTPUT", "-j", kChain});
     (void)iptables(tool, {"-F", kChain});
     (void)iptables(tool, {"-X", kChain});
+
+    if (state["routes"].size() == 0) return;
+    const std::string ip = systemTool("ip");
+    const std::set<std::string> present = blackholeRoutes();
+    Json kept = Json::array();
+    for (const Json &route : state["routes"].items()) {
+        const std::string address = route.string();
+        if (!present.count(address)) continue;
+        if (deps_.run({ip, "route", "del", "blackhole", address}, nullptr) != 0) {
+            log("could not remove the blackhole route to " + address);
+            kept.add(route);
+        }
+    }
+    state.set("routes", kept);
 }
 
 std::string UpdateBlocker::phoneState() const {
@@ -266,27 +335,35 @@ void UpdateBlocker::apply(Json &state) {
     // and the settings calls below can be slow.
     (void)blockPhone();
 
-    Json original = state["original"];
-    bool originalChanged = false;
+    // The Homebrew Channel's block, when it was on first, had already switched
+    // the check off, so what is read now is not LG's own value.
+    const std::string homebrewFlag = rooted(service::kHomebrewUpdateFlag);
+    const bool homebrewBlocked = exists(homebrewFlag);
+    Json original = Json::object();
     for (const char *key : {kCheckSetting, kAutomaticSetting}) {
+        const bool isCheck = std::string(key) == kCheckSetting;
+        const std::string off = isCheck ? "false" : "off";
         const std::string value = supportSetting(key);
-        if (value.empty()) {
-            log(std::string("could not read ") + key);
-            continue;
-        }
         // Saved once, so switching the block off puts back what LG had.
-        if (!original[key].isString()) {
-            original.set(key, Json::text(value));
-            originalChanged = true;
+        Json saved = state["original"][key];
+        if (!saved.isString() && !value.empty())
+            saved = Json::text(isCheck && homebrewBlocked ? "true" : value);
+        if (value.empty()) {
+            logOnce(std::string("could not read ") + key);
+        } else if (value != off && !lockedSettings_.count(key)) {
+            if (setSupportSetting(key, off))
+                log(std::string("turned ") + key + " off");
+            else if (lockedSettings_.count(key))
+                log(std::string(key) + " can't be changed on this TV; the other layers cover it");
+            else
+                logOnce(std::string("could not turn ") + key + " off");
         }
-        const std::string off = std::string(key) == kCheckSetting ? "false" : "off";
-        if (value == off) continue;
-        if (setSupportSetting(key, off))
-            log(std::string("turned ") + key + " off");
-        else
-            log(std::string("could not turn ") + key + " off");
+        if (saved.isString() && !lockedSettings_.count(key)) original.set(key, saved);
     }
-    if (originalChanged) state.set("original", original);
+    state.set("original", original);
+    // Kept on, so that the Homebrew Channel's startup script, which runs before
+    // cleanTV's boot hook, blocks the update servers it knows until then.
+    if (!homebrewBlocked) (void)writeAtomic(homebrewFlag, std::string(), nullptr, WriteOptions(0644));
 
     for (const char *found : kFoundUpdates) {
         const std::string path = rooted(found);
@@ -296,10 +373,9 @@ void UpdateBlocker::apply(Json &state) {
     std::vector<std::string> hosts = service::adBlockUpdateHosts();
     for (const std::string &host : service::adBlockRemoteSupportHosts()) hosts.push_back(host);
     if (!hostsBlocked(hosts) && (!deps_.blockHosts || !deps_.blockHosts(true)))
-        log("could not put the update servers in /etc/hosts");
+        logOnce("could not put the update servers in /etc/hosts");
 
-    const std::string tool = iptablesTool();
-    if (!tool.empty()) (void)addFirewall(tool);
+    blockAddresses(state);
 }
 
 void UpdateBlocker::undo(Json &state) {
@@ -322,10 +398,11 @@ void UpdateBlocker::undo(Json &state) {
     }
     // A setting that could not be put back stays saved, to try again.
     state.set("original", kept);
+    // Left on, it would keep the update servers blocked from the next start.
+    (void)::unlink(rooted(service::kHomebrewUpdateFlag).c_str());
     if (deps_.blockHosts && !deps_.blockHosts(false))
         log("could not take the update servers out of /etc/hosts");
-    const std::string tool = iptablesTool();
-    if (!tool.empty()) removeFirewall(tool);
+    unblockAddresses(state);
 }
 
 void UpdateBlocker::read(Json &status) const {
@@ -335,22 +412,22 @@ void UpdateBlocker::read(Json &status) const {
         if (value == "false" || value == "off") return Json::text("off");
         return Json::text("unknown");
     };
-    layers.set("check", onOff(supportSetting(kCheckSetting)));
+    const Json check = onOff(supportSetting(kCheckSetting));
+    layers.set("check", check.string() != "off" && lockedSettings_.count(kCheckSetting)
+                            ? Json::text("locked") : check);
     layers.set("automatic", onOff(supportSetting(kAutomaticSetting)));
     layers.set("hosts", Json::text(hostsBlocked(service::adBlockUpdateHosts()) ? "blocked" : "open"));
 
-    const std::string tool = iptablesTool();
-    const bool remoteHosts = hostsBlocked(service::adBlockRemoteSupportHosts());
-    if (tool.empty()) {
-        layers.set("firewall", Json::text("unsupported"));
-        layers.set("remoteSupport", Json::text(remoteHosts ? "blocked" : "open"));
-    } else {
-        layers.set("firewall", Json::text(firewallDrops(tool, kUpdateAddress) ? "blocked" : "open"));
-        bool addresses = true;
+    const std::set<std::string> unreachable = unreachableAddresses();
+    const bool canBlockAddresses =
+        !systemTool("ip").empty() || (!systemTool("iptables").empty() && !noPacketFilter_);
+    layers.set("firewall", Json::text(unreachable.count(kUpdateAddress) ? "blocked"
+                                      : canBlockAddresses ? "open" : "unsupported"));
+    bool remoteSupport = hostsBlocked(service::adBlockRemoteSupportHosts());
+    if (canBlockAddresses)
         for (const char *address : kRemoteSupportAddresses)
-            addresses = addresses && firewallDrops(tool, address);
-        layers.set("remoteSupport", Json::text(remoteHosts && addresses ? "blocked" : "open"));
-    }
+            remoteSupport = remoteSupport && unreachable.count(address) > 0;
+    layers.set("remoteSupport", Json::text(remoteSupport ? "blocked" : "open"));
     layers.set("phone", Json::text(phoneState()));
     status.set("layers", layers);
 
@@ -386,9 +463,15 @@ void UpdateBlocker::read(Json &status) const {
 
 Json UpdateBlocker::setBlocked(bool blocked) {
     std::lock_guard<std::mutex> lock(mutex_);
+    return setBlockedLocked(blocked);
+}
+
+Json UpdateBlocker::setBlockedLocked(bool blocked) {
     Json state = loadState();
     const bool was = state["blocked"].boolean(true);
     state.set("blocked", Json::flag(blocked));
+    // First, because the hosts table is built from the saved state.
+    saveState(state);
     if (blocked) {
         apply(state);
         if (!was) log("block switched on");
@@ -432,6 +515,15 @@ void UpdateBlocker::guard() {
     std::lock_guard<std::mutex> lock(mutex_);
     Json state = loadState();
     if (!state["blocked"].boolean(true)) return;
+    // The Homebrew Channel's switch, turned off, removes its flag and turns
+    // LG's update check back on. Tried once, for a TV the flag can't be written on.
+    if (exists(rooted(service::kHomebrewUpdateFlag))) {
+        homebrewFlagRetried_ = false;
+    } else if (!homebrewFlagRetried_) {
+        homebrewFlagRetried_ = true;
+        (void)setBlockedLocked(true);
+        state = loadState();
+    }
     const bool usb = exists(rooted(kUsbRunning));
     if (!exists(rooted(kNetworkRunning)) && !exists(rooted(kInProgress)) && !usb) {
         installSeen_ = false;

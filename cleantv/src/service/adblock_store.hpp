@@ -10,6 +10,14 @@
 namespace cleantv {
 namespace service {
 
+// The update block's own state, in the data root: written by the daemon's
+// UpdateBlocker, and read here so that the boot hook can restore the table
+// before the daemon runs.
+const char *const kUpdateBlockStateFile = "update-block.json";
+// The Homebrew Channel's "Block system updates": its startup script blocks some
+// of the update servers itself while this file exists.
+const char *const kHomebrewUpdateFlag = "/var/luna/preferences/webosbrew_block_updates";
+
 struct AdBlockMountOperations {
     std::function<bool(const std::string &, const std::string &)> bind;
     std::function<bool(const std::string &)> unmount;
@@ -23,6 +31,7 @@ class AdBlockStore {
                  AdBlockMountOperations mountOperations = AdBlockMountOperations());
 
     std::string mode() const;
+    // True when cleanTV's update block is on, or the Homebrew Channel's is.
     bool tvUpdatesBlocked() const;
     bool tableMounted() const;
     bool waitsForSdp() const;
@@ -32,6 +41,8 @@ class AdBlockStore {
     bool restoreAtBoot(bool sdpGraceActive, std::string *error = nullptr) const;
     bool refreshMountedTable(bool sdpGraceActive, std::string *error = nullptr) const;
     Json setMode(const std::string &mode, bool sdpGraceActive) const;
+    // Brings the table in line with the update block, whose state is saved first;
+    // fails when that state is not the one asked for.
     Json setTvUpdatesBlocked(bool blocked, bool sdpGraceActive) const;
     Json setCustomHosts(const Json &options, bool sdpGraceActive) const;
     // Keeps AirPlay pairing working while the table blocks the TV's country's time

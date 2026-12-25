@@ -67,10 +67,17 @@ struct FakeIptables {
     std::map<std::string, std::vector<std::string>> drops;
     bool jump = false;
     bool old = false;
+    // A kernel without packet filtering: every call exits 3.
+    bool noFilter = false;
     size_t calls = 0;
+    // Other tools' routes as well as the blocker's.
+    std::set<std::string> routes;
 
-    int run(std::vector<std::string> arguments) {
+    int run(std::vector<std::string> arguments, std::string *output) {
+        if (arguments[0].size() > 3 && arguments[0].compare(arguments[0].size() - 3, 3, "/ip") == 0)
+            return route(arguments, output);
         ++calls;
+        if (noFilter) return 3;
         arguments.erase(arguments.begin());
         if (arguments.size() >= 2 && arguments[0] == "-w") {
             if (old) return 2;
@@ -94,6 +101,16 @@ struct FakeIptables {
         if (operation == "-C") return has ? 0 : 1;
         if (operation == "-A") return rules.push_back(address), 0;
         return 1;
+    }
+
+    int route(const std::vector<std::string> &arguments, std::string *output) {
+        if (arguments[2] == "show") {
+            *output = "default via 192.168.1.1 dev eth0\n";
+            for (const std::string &address : routes) *output += "blackhole " + address + " \n";
+            return 0;
+        }
+        if (arguments[2] == "add") return routes.insert(arguments[4]).second ? 0 : 2;
+        return routes.erase(arguments[4]) ? 0 : 2;
     }
 };
 
@@ -127,6 +144,10 @@ void run() {
     writeFile(system + "/etc/hosts", "127.0.0.1\tlocalhost\n");
     writeFile(system + "/usr/sbin/iptables", "");
     check(chmod((system + "/usr/sbin/iptables").c_str(), 0755) == 0, "could not mark iptables executable");
+    writeFile(system + "/sbin/ip", "");
+    check(chmod((system + "/sbin/ip").c_str(), 0755) == 0, "could not mark ip executable");
+    const std::string homebrewFlag = system + "/var/luna/preferences/webosbrew_block_updates";
+    writeFile(system + "/var/luna/preferences/other", "");
     writeFile(system + kPhone, kPhoneOriginal);
     writeFile(system + "/mnt/lg/cmn_data/swupdate/Image_Update_Info.xml", "<found/>");
     writeFile(system + "/mnt/lg/cmn_data/.forceUpdateFlagFile", "");
@@ -154,13 +175,17 @@ void run() {
     deps.systemRoot = system;
     deps.dataRoot = data;
     deps.luna = [&luna](const std::string &uri, const Json &payload) { return waitFor(luna, uri, payload); };
-    deps.run = [&iptables](const std::vector<std::string> &arguments) { return iptables.run(arguments); };
+    deps.run = [&iptables](const std::vector<std::string> &arguments, std::string *output) {
+        return iptables.run(arguments, output);
+    };
     deps.blockHosts = [&](bool blocked) {
         hostsCalls.push_back(blocked);
+        if (Json::parse(readFile(data + "/update-block.json"))["blocked"].boolean(!blocked) != blocked)
+            return false;
         std::string table = "127.0.0.1\tlocalhost\n";
         if (blocked)
             for (const char *host : {"snu.lge.com", "nsu.lge.com", "snu-dev.lge.com", "su-dev.lge.com",
-                                     "su.lge.com", "su-ssl.lge.com", "ngfts.lge.com", "rone-aic.lge.com",
+                                     "su.lge.com", "su-ssl.lge.com", "rone-aic.lge.com",
                                      "rone-eic.lge.com", "rone-kic.lge.com", "rone-saic.lge.com",
                                      "rone-tv-aic.lge.com", "rone-tv-cic.lge.com", "rone-tv-eic.lge.com",
                                      "rone-tv-kic.lge.com", "rone-tv-saic.lge.com"})
@@ -218,6 +243,28 @@ void run() {
     check(hostsCalls.size() == 1, "a second check rewrote /etc/hosts");
     check(iptables.drops["CLEANTV_UPDATES"].size() == 3, "a second check added rules twice");
 
+    // The Homebrew Channel's switch, turned off, is undone by the next guard.
+    check(exists(homebrewFlag), "the Homebrew Channel's block was not kept on");
+    unlink(homebrewFlag.c_str());
+    writeFile(lunaState, "{\"softwareUpdateEnable\":\"true\",\"automaticUpdate\":\"off\",\"status\":\"idle\"}");
+    blocker.guard();
+    check(exists(homebrewFlag) &&
+              Json::parse(readFile(lunaState))["softwareUpdateEnable"].string() == "false",
+          "the Homebrew Channel's switch lifted the block");
+    // Where its flag cannot be written, that is tried once and the block holds.
+    const std::string preferences = system + "/var/luna/preferences";
+    check(rename(preferences.c_str(), (preferences + ".away").c_str()) == 0, "could not move preferences");
+    writeFile(preferences, "");
+    blocker.guard();
+    const size_t readsBefore = count(readFile(lunaLog), "getSystemSettings");
+    blocker.guard();
+    check(count(readFile(lunaLog), "getSystemSettings") == readsBefore,
+          "the guard keeps trying a flag it cannot write");
+    check(blocker.blocked() && blocker.status()["layers"]["hosts"].string() == "blocked",
+          "the block depends on the Homebrew Channel's flag");
+    unlink(preferences.c_str());
+    check(rename((preferences + ".away").c_str(), preferences.c_str()) == 0, "could not put preferences back");
+
     // The guard: nothing is asked while the updater is idle.
     const size_t statusBefore = count(readFile(lunaLog), "getStatus");
     blocker.guard();
@@ -252,6 +299,7 @@ void run() {
           "the original settings were not put back: " + luna2.dump());
     check(hostsCalls.size() == 2 && !hostsCalls[1], "the update servers were left in /etc/hosts");
     check(!iptables.jump && !iptables.chains.count("CLEANTV_UPDATES"), "the firewall chain was left");
+    check(!exists(homebrewFlag), "the Homebrew Channel's block was left on");
     check(readFile(system + kPhone) == kPhoneOriginal, "the phone interface was not put back");
     check(!exists(data + "/update.interface"), "the phone interface copy was left");
     check(!blocker.blocked() && !status["blocked"].boolean(true), "the block still reads as on");
@@ -269,10 +317,53 @@ void run() {
     // An iptables without -w gets the plain call.
     FakeIptables old;
     old.old = true;
-    deps.run = [&old](const std::vector<std::string> &arguments) { return old.run(arguments); };
+    deps.run = [&old](const std::vector<std::string> &arguments, std::string *output) {
+        return old.run(arguments, output);
+    };
     UpdateBlocker oldBlocker(deps);
     (void)oldBlocker.setBlocked(true);
     check(old.jump && old.drops["CLEANTV_UPDATES"].size() == 3, "the chain was not added without -w");
+    (void)oldBlocker.setBlocked(false);
+
+    // No packet filtering in the kernel: blackhole routes, found once.
+    FakeIptables bare;
+    bare.noFilter = true;
+    bare.routes.insert("165.244.62.249");
+    deps.run = [&bare](const std::vector<std::string> &arguments, std::string *output) {
+        return bare.run(arguments, output);
+    };
+    // And a hidden setting that cannot be written.
+    writeFile(lunaState, "{\"softwareUpdateEnable\":\"true\",\"automaticUpdate\":\"on\",\"status\":\"idle\",\"locked\":true}");
+    UpdateBlocker bareBlocker(deps);
+    status = bareBlocker.check();
+    check(bareBlocker.blocked() == false, "a block switched off came back");
+    status = bareBlocker.setBlocked(true);
+    check(status["layers"]["firewall"].string() == "blocked" &&
+              status["layers"]["remoteSupport"].string() == "blocked" && bare.routes.size() == 3,
+          "no blackhole routes without a packet filter: " + status["layers"].dump());
+    check(status["layers"]["check"].string() == "locked" && status["layers"]["automatic"].string() == "off",
+          "a setting that cannot be written reads " + status["layers"].dump());
+    check(!Json::parse(readFile(data + "/update-block.json"))["original"].has("softwareUpdateEnable"),
+          "a setting that was never changed is saved to be put back");
+    const size_t bareCalls = bare.calls, bareLines = logged.size();
+    const size_t bareSets = count(readFile(lunaLog), "setSystemSettings");
+    (void)bareBlocker.check();
+    check(bare.calls == bareCalls && logged.size() == bareLines &&
+              count(readFile(lunaLog), "setSystemSettings") == bareSets,
+          "a second check repeats what this TV cannot do");
+    (void)bareBlocker.setBlocked(false);
+    check(bare.routes == std::set<std::string>{"165.244.62.249"},
+          "switching off did not remove exactly the blocker's own routes");
+
+    // The Homebrew Channel's block was on first: the check it had switched off
+    // is LG's to have back.
+    writeFile(homebrewFlag, "");
+    writeFile(lunaState, "{\"softwareUpdateEnable\":\"false\",\"automaticUpdate\":\"on\",\"status\":\"idle\"}");
+    UpdateBlocker second(deps);
+    (void)second.setBlocked(true);
+    (void)second.setBlocked(false);
+    check(Json::parse(readFile(lunaState))["softwareUpdateEnable"].string() == "true",
+          "the update check stays off after both blocks are lifted");
 
     check(loop.post([&loop]() { loop.stop(); }), "could not stop the loop");
     loopThread.join();

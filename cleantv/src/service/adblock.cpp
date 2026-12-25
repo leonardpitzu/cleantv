@@ -189,7 +189,7 @@ const std::vector<std::string> kSdpVariantCountries = {
 };
 const std::vector<std::string> kUpdateHosts = {
     "snu.lge.com", "nsu.lge.com", "snu-dev.lge.com", "su-dev.lge.com",
-    "su.lge.com", "su-ssl.lge.com", "ngfts.lge.com"
+    "su.lge.com", "su-ssl.lge.com"
 };
 // LG Remote Support (remotediag), also in the Ads & telemetry tier: blocked
 // with the updates whatever the ad-block level, as FW Block does.
@@ -519,7 +519,7 @@ std::string adBlockHostsTable(const std::string &mode,
     for (const std::string &host : listed)
         sinkhole(output, host);
     if (tvUpdatesBlocked) {
-        output << "\n# TV software updates, blocked by the flag the Homebrew Channel also uses\n";
+        output << "\n# TV software updates, blocked on the Updates tab\n";
         for (const std::string &host : kUpdateHosts)
             sinkhole(output, host);
         for (const std::string &host : kRemoteSupportHosts)
