@@ -37,6 +37,7 @@ permissions:
 jobs:
   discovery:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Discovery validation
     steps:
       - uses: actions/checkout@v7
