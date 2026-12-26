@@ -1,6 +1,10 @@
+# One pull request per ecosystem, so CI runs once for the lot.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
