@@ -12,6 +12,7 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Checks
     steps:
       - uses: actions/checkout@v7
@@ -41,6 +42,7 @@ jobs:
   # cross-compiles the TV's runtime has no x86_64 Linux build.
   package:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     name: Package build
     steps:
       - uses: actions/checkout@v7
@@ -51,12 +53,14 @@ jobs:
         with:
           name: ipk
           path: dist/*.ipk
+          retention-days: 14
 
   # The Homebrew Channel's own compatibility check, as its listing runs it:
   # it reads every .js file in the package as code for the TV's browser. Its
   # toolbox is an amd64 package, so it checks the Arm job's package here.
   package-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Homebrew Channel compatibility check
     needs: package
     steps:

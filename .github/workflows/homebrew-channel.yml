@@ -19,6 +19,7 @@ jobs:
   package:
     # An Arm runner: the SDK that cross-compiles the TV's runtime has no x86_64 Linux build.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:

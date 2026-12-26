@@ -11,6 +11,7 @@ on:
 jobs:
   native:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       # build.py compiles through ccache when it is installed. Keeping its cache between runs
       # leaves only what a change touches to compile: 502 objects took 152 s from nothing.
